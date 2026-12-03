@@ -153,8 +153,8 @@ export default function SiPerangkatApp() {
 
   const [projects, setProjects] = useState([]);
   const [activeProject, setActiveProject] = useState(null);
-  const [view, setView] = useState("dashboard"); // "dashboard" | "editor"
-  const [activeTab, setActiveTab] = useState("tp"); // "tp" | "atp" | "kktp" | "rpm"
+  const [view, setView] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState("tp");
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [feedbackPrompt, setFeedbackPrompt] = useState("");
@@ -329,8 +329,7 @@ export default function SiPerangkatApp() {
     reader.onload = () => {
       const rawText = typeof reader.result === "string" ? reader.result : "";
       const cleaned = rawText
-        .replace(/[^ -~
-	 -ɏ]/g, " ")
+        .replace(/[^\x20-\x7E\n\r\t\u00A0-\u024F]/g, " ")
         .replace(/\s{3,}/g, " ")
         .slice(0, 8000);
       const updated = {
@@ -349,8 +348,7 @@ export default function SiPerangkatApp() {
   const handleApplyCustomTp = () => {
     const raw = activeProject.customTpInput || "";
     const lines = raw
-      .split("
-")
+      .split("\n")
       .map((l) => l.replace(/^[\d\.\-\*\)]+\s*/, "").trim())
       .filter((l) => l.length > 5);
     if (lines.length === 0) {
@@ -455,8 +453,7 @@ export default function SiPerangkatApp() {
       ]
         .filter((r) => r && r.trim() !== "")
         .map((r, i) => `${i + 1}. ${r.trim()}`)
-        .join("
-");
+        .join("\n");
 
       const baseContext = `
 DATA IDENTITAS ADMINISTRASI:
@@ -487,13 +484,11 @@ INSTRUKSI KHUSUS TP:
 2. Gunakan Kata Kerja Operasional (KKO) dengan tingkat: **${kkoDesc}**.
 3. Pastikan rumusan TP memuat unsur Kompetensi (KKO) + Konten/Lingkup Materi.
 4. Sajikan dalam tabel rapi dengan kolom: Kode TP (TP.1, TP.2, dst.), Elemen/Lingkup Materi, Rumusan Tujuan Pembelajaran, dan Level Kognitif (KKO).
-${kerangkaUmum.text ? `5. Ikuti struktur/format kerangka baku sekolah berikut:
-${kerangkaUmum.text}` : ""}`;
+${kerangkaUmum.text ? `5. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
       } else if (tabType === "atp") {
         const daftarTpTeks =
           tpList.length > 0
-            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("
-")
+            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("\n")
             : docs.tp || "Turunkan dari CP di atas";
         prompt = `Anda adalah pakar kurikulum pendidikan Indonesia. Susun dokumen **Alur Tujuan Pembelajaran (ATP)** dalam format HTML bersih (menggunakan <h2>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
 ${baseContext}
@@ -504,13 +499,11 @@ INSTRUKSI KHUSUS ATP:
 1. Urutkan TP secara logis dari konsep dasar ke kompleks sesuai ${identitas.kelas} ${identitas.semester}.
 2. Buat tabel ATP lengkap berisi kolom: No/Kode TP, Rumusan Tujuan Pembelajaran, Alur/Topik Materi Pokok, Dimensi Profil Lulusan Terkait, Perkiraan Alokasi Waktu (JP), dan Semester.
 3. Sertakan kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran di bagian bawah.
-${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:
-${kerangkaUmum.text}` : ""}`;
+${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
       } else if (tabType === "kktp") {
         const daftarTpTeks =
           tpList.length > 0
-            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("
-")
+            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("\n")
             : docs.tp || "Turunkan dari CP di atas";
         prompt = `Anda adalah pakar asesmen Kurikulum Merdeka. Susun dokumen **Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)** dalam format HTML bersih (menggunakan <h2>, <h3>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
 ${baseContext}
@@ -521,8 +514,7 @@ INSTRUKSI KHUSUS KKTP:
 1. Gunakan pendekatan: **${identitas.pendekatanKktp}**.
 2. Susun kriteria/indikator ketercapaian yang terukur untuk setiap TP di atas dengan 4 skala capaian: *Perlu Bimbingan*, *Cukup*, *Baik*, dan *Sangat Baik*.
 3. Sertakan keterangan interval nilai dan tindak lanjut ketuntasan (remedial & pengayaan).
-${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:
-${kerangkaUmum.text}` : ""}`;
+${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
       } else if (tabType === "rpm") {
         const targetTp =
           tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
@@ -538,8 +530,7 @@ ${kerangkaUmum.text}` : ""}`;
           komp.glosariumDaftarPustaka ? "- Glosarium dan Daftar Pustaka" : null,
         ]
           .filter(Boolean)
-          .join("
-");
+          .join("\n");
 
         prompt = `Anda adalah guru profesional dan pakar perangkat ajar Indonesia. Susun **MODUL AJAR / RENCANA PEMBELAJARAN MENDALAM (RPM)** yang SUPER LENGKAP, APLIKATIF, dan SIAP PAKAI dalam format HTML bersih (gunakan <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
 ${baseContext}
@@ -558,20 +549,11 @@ B. **KOMPONEN INTI**:
 C. **KOMPONEN & LAMPIRAN TAMBAHAN YANG WAJIB DISERTAKAN**:
 ${daftarLampiranDiminta}
 D. Kolom pengesahan / tanda tangan Kepala Sekolah dan Guru Mata Pelajaran.
-${kerangkaRpm.text ? `
-PENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKOLAH BERIKUT:
-${kerangkaRpm.text}` : ""}`;
+${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
       }
 
       if (isRevision && feedbackPrompt.trim()) {
-        prompt += `
-
-INSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:
-Draf sebelumnya:
-${docs[tabType]}
-
-Permintaan perbaikan guru: "${feedbackPrompt.trim()}"
-Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
+        prompt += `\n\nINSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:\nDraf sebelumnya:\n${docs[tabType]}\n\nPermintaan perbaikan guru: "${feedbackPrompt.trim()}"\nPerbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
       }
 
       const resultHtml = await callGeminiAI(prompt);
@@ -630,7 +612,7 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
     </style>
     </head><body>`;
     const footer = "</body></html>";
-    const blob = new Blob(["﻿", header + content + footer], {
+    const blob = new Blob(["\ufeff", header + content + footer], {
       type: "application/msword",
     });
     const url = URL.createObjectURL(blob);
@@ -697,7 +679,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
     );
   }
 
-  // HALAMAN LOGIN
   if (!user) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-sky-50 flex items-center justify-center p-4">
@@ -745,7 +726,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      {/* NAVBAR */}
       <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3">
           <button
@@ -814,7 +794,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
         </div>
       </header>
 
-      {/* TOAST NOTIFICATION */}
       {statusMsg.text && (
         <div className="fixed bottom-5 right-5 z-50 max-w-md">
           <div
@@ -834,7 +813,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
         </div>
       )}
 
-      {/* VIEW 1: DASHBOARD PROYEK */}
       {view === "dashboard" && (
         <main className="max-w-5xl w-full mx-auto p-6 flex-1">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -923,10 +901,8 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
         </main>
       )}
 
-      {/* VIEW 2: EDITOR PERANGKAT AJAR */}
       {view === "editor" && activeProject && (
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-          {/* PANEL KIRI: INPUT IDENTITAS & PENGATURAN */}
           <aside className="w-full lg:w-[390px] xl:w-[420px] bg-white border-r border-slate-200 overflow-y-auto p-5 space-y-5 shrink-0">
             <div>
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -1024,7 +1000,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               </div>
             </div>
 
-            {/* CAPAIAN PEMBELAJARAN */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Capaian Pembelajaran (CP)
@@ -1038,7 +1013,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               />
             </div>
 
-            {/* 4 KOLOM FOKUS RUANG LINGKUP MATERI */}
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
               <div className="text-xs font-bold text-slate-800">
                 Fokus Ruang Lingkup Materi (Hingga 4 Topik)
@@ -1058,7 +1032,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               ))}
             </div>
 
-            {/* ANTI PENGULANGAN TP & PENGATURAN TP */}
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1098,7 +1071,7 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                   <select
                     value={activeProject.identitas.tingkatKko}
                     onChange={(e) => updateIdentitas("tingkatKko", e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white"
+                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
                   >
                     {TINGKAT_KKO_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1110,7 +1083,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               </div>
             </div>
 
-            {/* UPLOAD KERANGKA BAKU UMUM */}
             <div className="border border-dashed border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5">
               <label className="block text-xs font-bold text-indigo-900 mb-1">
                 Kerangka Baku Sekolah (TP / ATP / KKTP)
@@ -1131,9 +1103,7 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
             </div>
           </aside>
 
-          {/* PANEL KANAN: 4 TAB DOKUMEN & EDITOR */}
           <main className="flex-1 flex flex-col overflow-hidden bg-slate-50">
-            {/* TAB NAVIGASI */}
             <div className="bg-white border-b border-slate-200 px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 overflow-x-auto">
                 {[
@@ -1179,9 +1149,7 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               </div>
             </div>
 
-            {/* BAR PENGATURAN KHUSUS PER TAB */}
             <div className="bg-white border-b border-slate-200 px-5 py-3.5 space-y-3">
-              {/* TAB 1: INPUT TP MANDIRI */}
               {activeTab === "tp" && (
                 <details className="bg-slate-50 border border-slate-200 rounded-xl p-3">
                   <summary className="text-xs font-bold text-slate-700 cursor-pointer flex items-center gap-1.5">
@@ -1208,7 +1176,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                 </details>
               )}
 
-              {/* TAB 3: PENDEKATAN KKTP */}
               {activeTab === "kktp" && (
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs font-semibold text-slate-700">Pendekatan KKTP:</span>
@@ -1228,7 +1195,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                 </div>
               )}
 
-              {/* TAB 4: PENGATURAN LENGKAP MODUL AJAR / RPM */}
               {activeTab === "rpm" && (
                 <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1292,7 +1258,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                     </div>
                   </div>
 
-                  {/* 8 DIMENSI PROFIL LULUSAN */}
                   <div>
                     <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
                       8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila):
@@ -1319,7 +1284,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                     </div>
                   </div>
 
-                  {/* CEKLIS KOMPONEN ISI RPM */}
                   <div>
                     <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
                       Ceklis Komponen & Lampiran Wajib di Dalam RPM:
@@ -1354,7 +1318,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                     </div>
                   </div>
 
-                  {/* UPLOAD KERANGKA KHUSUS RPM */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <label className="inline-flex items-center gap-2 text-xs text-indigo-700 font-semibold cursor-pointer hover:underline">
                       <Upload className="w-3.5 h-3.5" />
@@ -1372,7 +1335,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
                 </div>
               )}
 
-              {/* TOMBOL GENERATE & REVISI AI */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 <button
                   onClick={() => handleGenerateDocument(activeTab, false)}
@@ -1408,7 +1370,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
               </div>
             </div>
 
-            {/* AREA KERTAS EDITOR */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-8">
               <div className="max-w-4xl mx-auto bg-white shadow-sm border border-slate-200 rounded-xl min-h-[650px] p-6 sm:p-10">
                 {activeProject.docs[activeTab] ? (
@@ -1439,7 +1400,6 @@ Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan form
         </div>
       )}
 
-      {/* MODAL PENGATURAN GEMINI API KEY */}
       {showApiModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
