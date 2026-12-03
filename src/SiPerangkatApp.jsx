@@ -148,7 +148,7 @@ export default function SiPerangkatApp() {
   const [authError, setAuthError] = useState("");
 
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
-  const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "gemini-3.8-flash");
+  const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "auto");
   const [showApiModal, setShowApiModal] = useState(false);
 
   const [projects, setProjects] = useState([]);
@@ -409,71 +409,123 @@ export default function SiPerangkatApp() {
     return items.filter((t) => t.length > 8);
   };
 
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const discoverAvailableModels = async (cleanKey) => {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${cleanKey}`
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      const models = (data.models || [])
+        .filter(
+          (m) =>
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes("generateContent") &&
+            /gemini/i.test(m.name) &&
+            !/embedding|imagen|veo|tts|audio|robotics|computer-use/i.test(m.name)
+        )
+        .map((m) => m.name.replace(/^models\//, ""));
+
+      // Prioritaskan model flash terbaru dulu, lalu pro terbaru
+      models.sort((a, b) => {
+        const score = (name) => {
+          let s = 0;
+          if (/gemini-3/i.test(name)) s += 300;
+          else if (/gemini-2\.5/i.test(name)) s += 200;
+          else if (/gemini-2/i.test(name)) s += 100;
+          if (/flash/i.test(name)) s += 50;
+          if (/lite/i.test(name)) s -= 10;
+          if (/exp|preview/i.test(name)) s -= 5;
+          return s;
+        };
+        return score(b) - score(a);
+      });
+      return models;
+    } catch {
+      return [];
+    }
+  };
+
   const callGeminiAI = async (promptText) => {
-    if (!apiKey.trim()) {
+    const cleanKey = apiKey.trim();
+    if (!cleanKey) {
       setShowApiModal(true);
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
 
-    const primaryModel = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
-    const candidateModels = Array.from(
-      new Set([
-        primaryModel,
-        "gemini-3.8-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
-      ])
-    );
+    // 1. Deteksi otomatis semua model aktif yang diizinkan untuk API Key ini
+    const discovered = await discoverAvailableModels(cleanKey);
+
+    const preferred = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
+    const fallbackPool = [
+      preferred,
+      ...discovered,
+      "gemini-3.8-flash",
+      "gemini-3.5-flash",
+      "gemini-3.0-flash",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+    ];
+
+    const candidateModels = Array.from(new Set(fallbackPool)).filter(Boolean).slice(0, 6);
 
     let lastError = null;
 
-    for (let i = 0; i < candidateModels.length; i++) {
-      const modelToTry = candidateModels[i];
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToTry}:generateContent?key=${apiKey.trim()}`;
+    // 2. Coba hingga 2 putaran dengan jeda otomatis jika server sedang high demand
+    for (let round = 0; round < 2; round++) {
+      if (round > 0) {
+        await sleep(3000);
+      }
 
-      try {
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: promptText }] }],
-            generationConfig: {
-              temperature: 0.65,
-              maxOutputTokens: 8192,
-            },
-          }),
-        });
+      for (let i = 0; i < candidateModels.length; i++) {
+        const modelToTry = candidateModels[i];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToTry}:generateContent?key=${cleanKey}`;
 
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          const errMsg = errData?.error?.message || `HTTP ${response.status}`;
-          const isRetryable =
-            response.status === 503 ||
-            response.status === 429 ||
-            response.status === 404 ||
-            /high demand|overloaded|quota|rate limit|no longer available|not found/i.test(errMsg);
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }],
+              generationConfig: {
+                temperature: 0.65,
+                maxOutputTokens: 8192,
+              },
+            }),
+          });
 
-          lastError = new Error(errMsg);
-          if (isRetryable && i < candidateModels.length - 1) {
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            const errMsg = errData?.error?.message || `HTTP ${response.status}`;
+            lastError = new Error(errMsg);
+
+            // Jika API Key salah/tidak valid, langsung hentikan tanpa retry
+            if (response.status === 400 && /API key not valid/i.test(errMsg)) {
+              throw lastError;
+            }
             continue;
           }
-          throw lastError;
-        }
 
-        const data = await response.json();
-        let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
-        return rawOutput;
-      } catch (err) {
-        lastError = err;
-        if (i === candidateModels.length - 1) {
-          throw lastError;
+          const data = await response.json();
+          let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
+          if (rawOutput) {
+            return rawOutput;
+          }
+        } catch (err) {
+          lastError = err;
+          if (/API key not valid/i.test(err.message || "")) {
+            throw err;
+          }
         }
       }
     }
 
-    throw lastError || new Error("Seluruh server AI sedang sibuk. Silakan coba beberapa saat lagi.");
+    throw new Error(
+      `Server Google Gemini sedang sangat padat di semua jalur (${lastError?.message || "High Demand"}). Tunggu 10–15 detik lalu klik tombol Susun lagi.`
+    );
   };
 
   const handleGenerateDocument = async (tabType, isRevision = false) => {
@@ -1489,8 +1541,9 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
                   onChange={(e) => setGeminiModel(e.target.value)}
                   className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
                 >
-                  <option value="gemini-3.8-flash">Gemini 3.8 Flash (Terbaru & Direkomendasikan)</option>
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Alternatif Stabil)</option>
+                  <option value="auto">Otomatis — Deteksi Model Aktif & Anti-Sibuk (Direkomendasikan)</option>
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash (Terbaru)</option>
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Stabil)</option>
                 </select>
               </div>
 
