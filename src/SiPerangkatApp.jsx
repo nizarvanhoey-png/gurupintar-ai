@@ -1,0 +1,1518 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  getDocs,
+  deleteDoc,
+  query,
+  where,
+  serverTimestamp,
+} from 'firebase/firestore';
+import {
+  Sparkles,
+  FileText,
+  Layers,
+  CheckSquare,
+  BookOpen,
+  Upload,
+  Download,
+  RefreshCw,
+  Settings,
+  LogOut,
+  Plus,
+  Trash2,
+  FolderOpen,
+  CheckCircle2,
+  AlertCircle,
+  Key,
+  Save,
+  Printer,
+  Edit3,
+  ChevronRight,
+  UserCheck,
+  Sliders,
+} from 'lucide-react';
+
+// Konfigurasi Firebase Proyek "Guru Pintar"
+const firebaseConfig = {
+  apiKey: "AIzaSyDiQlTghKL6fX9gp-X8RISj9oZkq01DkzQ",
+  authDomain: "guru-pintar-9ebb0.firebaseapp.com",
+  projectId: "guru-pintar-9ebb0",
+  storageBucket: "guru-pintar-9ebb0.firebasestorage.app",
+  messagingSenderId: "655220389870",
+  appId: "1:655220389870:web:fa9f6f15e99aac3afa00ff",
+  measurementId: "G-HV5VPPQDWE",
+};
+
+const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+const auth = getAuth(app);
+const db = getFirestore(app);
+const googleProvider = new GoogleAuthProvider();
+
+const DIMENSI_PROFIL_LULUSAN = [
+  "Keimanan dan Ketakwaan terhadap Tuhan YME",
+  "Kewargaan",
+  "Penalaran Kritis",
+  "Kreativitas",
+  "Kolaborasi",
+  "Kemandirian",
+  "Kesehatan",
+  "Komunikasi",
+];
+
+const KOMPONEN_RPM_DEFAULT = {
+  ringkasanMateri: true,
+  lkpd: true,
+  instrumenAsesmen: true,
+  rubrikPenilaian: true,
+  lembarObservasi: true,
+  pengayaanRemedial: true,
+  glosariumDaftarPustaka: true,
+};
+
+const MODEL_PEMBELAJARAN_OPTIONS = [
+  "Biarkan AI Memilih yang Paling Sesuai",
+  "Problem-Based Learning (PBL)",
+  "Project-Based Learning (PjBL)",
+  "Discovery Learning",
+  "Inquiry Learning",
+  "Cooperative Learning",
+  "Differentiated Instruction (Pembelajaran Berdiferensiasi)",
+  "Deep Learning (Mindful, Meaningful, Joyful Learning)",
+];
+
+const TINGKAT_KKO_OPTIONS = [
+  { value: "berjenjang", label: "Campuran / Berjenjang (C1 → C6)" },
+  { value: "ringan", label: "Ringan — LOTS (C1–C2: Mengingat & Memahami)" },
+  { value: "sedang", label: "Sedang — MOTS (C3: Menerapkan)" },
+  { value: "berat", label: "Berat — HOTS (C4–C6: Menganalisis, Mengevaluasi, Mencipta)" },
+];
+
+const createEmptyProject = (userName = "") => ({
+  id: "proj_" + Date.now(),
+  title: "Perangkat Ajar Baru",
+  updatedAt: new Date().toISOString(),
+  identitas: {
+    namaSekolah: "",
+    namaGuru: userName,
+    fase: "Fase B",
+    kelas: "Kelas 4",
+    semester: "Semester 1 (Ganjil)",
+    mataPelajaran: "",
+    alokasiWaktu: "2 x 35 Menit (1 Pertemuan)",
+    cp: "",
+    ruangLingkup1: "",
+    ruangLingkup2: "",
+    ruangLingkup3: "",
+    ruangLingkup4: "",
+    tpSebelumnya: "",
+    jumlahTp: "4",
+    tingkatKko: "berjenjang",
+    modelPembelajaran: "Problem-Based Learning (PBL)",
+    jumlahPertemuanRpm: "2 Pertemuan",
+    pendekatanKktp: "Rubrik Penilaian",
+    dimensiProfilLulusan: [
+      "Penalaran Kritis",
+      "Kolaborasi",
+      "Komunikasi",
+    ],
+    komponenRpm: { ...KOMPONEN_RPM_DEFAULT },
+  },
+  kerangkaUmum: { name: "", text: "" },
+  kerangkaRpm: { name: "", text: "" },
+  tpList: [],
+  customTpInput: "",
+  selectedTpForRpm: 0,
+  docs: {
+    tp: "",
+    atp: "",
+    kktp: "",
+    rpm: "",
+  },
+});
+
+export default function SiPerangkatApp() {
+  const [user, setUser] = useState(null);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
+
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
+  const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "gemini-2.5-flash");
+  const [showApiModal, setShowApiModal] = useState(false);
+
+  const [projects, setProjects] = useState([]);
+  const [activeProject, setActiveProject] = useState(null);
+  const [view, setView] = useState("dashboard"); // "dashboard" | "editor"
+  const [activeTab, setActiveTab] = useState("tp"); // "tp" | "atp" | "kktp" | "rpm"
+
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [feedbackPrompt, setFeedbackPrompt] = useState("");
+  const [statusMsg, setStatusMsg] = useState({ type: "", text: "" });
+  const [isSaving, setIsSaving] = useState(false);
+
+  const editorRef = useRef(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        setUser(firebaseUser);
+        setIsDemoMode(false);
+        await loadUserProjects(firebaseUser.uid, false);
+      } else if (!isDemoMode) {
+        setUser(null);
+      }
+      setAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, [isDemoMode]);
+
+  const showToast = (type, text) => {
+    setStatusMsg({ type, text });
+    setTimeout(() => setStatusMsg({ type: "", text: "" }), 5000);
+  };
+
+  const handleGoogleLogin = async () => {
+    setAuthError("");
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      setUser(result.user);
+      setIsDemoMode(false);
+      await loadUserProjects(result.user.uid, false);
+    } catch (err) {
+      console.error(err);
+      setAuthError(
+        "Login Google gagal atau popup diblokir browser. Pastikan domain ini sudah ditambahkan di Firebase Authorized Domains, atau gunakan Mode Lokal di bawah."
+      );
+    }
+  };
+
+  const handleEnterDemoMode = async () => {
+    const demoUser = {
+      uid: "local_demo_user",
+      displayName: "Guru (Mode Lokal)",
+      email: "lokal@gurupintar.id",
+    };
+    setUser(demoUser);
+    setIsDemoMode(true);
+    await loadUserProjects(demoUser.uid, true);
+  };
+
+  const handleLogout = async () => {
+    if (!isDemoMode) {
+      await signOut(auth);
+    }
+    setUser(null);
+    setIsDemoMode(false);
+    setProjects([]);
+    setActiveProject(null);
+    setView("dashboard");
+  };
+
+  const loadUserProjects = async (uid, localOnly) => {
+    try {
+      if (localOnly) {
+        const saved = JSON.parse(localStorage.getItem("siperangkat_projects_" + uid) || "[]");
+        setProjects(saved);
+        return;
+      }
+      const q = query(collection(db, "perangkat_ajar"), where("uid", "==", uid));
+      const snap = await getDocs(q);
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+      setProjects(list);
+    } catch (err) {
+      console.error("Gagal memuat proyek:", err);
+      const fallback = JSON.parse(localStorage.getItem("siperangkat_projects_" + uid) || "[]");
+      setProjects(fallback);
+    }
+  };
+
+  const saveProjectToStorage = async (proj) => {
+    if (!user) return;
+    setIsSaving(true);
+    const updatedProj = {
+      ...proj,
+      uid: user.uid,
+      updatedAt: new Date().toISOString(),
+    };
+    setActiveProject(updatedProj);
+
+    const updatedList = projects.some((p) => p.id === updatedProj.id)
+      ? projects.map((p) => (p.id === updatedProj.id ? updatedProj : p))
+      : [updatedProj, ...projects];
+    setProjects(updatedList);
+    localStorage.setItem("siperangkat_projects_" + user.uid, JSON.stringify(updatedList));
+
+    if (!isDemoMode) {
+      try {
+        await setDoc(doc(db, "perangkat_ajar", updatedProj.id), {
+          ...updatedProj,
+          serverUpdatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error("Cloud sync warning:", err);
+      }
+    }
+    setTimeout(() => setIsSaving(false), 400);
+  };
+
+  const handleCreateNewProject = async () => {
+    const newProj = createEmptyProject(user?.displayName || "");
+    await saveProjectToStorage(newProj);
+    setActiveProject(newProj);
+    setActiveTab("tp");
+    setView("editor");
+  };
+
+  const handleDeleteProject = async (projId, e) => {
+    e.stopPropagation();
+    if (!window.confirm("Hapus perangkat ajar ini secara permanen?")) return;
+    const filtered = projects.filter((p) => p.id !== projId);
+    setProjects(filtered);
+    localStorage.setItem("siperangkat_projects_" + user.uid, JSON.stringify(filtered));
+    if (!isDemoMode) {
+      try {
+        await deleteDoc(doc(db, "perangkat_ajar", projId));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    showToast("success", "Perangkat ajar berhasil dihapus.");
+  };
+
+  const updateIdentitas = (field, value) => {
+    if (!activeProject) return;
+    const updated = {
+      ...activeProject,
+      title:
+        field === "mataPelajaran" && value
+          ? `${value} — ${activeProject.identitas.kelas}`
+          : activeProject.title,
+      identitas: {
+        ...activeProject.identitas,
+        [field]: value,
+      },
+    };
+    saveProjectToStorage(updated);
+  };
+
+  const toggleDimensiProfil = (dimensi) => {
+    const current = activeProject.identitas.dimensiProfilLulusan || [];
+    const exists = current.includes(dimensi);
+    const next = exists ? current.filter((d) => d !== dimensi) : [...current, dimensi];
+    updateIdentitas("dimensiProfilLulusan", next);
+  };
+
+  const toggleKomponenRpm = (key) => {
+    const current = activeProject.identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
+    updateIdentitas("komponenRpm", {
+      ...current,
+      [key]: !current[key],
+    });
+  };
+
+  const handleFileUpload = async (e, targetKey) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawText = typeof reader.result === "string" ? reader.result : "";
+      const cleaned = rawText
+        .replace(/[^ -~
+	 -ɏ]/g, " ")
+        .replace(/\s{3,}/g, " ")
+        .slice(0, 8000);
+      const updated = {
+        ...activeProject,
+        [targetKey]: {
+          name: file.name,
+          text: cleaned || `[File kerangka terlampir: ${file.name}]`,
+        },
+      };
+      saveProjectToStorage(updated);
+      showToast("success", `Kerangka "${file.name}" berhasil dimuat.`);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleApplyCustomTp = () => {
+    const raw = activeProject.customTpInput || "";
+    const lines = raw
+      .split("
+")
+      .map((l) => l.replace(/^[\d\.\-\*\)]+\s*/, "").trim())
+      .filter((l) => l.length > 5);
+    if (lines.length === 0) {
+      showToast("error", "Tuliskan minimal 1 butir TP mandiri terlebih dahulu.");
+      return;
+    }
+    const { identitas } = activeProject;
+    const htmlTable = `
+      <h2 style="text-align:center; margin-bottom:4px;">TUJUAN PEMBELAJARAN (TP)</h2>
+      <p style="text-align:center; margin-top:0; color:#475569;">${identitas.namaSekolah || "Satuan Pendidikan"} • ${identitas.mataPelajaran || "Mata Pelajaran"} (${identitas.fase} / ${identitas.kelas} - ${identitas.semester})</p>
+      <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-top:12px;">
+        <thead>
+          <tr style="background-color:#f1f5f9;">
+            <th style="width:12%;">Kode TP</th>
+            <th>Rumusan Tujuan Pembelajaran (TP)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${lines
+            .map(
+              (tp, i) => `
+            <tr>
+              <td style="text-align:center;"><strong>TP.${i + 1}</strong></td>
+              <td>${tp}</td>
+            </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    `;
+    const updated = {
+      ...activeProject,
+      tpList: lines,
+      selectedTpForRpm: 0,
+      docs: {
+        ...activeProject.docs,
+        tp: htmlTable,
+      },
+    };
+    saveProjectToStorage(updated);
+    showToast("success", `${lines.length} TP mandiri berhasil diterapkan untuk ATP, KKTP & RPM!`);
+  };
+
+  const extractTpListFromHtml = (html) => {
+    const temp = document.createElement("div");
+    temp.innerHTML = html;
+    const rows = Array.from(temp.querySelectorAll("tbody tr"));
+    const extracted = [];
+    rows.forEach((tr) => {
+      const cells = tr.querySelectorAll("td");
+      if (cells.length >= 2) {
+        const text = cells[1].innerText.trim();
+        if (text.length > 8) extracted.push(text);
+      }
+    });
+    if (extracted.length > 0) return extracted;
+    const items = Array.from(temp.querySelectorAll("li")).map((li) => li.innerText.trim());
+    return items.filter((t) => t.length > 8);
+  };
+
+  const callGeminiAI = async (promptText) => {
+    if (!apiKey.trim()) {
+      setShowApiModal(true);
+      throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
+    }
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey.trim()}`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.65,
+          maxOutputTokens: 8192,
+        },
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error?.message || `Gagal menghubungi Gemini API (${response.status})`);
+    }
+    const data = await response.json();
+    let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
+    return rawOutput;
+  };
+
+  const handleGenerateDocument = async (tabType, isRevision = false) => {
+    const { identitas, kerangkaUmum, kerangkaRpm, tpList, docs, selectedTpForRpm } = activeProject;
+    if (!identitas.cp.trim() && tabType === "tp") {
+      showToast("error", "Harap tempelkan teks Capaian Pembelajaran (CP) terlebih dahulu.");
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const ruangLingkupGabungan = [
+        identitas.ruangLingkup1,
+        identitas.ruangLingkup2,
+        identitas.ruangLingkup3,
+        identitas.ruangLingkup4,
+      ]
+        .filter((r) => r && r.trim() !== "")
+        .map((r, i) => `${i + 1}. ${r.trim()}`)
+        .join("
+");
+
+      const baseContext = `
+DATA IDENTITAS ADMINISTRASI:
+- Nama Sekolah: ${identitas.namaSekolah || "-"}
+- Nama Guru: ${identitas.namaGuru || "-"}
+- Fase / Kelas / Semester: ${identitas.fase} / ${identitas.kelas} / ${identitas.semester}
+- Mata Pelajaran: ${identitas.mataPelajaran || "-"}
+- Alokasi Waktu: ${identitas.alokasiWaktu || "-"}
+- Capaian Pembelajaran (CP):
+"""
+${identitas.cp}
+"""
+- Fokus Ruang Lingkup Materi Semester Ini:
+${ruangLingkupGabungan || "(Sesuaikan proporsional dari CP)"}
+- Daftar TP / Materi Kelas atau Semester Sebelumnya (WAJIB DIHINDARI / JANGAN DIULANG):
+${identitas.tpSebelumnya || "Tidak ada"}
+`;
+
+      let prompt = "";
+
+      if (tabType === "tp") {
+        const kkoDesc =
+          TINGKAT_KKO_OPTIONS.find((k) => k.value === identitas.tingkatKko)?.label || identitas.tingkatKko;
+        prompt = `Anda adalah pakar kurikulum pendidikan Indonesia. Susun dokumen **Tujuan Pembelajaran (TP)** dalam format HTML bersih (menggunakan tag <h2>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+${baseContext}
+INSTRUKSI KHUSUS TP:
+1. Pecah CP menjadi TEPAT ${identitas.jumlahTp} butir Tujuan Pembelajaran (TP).
+2. Gunakan Kata Kerja Operasional (KKO) dengan tingkat: **${kkoDesc}**.
+3. Pastikan rumusan TP memuat unsur Kompetensi (KKO) + Konten/Lingkup Materi.
+4. Sajikan dalam tabel rapi dengan kolom: Kode TP (TP.1, TP.2, dst.), Elemen/Lingkup Materi, Rumusan Tujuan Pembelajaran, dan Level Kognitif (KKO).
+${kerangkaUmum.text ? `5. Ikuti struktur/format kerangka baku sekolah berikut:
+${kerangkaUmum.text}` : ""}`;
+      } else if (tabType === "atp") {
+        const daftarTpTeks =
+          tpList.length > 0
+            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("
+")
+            : docs.tp || "Turunkan dari CP di atas";
+        prompt = `Anda adalah pakar kurikulum pendidikan Indonesia. Susun dokumen **Alur Tujuan Pembelajaran (ATP)** dalam format HTML bersih (menggunakan <h2>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+${baseContext}
+DAFTAR TUJUAN PEMBELAJARAN (TP) YANG HARUS DIURUTKAN:
+${daftarTpTeks}
+
+INSTRUKSI KHUSUS ATP:
+1. Urutkan TP secara logis dari konsep dasar ke kompleks sesuai ${identitas.kelas} ${identitas.semester}.
+2. Buat tabel ATP lengkap berisi kolom: No/Kode TP, Rumusan Tujuan Pembelajaran, Alur/Topik Materi Pokok, Dimensi Profil Lulusan Terkait, Perkiraan Alokasi Waktu (JP), dan Semester.
+3. Sertakan kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran di bagian bawah.
+${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:
+${kerangkaUmum.text}` : ""}`;
+      } else if (tabType === "kktp") {
+        const daftarTpTeks =
+          tpList.length > 0
+            ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("
+")
+            : docs.tp || "Turunkan dari CP di atas";
+        prompt = `Anda adalah pakar asesmen Kurikulum Merdeka. Susun dokumen **Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)** dalam format HTML bersih (menggunakan <h2>, <h3>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+${baseContext}
+DAFTAR TUJUAN PEMBELAJARAN (TP):
+${daftarTpTeks}
+
+INSTRUKSI KHUSUS KKTP:
+1. Gunakan pendekatan: **${identitas.pendekatanKktp}**.
+2. Susun kriteria/indikator ketercapaian yang terukur untuk setiap TP di atas dengan 4 skala capaian: *Perlu Bimbingan*, *Cukup*, *Baik*, dan *Sangat Baik*.
+3. Sertakan keterangan interval nilai dan tindak lanjut ketuntasan (remedial & pengayaan).
+${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:
+${kerangkaUmum.text}` : ""}`;
+      } else if (tabType === "rpm") {
+        const targetTp =
+          tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
+        const dimensiTerpilih = (identitas.dimensiProfilLulusan || []).join(", ") || "Penalaran Kritis, Kolaborasi";
+        const komp = identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
+        const daftarLampiranDiminta = [
+          komp.ringkasanMateri ? "- Ringkasan Materi / Bahan Bacaan Guru & Peserta Didik (lengkap & informatif)" : null,
+          komp.lkpd ? "- Lembar Kerja Peserta Didik (LKPD) siap cetak lengkap dengan judul, petunjuk kerja, langkah aktivitas, dan soal latihan" : null,
+          komp.instrumenAsesmen ? "- Instrumen Asesmen (Diagnostik, Formatif, Sumatif beserta butir soal dan kunci jawaban)" : null,
+          komp.rubrikPenilaian ? "- Rubrik Penilaian (tabel skor & kriteria penilaian pengetahuan/keterampilan)" : null,
+          komp.lembarObservasi ? "- Lembar Observasi Sikap / Dimensi Profil Lulusan" : null,
+          komp.pengayaanRemedial ? "- Program Pengayaan dan Remedial" : null,
+          komp.glosariumDaftarPustaka ? "- Glosarium dan Daftar Pustaka" : null,
+        ]
+          .filter(Boolean)
+          .join("
+");
+
+        prompt = `Anda adalah guru profesional dan pakar perangkat ajar Indonesia. Susun **MODUL AJAR / RENCANA PEMBELAJARAN MENDALAM (RPM)** yang SUPER LENGKAP, APLIKATIF, dan SIAP PAKAI dalam format HTML bersih (gunakan <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+${baseContext}
+SPESIFIKASI MODUL AJAR / RPM:
+- Tujuan Pembelajaran (TP) Fokus: **${targetTp}**
+- Model Pembelajaran Pilihan Guru: **${identitas.modelPembelajaran}**
+- Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}**
+- 8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila) yang Dikuatkan: **${dimensiTerpilih}**
+
+STRUKTUR WAJIB MODUL AJAR / RPM:
+A. **INFORMASI UMUM** (Tabel Identitas Penyusun, Kompetensi Awal, **8 Dimensi Profil Lulusan**, Sarana dan Prasarana, Target Peserta Didik, Model & Metode Pembelajaran).
+B. **KOMPONEN INTI**:
+   1. Tujuan Pembelajaran & Kriteria Ketercapaian
+   2. Pemahaman Bermakna & Pertanyaan Pemantik
+   3. **Kegiatan Pembelajaran Rinci per Pertemuan** (Pecah secara eksplisit sesuai **${identitas.jumlahPertemuanRpm}**, misalnya Pertemuan 1, Pertemuan 2, dst. Setiap pertemuan wajib memuat: **Pendahuluan** [salam, doa, apersepsi, motivasi, ice breaking], **Kegiatan Inti** [mengikuti sintaks resmi **${identitas.modelPembelajaran}** secara detail], dan **Penutup** [refleksi, simpulan, tindak lanjut, doa]).
+C. **KOMPONEN & LAMPIRAN TAMBAHAN YANG WAJIB DISERTAKAN**:
+${daftarLampiranDiminta}
+D. Kolom pengesahan / tanda tangan Kepala Sekolah dan Guru Mata Pelajaran.
+${kerangkaRpm.text ? `
+PENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKOLAH BERIKUT:
+${kerangkaRpm.text}` : ""}`;
+      }
+
+      if (isRevision && feedbackPrompt.trim()) {
+        prompt += `
+
+INSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:
+Draf sebelumnya:
+${docs[tabType]}
+
+Permintaan perbaikan guru: "${feedbackPrompt.trim()}"
+Perbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
+      }
+
+      const resultHtml = await callGeminiAI(prompt);
+      let updatedTpList = tpList;
+      if (tabType === "tp") {
+        const parsed = extractTpListFromHtml(resultHtml);
+        if (parsed.length > 0) updatedTpList = parsed;
+      }
+
+      const updated = {
+        ...activeProject,
+        tpList: updatedTpList,
+        docs: {
+          ...activeProject.docs,
+          [tabType]: resultHtml,
+        },
+      };
+      await saveProjectToStorage(updated);
+      if (isRevision) setFeedbackPrompt("");
+      showToast("success", `Dokumen ${tabType.toUpperCase()} berhasil disusun oleh AI!`);
+    } catch (err) {
+      showToast("error", err.message || "Terjadi kesalahan saat memproses AI.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleEditorBlur = () => {
+    if (!editorRef.current || !activeProject) return;
+    const html = editorRef.current.innerHTML;
+    if (html !== activeProject.docs[activeTab]) {
+      const updated = {
+        ...activeProject,
+        docs: {
+          ...activeProject.docs,
+          [activeTab]: html,
+        },
+      };
+      saveProjectToStorage(updated);
+    }
+  };
+
+  const handleDownloadWord = () => {
+    const content = activeProject?.docs?.[activeTab] || "";
+    if (!content) {
+      showToast("error", "Belum ada isi dokumen untuk diunduh.");
+      return;
+    }
+    const header = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head><meta charset='utf-8'><title>${activeTab.toUpperCase()}</title>
+    <style>
+      body { font-family: 'Times New Roman', serif; font-size: 12pt; line-height: 1.5; }
+      table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+      th, td { border: 1px solid #000; padding: 6px 8px; vertical-align: top; }
+      th { background-color: #f1f5f9; }
+    </style>
+    </head><body>`;
+    const footer = "</body></html>";
+    const blob = new Blob(["﻿", header + content + footer], {
+      type: "application/msword",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${activeTab.toUpperCase()}_${(activeProject.identitas.mataPelajaran || "PerangkatAjar").replace(/\s+/g, "_")}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast("success", "File Word (.doc) berhasil diunduh!");
+  };
+
+  const handleDownloadPdf = () => {
+    const content = activeProject?.docs?.[activeTab] || "";
+    if (!content) {
+      showToast("error", "Belum ada isi dokumen untuk dicetak.");
+      return;
+    }
+    const printWin = window.open("", "_blank");
+    if (!printWin) {
+      showToast("error", "Popup diblokir browser. Izinkan popup untuk mencetak PDF.");
+      return;
+    }
+    printWin.document.write(`
+      <html>
+        <head>
+          <title>${activeTab.toUpperCase()} - ${activeProject.identitas.mataPelajaran || "Perangkat Ajar"}</title>
+          <style>
+            body { font-family: 'Times New Roman', serif; font-size: 11.5pt; line-height: 1.45; color: #111; padding: 24px; }
+            h2, h3 { color: #0f172a; }
+            table { border-collapse: collapse; width: 100%; margin: 12px 0; page-break-inside: auto; }
+            tr { page-break-inside: avoid; }
+            th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; text-align: left; }
+            th { background-color: #f1f5f9; }
+            @media print { @page { margin: 1.5cm; } }
+          </style>
+        </head>
+        <body>${content}</body>
+      </html>
+    `);
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => {
+      printWin.print();
+    }, 350);
+  };
+
+  const saveApiSettings = () => {
+    localStorage.setItem("gemini_api_key", apiKey.trim());
+    localStorage.setItem("gemini_model", geminiModel);
+    setShowApiModal(false);
+    showToast("success", "Pengaturan Gemini API Key tersimpan.");
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="flex items-center gap-3 text-indigo-600 font-medium">
+          <RefreshCw className="w-5 h-5 animate-spin" />
+          Memuat SiPerangkat AI...
+        </div>
+      </div>
+    );
+  }
+
+  // HALAMAN LOGIN
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-sky-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+          <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-5 shadow-md">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">SiPerangkat AI</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Asisten Cerdas Penyusun TP, ATP, KKTP, dan Modul Ajar / RPM Terintegrasi Kurikulum Terbaru.
+          </p>
+
+          <div className="mt-6 space-y-3">
+            <button
+              onClick={handleGoogleLogin}
+              className="w-full flex items-center justify-center gap-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl transition shadow-sm"
+            >
+              <UserCheck className="w-5 h-5" />
+              Masuk dengan Akun Google (Gmail)
+            </button>
+
+            <button
+              onClick={handleEnterDemoMode}
+              className="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2.5 px-4 rounded-xl transition text-sm"
+            >
+              Masuk Mode Lokal (Tanpa Login Cloud)
+            </button>
+          </div>
+
+          {authError && (
+            <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 leading-relaxed">
+              {authError}
+            </div>
+          )}
+
+          <div className="mt-6 pt-5 border-t border-slate-100 text-xs text-slate-400 space-y-1">
+            <p>• Data setiap guru tersimpan privat berdasarkan akun Gmail.</p>
+            <p>• Mendukung upload kerangka baku sekolah (.docx / .pdf).</p>
+            <p>• Mendukung 8 Dimensi Profil Lulusan & ekspor Word/PDF.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+      {/* NAVBAR */}
+      <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setView("dashboard")}
+            className="flex items-center gap-2.5 text-left group"
+          >
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="font-bold text-slate-900 text-base block leading-tight group-hover:text-indigo-600 transition">
+                SiPerangkat AI
+              </span>
+              <span className="text-[11px] text-slate-500">Guru Pintar Workspace</span>
+            </div>
+          </button>
+
+          {view === "editor" && activeProject && (
+            <div className="hidden md:flex items-center gap-2 ml-4 pl-4 border-l border-slate-200">
+              <button
+                onClick={() => setView("dashboard")}
+                className="text-xs text-slate-500 hover:text-indigo-600 font-medium"
+              >
+                Proyek Saya
+              </button>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={activeProject.title}
+                onChange={(e) => saveProjectToStorage({ ...activeProject, title: e.target.value })}
+                className="text-sm font-semibold text-slate-800 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none px-1"
+              />
+              <span className="text-[11px] text-slate-400 ml-2">
+                {isSaving ? "Menyimpan..." : "Tersimpan otomatis"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setShowApiModal(true)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
+              apiKey
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 animate-pulse"
+            }`}
+          >
+            <Key className="w-3.5 h-3.5" />
+            {apiKey ? "API Key Aktif" : "Atur API Key"}
+          </button>
+
+          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
+            <div className="text-right">
+              <div className="text-xs font-semibold text-slate-800">{user.displayName || "Guru"}</div>
+              <div className="text-[10px] text-slate-400">{user.email}</div>
+            </div>
+            <button
+              onClick={handleLogout}
+              title="Keluar"
+              className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* TOAST NOTIFICATION */}
+      {statusMsg.text && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-md">
+          <div
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium ${
+              statusMsg.type === "error"
+                ? "bg-rose-50 text-rose-800 border-rose-200"
+                : "bg-emerald-50 text-emerald-800 border-emerald-200"
+            }`}
+          >
+            {statusMsg.type === "error" ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{statusMsg.text}</span>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 1: DASHBOARD PROYEK */}
+      {view === "dashboard" && (
+        <main className="max-w-5xl w-full mx-auto p-6 flex-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Ruang Kerja Perangkat Ajar</h1>
+              <p className="text-sm text-slate-500">
+                Kelola dan edit kembali dokumen TP, ATP, KKTP, dan Modul Ajar / RPM Anda kapan saja.
+              </p>
+            </div>
+            <button
+              onClick={handleCreateNewProject}
+              className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition text-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Buat Perangkat Ajar Baru
+            </button>
+          </div>
+
+          {projects.length === 0 ? (
+            <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
+              <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+              <h3 className="font-semibold text-slate-800">Belum Ada Perangkat Ajar</h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto mt-1 mb-5">
+                Mulai susun perangkat ajar pertama Anda hanya dengan memasukkan CP dan identitas kelas.
+              </p>
+              <button
+                onClick={handleCreateNewProject}
+                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-xl text-sm"
+              >
+                <Plus className="w-4 h-4" />
+                Mulai Sekarang
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {projects.map((proj) => (
+                <div
+                  key={proj.id}
+                  onClick={() => {
+                    setActiveProject(proj);
+                    setView("editor");
+                  }}
+                  className="bg-white border border-slate-200 hover:border-indigo-400 rounded-xl p-5 cursor-pointer transition shadow-sm hover:shadow group flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                        {proj.identitas?.fase || "Fase"} • {proj.identitas?.kelas || "Kelas"}
+                      </span>
+                      <button
+                        onClick={(e) => handleDeleteProject(proj.id, e)}
+                        className="text-slate-400 hover:text-rose-600 p-1 rounded opacity-0 group-hover:opacity-100 transition"
+                        title="Hapus"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <h3 className="font-bold text-slate-900 mt-3 line-clamp-1">
+                      {proj.title || "Perangkat Ajar Tanpa Judul"}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {proj.identitas?.mataPelajaran || "Mata pelajaran belum diisi"} •{" "}
+                      {proj.identitas?.semester || ""}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                    <span>
+                      Diubah:{" "}
+                      {proj.updatedAt
+                        ? new Date(proj.updatedAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : "-"}
+                    </span>
+                    <span className="text-indigo-600 font-semibold group-hover:translate-x-0.5 transition">
+                      Buka Editor →
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* VIEW 2: EDITOR PERANGKAT AJAR */}
+      {view === "editor" && activeProject && (
+        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+          {/* PANEL KIRI: INPUT IDENTITAS & PENGATURAN */}
+          <aside className="w-full lg:w-[390px] xl:w-[420px] bg-white border-r border-slate-200 overflow-y-auto p-5 space-y-5 shrink-0">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-indigo-600" />
+                1. Identitas & Pemetaan Kurikulum
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Isi data dasar di bawah ini sebagai acuan otomatis AI.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Sekolah</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: SDN 1 Merdeka"
+                  value={activeProject.identitas.namaSekolah}
+                  onChange={(e) => updateIdentitas("namaSekolah", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Guru</label>
+                <input
+                  type="text"
+                  placeholder="Nama lengkap & gelar"
+                  value={activeProject.identitas.namaGuru}
+                  onChange={(e) => updateIdentitas("namaGuru", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Fase</label>
+                <select
+                  value={activeProject.identitas.fase}
+                  onChange={(e) => updateIdentitas("fase", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                >
+                  <option>Fase Fondasi (PAUD)</option>
+                  <option>Fase A (Kelas 1–2)</option>
+                  <option>Fase B (Kelas 3–4)</option>
+                  <option>Fase C (Kelas 5–6)</option>
+                  <option>Fase D (Kelas 7–9)</option>
+                  <option>Fase E (Kelas 10)</option>
+                  <option>Fase F (Kelas 11–12)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Kelas Target</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Kelas 4"
+                  value={activeProject.identitas.kelas}
+                  onChange={(e) => updateIdentitas("kelas", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Semester</label>
+                <select
+                  value={activeProject.identitas.semester}
+                  onChange={(e) => updateIdentitas("semester", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                >
+                  <option>Semester 1 (Ganjil)</option>
+                  <option>Semester 2 (Genap)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Alokasi Waktu</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: 36 JP / Semester"
+                  value={activeProject.identitas.alokasiWaktu}
+                  onChange={(e) => updateIdentitas("alokasiWaktu", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Bahasa Inggris / IPAS / Matematika"
+                  value={activeProject.identitas.mataPelajaran}
+                  onChange={(e) => updateIdentitas("mataPelajaran", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                />
+              </div>
+            </div>
+
+            {/* CAPAIAN PEMBELAJARAN */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Capaian Pembelajaran (CP)
+              </label>
+              <textarea
+                rows={4}
+                placeholder="Tempelkan (paste) teks Capaian Pembelajaran dari regulasi terbaru di sini..."
+                value={activeProject.identitas.cp}
+                onChange={(e) => updateIdentitas("cp", e.target.value)}
+                className="w-full text-xs border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-indigo-500 leading-relaxed"
+              />
+            </div>
+
+            {/* 4 KOLOM FOKUS RUANG LINGKUP MATERI */}
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+              <div className="text-xs font-bold text-slate-800">
+                Fokus Ruang Lingkup Materi (Hingga 4 Topik)
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Pisahkan pokok bahasan semester ini agar TP terarah dan tidak tumpang tindih.
+              </p>
+              {[1, 2, 3, 4].map((num) => (
+                <input
+                  key={num}
+                  type="text"
+                  placeholder={`Materi / Topik ${num}${num === 1 ? " (Utama)" : " (Opsional)"}`}
+                  value={activeProject.identitas[`ruangLingkup${num}`] || ""}
+                  onChange={(e) => updateIdentitas(`ruangLingkup${num}`, e.target.value)}
+                  className="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                />
+              ))}
+            </div>
+
+            {/* ANTI PENGULANGAN TP & PENGATURAN TP */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Filter TP Kelas/Semester Sebelumnya (Opsional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Tempel TP yang sudah diajarkan di kelas/semester sebelumnya agar tidak diulang AI..."
+                  value={activeProject.identitas.tpSebelumnya}
+                  onChange={(e) => updateIdentitas("tpSebelumnya", e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg p-2.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Jumlah TP Diinginkan
+                  </label>
+                  <select
+                    value={activeProject.identitas.jumlahTp}
+                    onChange={(e) => updateIdentitas("jumlahTp", e.target.value)}
+                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                  >
+                    {[2, 3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n} Butir TP
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tingkat KKO (TP)
+                  </label>
+                  <select
+                    value={activeProject.identitas.tingkatKko}
+                    onChange={(e) => updateIdentitas("tingkatKko", e.target.value)}
+                    className="w-full text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white"
+                  >
+                    {TINGKAT_KKO_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* UPLOAD KERANGKA BAKU UMUM */}
+            <div className="border border-dashed border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5">
+              <label className="block text-xs font-bold text-indigo-900 mb-1">
+                Kerangka Baku Sekolah (TP / ATP / KKTP)
+              </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Opsional. Unggah format `.docx` atau `.pdf` standar sekolah Anda.
+              </p>
+              <label className="flex items-center justify-center gap-2 bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-medium py-2 px-3 rounded-lg cursor-pointer transition">
+                <Upload className="w-3.5 h-3.5" />
+                {activeProject.kerangkaUmum?.name || "Pilih File Kerangka (.docx / .pdf)"}
+                <input
+                  type="file"
+                  accept=".doc,.docx,.pdf,.txt"
+                  onChange={(e) => handleFileUpload(e, "kerangkaUmum")}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </aside>
+
+          {/* PANEL KANAN: 4 TAB DOKUMEN & EDITOR */}
+          <main className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+            {/* TAB NAVIGASI */}
+            <div className="bg-white border-b border-slate-200 px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {[
+                  { id: "tp", label: "1. Tujuan Pembelajaran (TP)", icon: FileText },
+                  { id: "atp", label: "2. Alur TP (ATP)", icon: Layers },
+                  { id: "kktp", label: "3. KKTP", icon: CheckSquare },
+                  { id: "rpm", label: "4. Modul Ajar / RPM", icon: BookOpen },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap ${
+                        active
+                          ? "border-indigo-600 text-indigo-700 bg-indigo-50/60"
+                          : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 pb-2">
+                <button
+                  onClick={handleDownloadWord}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Word (.doc)
+                </button>
+                <button
+                  onClick={handleDownloadPdf}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm transition"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Cetak / PDF
+                </button>
+              </div>
+            </div>
+
+            {/* BAR PENGATURAN KHUSUS PER TAB */}
+            <div className="bg-white border-b border-slate-200 px-5 py-3.5 space-y-3">
+              {/* TAB 1: INPUT TP MANDIRI */}
+              {activeTab === "tp" && (
+                <details className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <summary className="text-xs font-bold text-slate-700 cursor-pointer flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
+                    Input TP Mandiri (Opsional — Jika Anda Sudah Membuat TP Sendiri)
+                  </summary>
+                  <div className="mt-2.5 space-y-2">
+                    <textarea
+                      rows={3}
+                      placeholder="Tuliskan atau tempel daftar TP buatan Anda sendiri di sini (satu baris untuk satu TP)..."
+                      value={activeProject.customTpInput || ""}
+                      onChange={(e) =>
+                        saveProjectToStorage({ ...activeProject, customTpInput: e.target.value })
+                      }
+                      className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white"
+                    />
+                    <button
+                      onClick={handleApplyCustomTp}
+                      className="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-semibold text-xs rounded-lg transition"
+                    >
+                      Gunakan TP Mandiri Ini untuk ATP, KKTP & RPM
+                    </button>
+                  </div>
+                </details>
+              )}
+
+              {/* TAB 3: PENDEKATAN KKTP */}
+              {activeTab === "kktp" && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-semibold text-slate-700">Pendekatan KKTP:</span>
+                  {["Rubrik Penilaian", "Deskripsi Kriteria", "Interval Nilai"].map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => updateIdentitas("pendekatanKktp", mode)}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                        activeProject.identitas.pendekatanKktp === mode
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* TAB 4: PENGATURAN LENGKAP MODUL AJAR / RPM */}
+              {activeTab === "rpm" && (
+                <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Pilih TP Target RPM ({activeProject.tpList.length} TP tersedia)
+                      </label>
+                      <select
+                        value={activeProject.selectedTpForRpm || 0}
+                        onChange={(e) =>
+                          saveProjectToStorage({
+                            ...activeProject,
+                            selectedTpForRpm: Number(e.target.value),
+                          })
+                        }
+                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      >
+                        {activeProject.tpList.length > 0 ? (
+                          activeProject.tpList.map((tp, idx) => (
+                            <option key={idx} value={idx}>
+                              TP.{idx + 1}: {tp.slice(0, 65)}...
+                            </option>
+                          ))
+                        ) : (
+                          <option value={0}>Belum ada daftar TP (susun TP dulu)</option>
+                        )}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Model Pembelajaran
+                      </label>
+                      <select
+                        value={activeProject.identitas.modelPembelajaran}
+                        onChange={(e) => updateIdentitas("modelPembelajaran", e.target.value)}
+                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      >
+                        {MODEL_PEMBELAJARAN_OPTIONS.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Jumlah Pertemuan per RPM
+                      </label>
+                      <select
+                        value={activeProject.identitas.jumlahPertemuanRpm}
+                        onChange={(e) => updateIdentitas("jumlahPertemuanRpm", e.target.value)}
+                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                      >
+                        <option>1 Pertemuan</option>
+                        <option>2 Pertemuan</option>
+                        <option>3 Pertemuan</option>
+                        <option>4 Pertemuan</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 8 DIMENSI PROFIL LULUSAN */}
+                  <div>
+                    <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                      8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DIMENSI_PROFIL_LULUSAN.map((dim) => {
+                        const checked = (activeProject.identitas.dimensiProfilLulusan || []).includes(dim);
+                        return (
+                          <button
+                            key={dim}
+                            type="button"
+                            onClick={() => toggleDimensiProfil(dim)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
+                              checked
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                            }`}
+                          >
+                            {checked ? "✓ " : "+ "}
+                            {dim}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* CEKLIS KOMPONEN ISI RPM */}
+                  <div>
+                    <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                      Ceklis Komponen & Lampiran Wajib di Dalam RPM:
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      {[
+                        { key: "ringkasanMateri", label: "Ringkasan Materi" },
+                        { key: "lkpd", label: "LKPD Siap Cetak" },
+                        { key: "instrumenAsesmen", label: "Instrumen Asesmen" },
+                        { key: "rubrikPenilaian", label: "Rubrik Penilaian" },
+                        { key: "lembarObservasi", label: "Lembar Observasi" },
+                        { key: "pengayaanRemedial", label: "Pengayaan & Remedial" },
+                        { key: "glosariumDaftarPustaka", label: "Glosarium & Pustaka" },
+                      ].map((item) => {
+                        const isChecked =
+                          (activeProject.identitas.komponenRpm || KOMPONEN_RPM_DEFAULT)[item.key] ?? true;
+                        return (
+                          <label
+                            key={item.key}
+                            className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleKomponenRpm(item.key)}
+                              className="accent-indigo-600"
+                            />
+                            <span className="text-slate-700 font-medium">{item.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* UPLOAD KERANGKA KHUSUS RPM */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-indigo-700 font-semibold cursor-pointer hover:underline">
+                      <Upload className="w-3.5 h-3.5" />
+                      {activeProject.kerangkaRpm?.name
+                        ? `Kerangka RPM: ${activeProject.kerangkaRpm.name}`
+                        : "Upload Kerangka Baku Khusus Modul Ajar / RPM (Opsional)"}
+                      <input
+                        type="file"
+                        accept=".doc,.docx,.pdf,.txt"
+                        onChange={(e) => handleFileUpload(e, "kerangkaRpm")}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* TOMBOL GENERATE & REVISI AI */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <button
+                  onClick={() => handleGenerateDocument(activeTab, false)}
+                  disabled={isGenerating}
+                  className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold px-4 py-2 rounded-xl text-xs shadow-sm transition shrink-0"
+                >
+                  {isGenerating ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  {isGenerating ? "AI Sedang Menyusun..." : `Susun ${activeTab.toUpperCase()} dengan AI`}
+                </button>
+
+                {activeProject.docs[activeTab] && (
+                  <div className="flex-1 flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Instruksi revisi AI (misal: Tambahkan ice breaking di awal / buat bahasa lebih sederhana)..."
+                      value={feedbackPrompt}
+                      onChange={(e) => setFeedbackPrompt(e.target.value)}
+                      className="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      onClick={() => handleGenerateDocument(activeTab, true)}
+                      disabled={isGenerating || !feedbackPrompt.trim()}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-semibold text-xs transition shrink-0"
+                    >
+                      Revisi AI
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* AREA KERTAS EDITOR */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-8">
+              <div className="max-w-4xl mx-auto bg-white shadow-sm border border-slate-200 rounded-xl min-h-[650px] p-6 sm:p-10">
+                {activeProject.docs[activeTab] ? (
+                  <div
+                    ref={editorRef}
+                    contentEditable
+                    suppressContentEditableWarning
+                    onBlur={handleEditorBlur}
+                    dangerouslySetInnerHTML={{ __html: activeProject.docs[activeTab] }}
+                    className="prose prose-sm max-w-none focus:outline-none leading-relaxed text-slate-800"
+                  />
+                ) : (
+                  <div className="h-[480px] flex flex-col items-center justify-center text-center text-slate-400">
+                    <FileText className="w-12 h-12 text-slate-200 mb-3" />
+                    <p className="text-sm font-medium text-slate-600">
+                      Dokumen {activeTab.toUpperCase()} Belum Disusun
+                    </p>
+                    <p className="text-xs max-w-md mt-1">
+                      Lengkapi identitas di panel kiri, lalu klik tombol{" "}
+                      <strong className="text-indigo-600">Susun {activeTab.toUpperCase()} dengan AI</strong>{" "}
+                      di atas. Setelah muncul, Anda tetap bisa mengetik edit langsung di kertas ini.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </main>
+        </div>
+      )}
+
+      {/* MODAL PENGATURAN GEMINI API KEY */}
+      {showApiModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Settings className="w-4 h-4 text-indigo-600" />
+                Pengaturan Mesin Gemini AI
+              </h3>
+              <button
+                onClick={() => setShowApiModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Gemini API Key
+                </label>
+                <input
+                  type="password"
+                  placeholder="AIzaSy..."
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:border-indigo-500"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Dapatkan gratis di{" "}
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-indigo-600 underline"
+                  >
+                    Google AI Studio
+                  </a>
+                  . Tersimpan lokal di browser Anda.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Model AI</label>
+                <select
+                  value={geminiModel}
+                  onChange={(e) => setGeminiModel(e.target.value)}
+                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                >
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Direkomendasikan)</option>
+                  <option value="gemini-2.5-pro">Gemini 2.5 Pro (Analisis Mendalam)</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  onClick={() => setShowApiModal(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={saveApiSettings}
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Simpan Pengaturan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
