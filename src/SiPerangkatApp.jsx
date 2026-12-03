@@ -414,27 +414,66 @@ export default function SiPerangkatApp() {
       setShowApiModal(true);
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
-    const activeModel = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey.trim()}`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.65,
-          maxOutputTokens: 8192,
-        },
-      }),
-    });
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `Gagal menghubungi Gemini API (${response.status})`);
+
+    const primaryModel = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
+    const candidateModels = Array.from(
+      new Set([
+        primaryModel,
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+      ])
+    );
+
+    let lastError = null;
+
+    for (let i = 0; i < candidateModels.length; i++) {
+      const modelToTry = candidateModels[i];
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToTry}:generateContent?key=${apiKey.trim()}`;
+
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              temperature: 0.65,
+              maxOutputTokens: 8192,
+            },
+          }),
+        });
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          const errMsg = errData?.error?.message || `HTTP ${response.status}`;
+          const isRetryable =
+            response.status === 503 ||
+            response.status === 429 ||
+            response.status === 404 ||
+            /high demand|overloaded|quota|rate limit|no longer available|not found/i.test(errMsg);
+
+          lastError = new Error(errMsg);
+          if (isRetryable && i < candidateModels.length - 1) {
+            continue;
+          }
+          throw lastError;
+        }
+
+        const data = await response.json();
+        let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
+        return rawOutput;
+      } catch (err) {
+        lastError = err;
+        if (i === candidateModels.length - 1) {
+          throw lastError;
+        }
+      }
     }
-    const data = await response.json();
-    let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
-    return rawOutput;
+
+    throw lastError || new Error("Seluruh server AI sedang sibuk. Silakan coba beberapa saat lagi.");
   };
 
   const handleGenerateDocument = async (tabType, isRevision = false) => {
