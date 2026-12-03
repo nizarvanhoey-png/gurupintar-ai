@@ -673,7 +673,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 text-indigo-600 font-medium">
           <RefreshCw className="w-5 h-5 animate-spin" />
-          Memuat SiPerangkat AI...
+          Memuat Guru AI...
         </div>
       </div>
     );
@@ -686,7 +686,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
           <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-5 shadow-md">
             <Sparkles className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">SiPerangkat AI</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Guru AI</h1>
           <p className="text-sm text-slate-500 mt-1">
             Asisten Cerdas Penyusun TP, ATP, KKTP, dan Modul Ajar / RPM Terintegrasi Kurikulum Terbaru.
           </p>
@@ -737,7 +737,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
             </div>
             <div>
               <span className="font-bold text-slate-900 text-base block leading-tight group-hover:text-indigo-600 transition">
-                SiPerangkat AI
+                Guru AI
               </span>
               <span className="text-[11px] text-slate-500">Guru Pintar Workspace</span>
             </div>
