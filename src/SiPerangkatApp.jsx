@@ -148,7 +148,7 @@ export default function SiPerangkatApp() {
   const [authError, setAuthError] = useState("");
 
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
-  const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "gemini-2.5-flash");
+  const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "gemini-3.8-flash");
   const [showApiModal, setShowApiModal] = useState(false);
 
   const [projects, setProjects] = useState([]);
@@ -414,7 +414,8 @@ export default function SiPerangkatApp() {
       setShowApiModal(true);
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey.trim()}`;
+    const activeModel = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${activeModel}:generateContent?key=${apiKey.trim()}`;
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -673,7 +674,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex items-center gap-3 text-indigo-600 font-medium">
           <RefreshCw className="w-5 h-5 animate-spin" />
-          Memuat Guru AI...
+          Memuat SiPerangkat AI...
         </div>
       </div>
     );
@@ -686,7 +687,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
           <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-5 shadow-md">
             <Sparkles className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Guru AI</h1>
+          <h1 className="text-2xl font-bold text-slate-900">SiPerangkat AI</h1>
           <p className="text-sm text-slate-500 mt-1">
             Asisten Cerdas Penyusun TP, ATP, KKTP, dan Modul Ajar / RPM Terintegrasi Kurikulum Terbaru.
           </p>
@@ -737,7 +738,7 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
             </div>
             <div>
               <span className="font-bold text-slate-900 text-base block leading-tight group-hover:text-indigo-600 transition">
-                Guru AI
+                SiPerangkat AI
               </span>
               <span className="text-[11px] text-slate-500">Guru Pintar Workspace</span>
             </div>
@@ -1449,8 +1450,8 @@ ${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKO
                   onChange={(e) => setGeminiModel(e.target.value)}
                   className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
                 >
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Direkomendasikan)</option>
-                  <option value="gemini-2.5-pro">Gemini 2.5 Pro (Analisis Mendalam)</option>
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash (Terbaru & Direkomendasikan)</option>
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Alternatif Stabil)</option>
                 </select>
               </div>
 
