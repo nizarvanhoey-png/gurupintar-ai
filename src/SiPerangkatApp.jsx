@@ -128,7 +128,9 @@ const createEmptyProject = (userName = "") => ({
     ],
     komponenRpm: { ...KOMPONEN_RPM_DEFAULT },
   },
-  kerangkaUmum: { name: "", text: "" },
+  kerangkaTp: { name: "", text: "" },
+  kerangkaAtp: { name: "", text: "" },
+  kerangkaKktp: { name: "", text: "" },
   kerangkaRpm: { name: "", text: "" },
   tpList: [],
   customTpInput: "",
@@ -491,7 +493,7 @@ export default function SiPerangkatApp() {
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
                 temperature: 0.65,
-                maxOutputTokens: 8192,
+                maxOutputTokens: 16384,
               },
             }),
           });
@@ -529,7 +531,16 @@ export default function SiPerangkatApp() {
   };
 
   const handleGenerateDocument = async (tabType, isRevision = false) => {
-    const { identitas, kerangkaUmum, kerangkaRpm, tpList, docs, selectedTpForRpm } = activeProject;
+    const {
+      identitas,
+      kerangkaTp,
+      kerangkaAtp,
+      kerangkaKktp,
+      kerangkaRpm,
+      tpList,
+      docs,
+      selectedTpForRpm,
+    } = activeProject;
     if (!identitas.cp.trim() && tabType === "tp") {
       showToast("error", "Harap tempelkan teks Capaian Pembelajaran (CP) terlebih dahulu.");
       return;
@@ -576,7 +587,7 @@ INSTRUKSI KHUSUS TP:
 2. Gunakan Kata Kerja Operasional (KKO) dengan tingkat: **${kkoDesc}**.
 3. Pastikan rumusan TP memuat unsur Kompetensi (KKO) + Konten/Lingkup Materi.
 4. Sajikan dalam tabel rapi dengan kolom: Kode TP (TP.1, TP.2, dst.), Elemen/Lingkup Materi, Rumusan Tujuan Pembelajaran, dan Level Kognitif (KKO).
-${kerangkaUmum.text ? `5. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
+${kerangkaTp?.text ? `5. Ikuti struktur/format kerangka baku TP sekolah berikut:\n${kerangkaTp.text}` : ""}`;
       } else if (tabType === "atp") {
         const daftarTpTeks =
           tpList.length > 0
@@ -591,7 +602,7 @@ INSTRUKSI KHUSUS ATP:
 1. Urutkan TP secara logis dari konsep dasar ke kompleks sesuai ${identitas.kelas} ${identitas.semester}.
 2. Buat tabel ATP lengkap berisi kolom: No/Kode TP, Rumusan Tujuan Pembelajaran, Alur/Topik Materi Pokok, Dimensi Profil Lulusan Terkait, Perkiraan Alokasi Waktu (JP), dan Semester.
 3. Sertakan kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran di bagian bawah.
-${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
+${kerangkaAtp?.text ? `4. Ikuti struktur/format kerangka baku ATP sekolah berikut:\n${kerangkaAtp.text}` : ""}`;
       } else if (tabType === "kktp") {
         const daftarTpTeks =
           tpList.length > 0
@@ -606,75 +617,80 @@ INSTRUKSI KHUSUS KKTP:
 1. Gunakan pendekatan: **${identitas.pendekatanKktp}**.
 2. Susun kriteria/indikator ketercapaian yang terukur untuk setiap TP di atas dengan 4 skala capaian: *Perlu Bimbingan*, *Cukup*, *Baik*, dan *Sangat Baik*.
 3. Sertakan keterangan interval nilai dan tindak lanjut ketuntasan (remedial & pengayaan).
-${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:\n${kerangkaUmum.text}` : ""}`;
+${kerangkaKktp?.text ? `4. Ikuti struktur/format kerangka baku KKTP sekolah berikut:\n${kerangkaKktp.text}` : ""}`;
       } else if (tabType === "rpm") {
         const targetTp =
           tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
-        const dimensiTerpilih = (identitas.dimensiProfilLulusan || []).join(", ") || "Penalaran Kritis, Kolaborasi, Komunikasi";
+        const dimensiTerpilih =
+          (identitas.dimensiProfilLulusan || []).join(", ") ||
+          "Penalaran Kritis, Kolaborasi, Komunikasi";
         const komp = identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
         const daftarLampiranDiminta = [
           komp.lkpd
-            ? "- LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst.) lengkap dengan identitas kelompok/siswa, petunjuk kerja, tabel aktivitas analisis/permainan, dan bagian pengamatan/jurnal pembiasaan di rumah."
+            ? "- **LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) LENGKAP PER PERTEMUAN** — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst. sesuai jumlah pertemuan). Setiap LKPD wajib memuat: (A) Judul aktivitas menarik, kolom Nama Kelompok/Anggota/Kelas, dan Petunjuk Kerja jelas; (B) Peta konsep / isian pemantik; (C) Tabel kerja analisis/permainan dengan 5–6 baris kasus/benda nyata yang sudah terisi item soal/kasus siap dikerjakan siswa (bukan titik-titik kosong belaka); dan (D) Tugas pengamatan/jurnal pembiasaan 7 hari di rumah dengan kolom paraf orang tua."
             : null,
           komp.rubrikPenilaian || komp.lembarObservasi
-            ? "- LAMPIRAN 2: RUBRIK PENILAIAN — (A) Tabel Rubrik Unjuk Kerja skala 4 (4=Sangat Baik, 3=Baik, 2=Cukup, 1=Perlu Bimbingan) lengkap dengan rumus perhitungan skor akhir dan batas ketuntasan; serta (B) Tabel Rubrik Observasi Sikap selama pembelajaran (Berkesadaran, Bermakna, Menggembirakan) skala 1–3."
+            ? "- **LAMPIRAN 2: RUBRIK PENILAIAN LENGKAP** — (A) Tabel Rubrik Unjuk Kerja skala 4 (4 = Sangat Baik, 3 = Baik, 2 = Cukup, 1 = Perlu Bimbingan) dengan 4 aspek penilaian spesifik sesuai materi, deskriptor perilaku konkret di setiap sel, rumus skor akhir, dan batas ketuntasan; serta (B) Tabel Rubrik Observasi Sikap selama pembelajaran (Berkesadaran, Bermakna, Menggembirakan) skala 1–3."
             : null,
           komp.instrumenAsesmen
-            ? "- LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF — Soal evaluasi lengkap terdiri dari Bagian A (Pilihan Ganda 5 butir), Bagian B (Isian Singkat 3 butir), dan Bagian C (Uraian 2 butir), diikuti Kunci Jawaban dan Pedoman Penskoran yang jelas."
+            ? "- **LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF SIAP UJI** — Susun soal evaluasi utuh (bukan kerangka soal!) terdiri dari: Bagian A (5 soal Pilihan Ganda opsi a, b, c, d berbasis studi kasus nyata), Bagian B (3 soal Isian Singkat), dan Bagian C (2 soal Uraian HOTS), diikuti **Kunci Jawaban Lengkap** dan **Pedoman Penskoran & Rumus Nilai Akhir**."
             : null,
           komp.ringkasanMateri || komp.glosariumDaftarPustaka
-            ? "- LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK — (1) Dalil/Teks Rujukan Utama (jika mata pelajaran agama wajib menyertakan teks Arab/ayat/hadis dan terjemahannya; jika mapel umum sertakan kutipan konsep/regulasi rujukan), (2) Ringkasan Materi konseptual lengkap dan sistematis, serta (3) Daftar Sumber Belajar."
+            ? "- **LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK** — (1) Dalil/Teks Rujukan Utama (jika mapel agama wajib menulis teks ayat/hadis Arab lengkap berharakat beserta terjemahannya; jika mapel umum tulis konsep/dalil/teori/regulasi kunci beserta penjelasannya), (2) Ringkasan Materi mendalam dan terstruktur per sub-topik, serta (3) Daftar Sumber Belajar & Media."
             : null,
         ]
           .filter(Boolean)
           .join("\n");
 
-        prompt = `Anda adalah pakar perancang kurikulum dan guru profesional Indonesia. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SUPER LENGKAP, DETAIL, APLIKATIF, dan SIAP CETAK dalam format HTML bersih (menggunakan tag <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa markdown \`\`\`.
+        prompt = `Anda adalah master teacher dan perancang kurikulum terbaik di Indonesia. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SANGAT MENDALAM, KONKRET, OPERASIONAL, KREATIF, dan SIAP LANGSUNG DIPRAKTIKKAN DI KELAS.
+DILARANG KERAS menulis kalimat normatif/umum yang dangkal seperti "Guru menjelaskan materi" atau "Siswa berdiskusi dalam kelompok" tanpa merinci APA materinya, APA nama permainannya, APA isi kartu/kasusnya secara nyata, dan BAGAIMANA langkah pelaksanaannya secara detail!
+
+Keluarkan hasil dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
 ${baseContext}
 SPESIFIKASI MODUL AJAR / RPM:
 - Tujuan Pembelajaran (TP) Fokus: **${targetTp}**
 - Model Pembelajaran Pilihan Guru: **${identitas.modelPembelajaran}**
-- Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}**
+- Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}** (WAJIB dijabarkan secara utuh dan rinci untuk SEMUA pertemuan dari Pertemuan 1 hingga selesai, jangan diringkas atau digabung!)
 - Dimensi Profil Lulusan yang Dikuatkan: **${dimensiTerpilih}**
 
-IKUTI STRUKTUR BAKU RENCANA PEMBELAJARAN MENDALAM (RPM) BERIKUT SECARA KETAT:
+STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM):
 
 1. **HEADER DOKUMEN (Judul Tengah: RENCANA PEMBELAJARAN MENDALAM)**:
-   Sajikan tabel/daftar identitas rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase/Kelas (${identitas.fase} / ${identitas.kelas}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
+   Tabel identitas rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase/Kelas (${identitas.fase} / ${identitas.kelas}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
 
-2. **TABEL UTAMA RPM (4 BAGIAN BESAR)**:
+2. **TABEL UTAMA RPM (4 PILAR UTAMA)**:
    - **BAGIAN I. IDENTIFIKASI**:
-     * **Identifikasi Murid**: Uraikan profil usia peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan sehari-hari terkait materi, keragaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta catatan penyesuaian asesmen diagnostik awal.
-     * **Dimensi Profil Lulusan**: Jabarkan setiap dimensi dari (**${dimensiTerpilih}**) beserta penjelasan kontekstual bagaimana dimensi itu diwujudkan dalam materi ini.
-     * **Tujuan Pembelajaran**: Tuliskan rumusan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan per Pertemuan** secara spesifik sesuai **${identitas.jumlahPertemuanRpm}** (Pertemuan 1, Pertemuan 2, dst.).
+     * **Identifikasi Murid**: Jabarkan usia psikologis peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan nyata siswa sehari-hari terkait topik ini, keberagaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta catatan penyesuaian asesmen diagnostik awal.
+     * **Dimensi Profil Lulusan**: Tuliskan setiap dimensi terpilih (**${dimensiTerpilih}**) beserta deskripsi nyata bagaimana sikap tersebut dilatih pada topik ini.
+     * **Tujuan Pembelajaran**: Tuliskan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan per Pertemuan** yang operasional (mengandung Audiens, Behavior/KKO, Condition/aktivitas spesifik, dan Degree) untuk setiap pertemuan dari **${identitas.jumlahPertemuanRpm}**.
 
    - **BAGIAN II. DESAIN PEMBELAJARAN**:
-     * **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif (permainan edukatif/stasiun/studi kasus/bermain peran/diskusi), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Penerapan Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
-     * **Mitra Pembelajaran**: Kolaborasi guru lintas mapel, orang tua/wali (jurnal pembiasaan), serta narasumber/lingkungan sekolah terkait.
-     * **Lingkungan Pembelajaran**: Penataan ruang kelas, sudut belajar kontekstual, dan budaya kelas positif.
-     * **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif (Wordwall/Quizizz/Padlet) beserta **alternatif aktivitas tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
+     * **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif spesifik (nama permainan edukatif, pembelajaran stasiun, detektif kasus, bermain peran, dll.), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Penerapan Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
+     * **Mitra Pembelajaran**: Kolaborasi guru lintas mapel, peran orang tua/wali di rumah, serta pihak sekolah/masyarakat terkait.
+     * **Lingkungan Pembelajaran**: Pengaturan tempat duduk/sudut belajar kontekstual di kelas, pemanfaatan lingkungan sekitar sekolah, dan budaya kelas.
+     * **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif beserta **alternatif konkret tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
 
    - **BAGIAN III. PENGALAMAN BELAJAR (Prinsip: Berkesadaran, Bermakna, Menggembirakan)**:
-     Susun langkah pembelajaran rinci untuk SETIAP pertemuan sesuai **${identitas.jumlahPertemuanRpm}**. Setiap pertemuan wajib memiliki alokasi menit dan 3 tahapan berikut:
-     * **Pendahuluan**: Salam, doa, latihan kesadaran diri/mindful activity [Berkesadaran], pertanyaan/cerita pemantik kontekstual [Bermakna], asesmen diagnostik awal, dan penyampaian tujuan/tantangan belajar [Menggembirakan].
-     * **Kegiatan Inti** (Wajib menggunakan siklus 3 langkah Pembelajaran Mendalam):
-       1. **MEMAHAMI**: Eksplorasi konsep, tanya jawab interaktif, pembacaan dalil/teks sumber, dan pengisian peta konsep.
-       2. **MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang konkret dan menyenangkan (misalnya permainan sortir, pembelajaran stasiun/detektif, studi kasus, bermain peran, atau pembuatan karya) disertai sintaks **${identitas.modelPembelajaran}** [Menggembirakan].
-       3. **MEREFLEKSIKAN**: Penulisan jurnal refleksi singkat peserta didik, berbagi pengalaman belajar, dan penguatan makna oleh guru [Berkesadaran] [Bermakna].
-     * **Penutup**: Simpulan bersama, asesmen formatif cepat (kuis kilat/observasi), tugas pengamatan bersama orang tua di rumah, doa penutup, dan salam.
+     Jabarkan skenario pembelajaran langkah demi langkah yang hidup dan aplikatif untuk **SETIAP PERTEMUAN** dalam **${identitas.jumlahPertemuanRpm}**. Setiap pertemuan wajib memiliki pembagian alokasi menit dan 3 bagian:
+     * **Pendahuluan**: Salam, doa, aktivitas kesadaran diri/mindful activity yang relevan dengan materi [Berkesadaran], cerita/pertanyaan pemantik nyata [Bermakna], asesmen diagnostik cepat, dan penyampaian tantangan belajar/yel penyemangat [Menggembirakan].
+     * **Kegiatan Inti** (Wajib mengikuti siklus 3 tahap Pembelajaran Mendalam dan sintaks **${identitas.modelPembelajaran}**):
+       1. **MEMAHAMI**: Eksplorasi konsep konkret, tanya jawab kritis, pembacaan dalil/teks sumber (sebutkan nomor ayat/sumbernya), dan pengisian peta konsep di LKPD.
+       2. **MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang seru dan terstruktur (sebutkan nama permainannya, isi kartu/stasiunnya secara spesifik, aturan mainnya, pembagian peran anggota kelompok, hingga presentasi/gallery walk dan apresiasi) [Menggembirakan].
+       3. **MEREFLEKSIKAN**: Penulisan kalimat refleksi spesifik (berikan contoh kalimat rumpang refleksinya), berbagi pengalaman siswa, dan penguatan nilai/makna oleh guru [Berkesadaran] [Bermakna].
+     * **Penutup**: Kesimpulan bersama, kuis formatif kilat (tuliskan contoh 3 pertanyaannya), tugas observasi/pembiasaan di rumah bersama orang tua, doa penutup, dan salam.
 
    - **BAGIAN IV. ASESMEN PEMBELAJARAN**:
-     Buat tabel 3 kolom (**KRITERIA | MEMENUHI (☐) | BELUM MEMENUHI (☐)**) yang memuat:
-     * **Asesmen Formatif** (rincian penilaian proses per pertemuan),
-     * **Asesmen Sumatif** (tes tertulis 10 butir & unjuk kerja dengan kriteria skor ketuntasan),
-     * **Rencana Tindak Lanjut** (program pembiasaan di rumah, kegiatan remedial kelompok kecil, dan pengayaan).
+     Buat tabel 3 kolom (**KRITERIA | MEMENUHI (☐) | BELUM MEMENUHI (☐)**) berisi:
+     * **Asesmen Formatif** (kriteria ketercapaian LKPD & observasi tiap pertemuan),
+     * **Asesmen Sumatif** (kriteria tes tertulis 10 soal skor ≥ 75 dan unjuk kerja rata-rata rubrik ≥ 3),
+     * **Rencana Tindak Lanjut** (program pembiasaan 7 hari, langkah konkret remedial kelompok kecil, dan tantangan pengayaan).
 
 3. **LAMPIRAN LENGKAP (SESUAI CEKLIS GURU)**:
 ${daftarLampiranDiminta}
 
 4. **LEMBAR PENGESAHAN**:
    Kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
-${kerangkaRpm.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
+${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
       }
 
       if (isRevision && feedbackPrompt.trim()) {
@@ -1208,23 +1224,53 @@ ${kerangkaRpm.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DAR
               </div>
             </div>
 
-            <div className="border border-dashed border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5">
-              <label className="block text-xs font-bold text-indigo-900 mb-1">
-                Kerangka Baku Sekolah (TP / ATP / KKTP)
-              </label>
-              <p className="text-[11px] text-slate-500 mb-2">
-                Opsional. Unggah format `.docx` atau `.pdf` standar sekolah Anda.
-              </p>
-              <label className="flex items-center justify-center gap-2 bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-xs font-medium py-2 px-3 rounded-lg cursor-pointer transition">
-                <Upload className="w-3.5 h-3.5" />
-                {activeProject.kerangkaUmum?.name || "Pilih File Kerangka (.docx / .pdf)"}
-                <input
-                  type="file"
-                  accept=".doc,.docx,.pdf,.txt"
-                  onChange={(e) => handleFileUpload(e, "kerangkaUmum")}
-                  className="hidden"
-                />
-              </label>
+            <div className="border border-dashed border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5 space-y-2.5">
+              <div>
+                <div className="text-xs font-bold text-indigo-900">
+                  Kerangka Baku Sekolah (Terpisah per Dokumen)
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Opsional. Unggah contoh/format `.docx` atau `.pdf` sesuai jenis dokumen.
+                </p>
+              </div>
+
+              {[
+                { key: "kerangkaTp", label: "1. Kerangka Baku TP" },
+                { key: "kerangkaAtp", label: "2. Kerangka Baku ATP" },
+                { key: "kerangkaKktp", label: "3. Kerangka Baku KKTP" },
+              ].map((item) => (
+                <div key={item.key} className="bg-white p-2 rounded-lg border border-indigo-100">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11px] font-semibold text-slate-700">{item.label}</span>
+                    {activeProject[item.key]?.name && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveProjectToStorage({
+                            ...activeProject,
+                            [item.key]: { name: "", text: "" },
+                          })
+                        }
+                        className="text-[10px] text-rose-500 hover:underline"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                  <label className="flex items-center justify-center gap-1.5 bg-indigo-50/60 hover:bg-indigo-100 text-indigo-700 text-[11px] font-medium py-1.5 px-2.5 rounded-md cursor-pointer transition truncate">
+                    <Upload className="w-3 h-3 shrink-0" />
+                    <span className="truncate">
+                      {activeProject[item.key]?.name || `Upload ${item.label}`}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".doc,.docx,.pdf,.txt"
+                      onChange={(e) => handleFileUpload(e, item.key)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              ))}
             </div>
           </aside>
 
@@ -1375,10 +1421,11 @@ ${kerangkaRpm.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DAR
                         onChange={(e) => updateIdentitas("jumlahPertemuanRpm", e.target.value)}
                         className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
                       >
-                        <option>1 Pertemuan</option>
-                        <option>2 Pertemuan</option>
-                        <option>3 Pertemuan</option>
-                        <option>4 Pertemuan</option>
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                          <option key={n} value={`${n} Pertemuan`}>
+                            {n} Pertemuan
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
