@@ -610,38 +610,71 @@ ${kerangkaUmum.text ? `4. Ikuti struktur/format kerangka baku sekolah berikut:\n
       } else if (tabType === "rpm") {
         const targetTp =
           tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
-        const dimensiTerpilih = (identitas.dimensiProfilLulusan || []).join(", ") || "Penalaran Kritis, Kolaborasi";
+        const dimensiTerpilih = (identitas.dimensiProfilLulusan || []).join(", ") || "Penalaran Kritis, Kolaborasi, Komunikasi";
         const komp = identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
         const daftarLampiranDiminta = [
-          komp.ringkasanMateri ? "- Ringkasan Materi / Bahan Bacaan Guru & Peserta Didik (lengkap & informatif)" : null,
-          komp.lkpd ? "- Lembar Kerja Peserta Didik (LKPD) siap cetak lengkap dengan judul, petunjuk kerja, langkah aktivitas, dan soal latihan" : null,
-          komp.instrumenAsesmen ? "- Instrumen Asesmen (Diagnostik, Formatif, Sumatif beserta butir soal dan kunci jawaban)" : null,
-          komp.rubrikPenilaian ? "- Rubrik Penilaian (tabel skor & kriteria penilaian pengetahuan/keterampilan)" : null,
-          komp.lembarObservasi ? "- Lembar Observasi Sikap / Dimensi Profil Lulusan" : null,
-          komp.pengayaanRemedial ? "- Program Pengayaan dan Remedial" : null,
-          komp.glosariumDaftarPustaka ? "- Glosarium dan Daftar Pustaka" : null,
+          komp.lkpd
+            ? "- LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst.) lengkap dengan identitas kelompok/siswa, petunjuk kerja, tabel aktivitas analisis/permainan, dan bagian pengamatan/jurnal pembiasaan di rumah."
+            : null,
+          komp.rubrikPenilaian || komp.lembarObservasi
+            ? "- LAMPIRAN 2: RUBRIK PENILAIAN — (A) Tabel Rubrik Unjuk Kerja skala 4 (4=Sangat Baik, 3=Baik, 2=Cukup, 1=Perlu Bimbingan) lengkap dengan rumus perhitungan skor akhir dan batas ketuntasan; serta (B) Tabel Rubrik Observasi Sikap selama pembelajaran (Berkesadaran, Bermakna, Menggembirakan) skala 1–3."
+            : null,
+          komp.instrumenAsesmen
+            ? "- LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF — Soal evaluasi lengkap terdiri dari Bagian A (Pilihan Ganda 5 butir), Bagian B (Isian Singkat 3 butir), dan Bagian C (Uraian 2 butir), diikuti Kunci Jawaban dan Pedoman Penskoran yang jelas."
+            : null,
+          komp.ringkasanMateri || komp.glosariumDaftarPustaka
+            ? "- LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK — (1) Dalil/Teks Rujukan Utama (jika mata pelajaran agama wajib menyertakan teks Arab/ayat/hadis dan terjemahannya; jika mapel umum sertakan kutipan konsep/regulasi rujukan), (2) Ringkasan Materi konseptual lengkap dan sistematis, serta (3) Daftar Sumber Belajar."
+            : null,
         ]
           .filter(Boolean)
           .join("\n");
 
-        prompt = `Anda adalah guru profesional dan pakar perangkat ajar Indonesia. Susun **MODUL AJAR / RENCANA PEMBELAJARAN MENDALAM (RPM)** yang SUPER LENGKAP, APLIKATIF, dan SIAP PAKAI dalam format HTML bersih (gunakan <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+        prompt = `Anda adalah pakar perancang kurikulum dan guru profesional Indonesia. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SUPER LENGKAP, DETAIL, APLIKATIF, dan SIAP CETAK dalam format HTML bersih (menggunakan tag <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa markdown \`\`\`.
 ${baseContext}
 SPESIFIKASI MODUL AJAR / RPM:
 - Tujuan Pembelajaran (TP) Fokus: **${targetTp}**
 - Model Pembelajaran Pilihan Guru: **${identitas.modelPembelajaran}**
 - Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}**
-- 8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila) yang Dikuatkan: **${dimensiTerpilih}**
+- Dimensi Profil Lulusan yang Dikuatkan: **${dimensiTerpilih}**
 
-STRUKTUR WAJIB MODUL AJAR / RPM:
-A. **INFORMASI UMUM** (Tabel Identitas Penyusun, Kompetensi Awal, **8 Dimensi Profil Lulusan**, Sarana dan Prasarana, Target Peserta Didik, Model & Metode Pembelajaran).
-B. **KOMPONEN INTI**:
-   1. Tujuan Pembelajaran & Kriteria Ketercapaian
-   2. Pemahaman Bermakna & Pertanyaan Pemantik
-   3. **Kegiatan Pembelajaran Rinci per Pertemuan** (Pecah secara eksplisit sesuai **${identitas.jumlahPertemuanRpm}**, misalnya Pertemuan 1, Pertemuan 2, dst. Setiap pertemuan wajib memuat: **Pendahuluan** [salam, doa, apersepsi, motivasi, ice breaking], **Kegiatan Inti** [mengikuti sintaks resmi **${identitas.modelPembelajaran}** secara detail], dan **Penutup** [refleksi, simpulan, tindak lanjut, doa]).
-C. **KOMPONEN & LAMPIRAN TAMBAHAN YANG WAJIB DISERTAKAN**:
+IKUTI STRUKTUR BAKU RENCANA PEMBELAJARAN MENDALAM (RPM) BERIKUT SECARA KETAT:
+
+1. **HEADER DOKUMEN (Judul Tengah: RENCANA PEMBELAJARAN MENDALAM)**:
+   Sajikan tabel/daftar identitas rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase/Kelas (${identitas.fase} / ${identitas.kelas}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
+
+2. **TABEL UTAMA RPM (4 BAGIAN BESAR)**:
+   - **BAGIAN I. IDENTIFIKASI**:
+     * **Identifikasi Murid**: Uraikan profil usia peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan sehari-hari terkait materi, keragaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta catatan penyesuaian asesmen diagnostik awal.
+     * **Dimensi Profil Lulusan**: Jabarkan setiap dimensi dari (**${dimensiTerpilih}**) beserta penjelasan kontekstual bagaimana dimensi itu diwujudkan dalam materi ini.
+     * **Tujuan Pembelajaran**: Tuliskan rumusan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan per Pertemuan** secara spesifik sesuai **${identitas.jumlahPertemuanRpm}** (Pertemuan 1, Pertemuan 2, dst.).
+
+   - **BAGIAN II. DESAIN PEMBELAJARAN**:
+     * **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif (permainan edukatif/stasiun/studi kasus/bermain peran/diskusi), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Penerapan Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
+     * **Mitra Pembelajaran**: Kolaborasi guru lintas mapel, orang tua/wali (jurnal pembiasaan), serta narasumber/lingkungan sekolah terkait.
+     * **Lingkungan Pembelajaran**: Penataan ruang kelas, sudut belajar kontekstual, dan budaya kelas positif.
+     * **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif (Wordwall/Quizizz/Padlet) beserta **alternatif aktivitas tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
+
+   - **BAGIAN III. PENGALAMAN BELAJAR (Prinsip: Berkesadaran, Bermakna, Menggembirakan)**:
+     Susun langkah pembelajaran rinci untuk SETIAP pertemuan sesuai **${identitas.jumlahPertemuanRpm}**. Setiap pertemuan wajib memiliki alokasi menit dan 3 tahapan berikut:
+     * **Pendahuluan**: Salam, doa, latihan kesadaran diri/mindful activity [Berkesadaran], pertanyaan/cerita pemantik kontekstual [Bermakna], asesmen diagnostik awal, dan penyampaian tujuan/tantangan belajar [Menggembirakan].
+     * **Kegiatan Inti** (Wajib menggunakan siklus 3 langkah Pembelajaran Mendalam):
+       1. **MEMAHAMI**: Eksplorasi konsep, tanya jawab interaktif, pembacaan dalil/teks sumber, dan pengisian peta konsep.
+       2. **MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang konkret dan menyenangkan (misalnya permainan sortir, pembelajaran stasiun/detektif, studi kasus, bermain peran, atau pembuatan karya) disertai sintaks **${identitas.modelPembelajaran}** [Menggembirakan].
+       3. **MEREFLEKSIKAN**: Penulisan jurnal refleksi singkat peserta didik, berbagi pengalaman belajar, dan penguatan makna oleh guru [Berkesadaran] [Bermakna].
+     * **Penutup**: Simpulan bersama, asesmen formatif cepat (kuis kilat/observasi), tugas pengamatan bersama orang tua di rumah, doa penutup, dan salam.
+
+   - **BAGIAN IV. ASESMEN PEMBELAJARAN**:
+     Buat tabel 3 kolom (**KRITERIA | MEMENUHI (☐) | BELUM MEMENUHI (☐)**) yang memuat:
+     * **Asesmen Formatif** (rincian penilaian proses per pertemuan),
+     * **Asesmen Sumatif** (tes tertulis 10 butir & unjuk kerja dengan kriteria skor ketuntasan),
+     * **Rencana Tindak Lanjut** (program pembiasaan di rumah, kegiatan remedial kelompok kecil, dan pengayaan).
+
+3. **LAMPIRAN LENGKAP (SESUAI CEKLIS GURU)**:
 ${daftarLampiranDiminta}
-D. Kolom pengesahan / tanda tangan Kepala Sekolah dan Guru Mata Pelajaran.
-${kerangkaRpm.text ? `\nPENTING — IKUTI STRUKTUR KERANGKA BAKU MODUL AJAR SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
+
+4. **LEMBAR PENGESAHAN**:
+   Kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+${kerangkaRpm.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
       }
 
       if (isRevision && feedbackPrompt.trim()) {
