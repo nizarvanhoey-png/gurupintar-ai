@@ -419,9 +419,9 @@ export default function SiPerangkatApp() {
       temperature: 0.55,
       maxOutputTokens: 16384,
     };
-    // Matikan thinkingBudget pada model 2.5 agar latensi token pertama turun drastis (<0.5 detik)
-    if (/gemini-2\.5/i.test(modelName)) {
-      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    // Minimalkan thinking pada seri Gemini 3 Flash/Lite agar streaming langsung mengalir <0.5 detik
+    if (/gemini-3.*(flash|lite)/i.test(modelName)) {
+      generationConfig.thinkingConfig = { thinkingLevel: "MINIMAL" };
     }
 
     const response = await fetch(url, {
@@ -501,19 +501,19 @@ export default function SiPerangkatApp() {
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
 
+    const legacyModels = ["auto", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
     const preferred =
-      geminiModel && geminiModel !== "auto" && geminiModel !== "gemini-2.5-pro"
+      geminiModel && !legacyModels.includes(geminiModel)
         ? geminiModel
         : null;
 
-    // Urutan model tercepat (latensi terendah -> tertinggi)
+    // Urutan model generasi terbaru (Gemini 3.1 & Gemini 3) tercepat
     const fastChain = Array.from(
       new Set([
         preferred,
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-2.0-flash",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3-flash-preview",
+        "gemini-3.1-pro-preview",
       ])
     ).filter(Boolean);
 
@@ -534,7 +534,7 @@ export default function SiPerangkatApp() {
 
     await sleep(800);
     try {
-      const retryHtml = await streamGeminiResponse("gemini-2.5-flash-lite", cleanKey, promptText, onChunk);
+      const retryHtml = await streamGeminiResponse("gemini-3-flash-preview", cleanKey, promptText, onChunk);
       if (retryHtml) return retryHtml;
     } catch (err) {
       lastError = err;
@@ -1844,9 +1844,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     onChange={(e) => setGeminiModel(e.target.value)}
                     className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
                   >
-                    <option value="auto">Otomatis — Turbo Instant Streaming (Tercepat ⚡)</option>
-                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Latensi Terendah)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Mendalam)</option>
+                    <option value="auto">Otomatis — Gemini 3.1 / 3 Turbo Streaming (Terbaru & Tercepat ⚡)</option>
+                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash-Lite (Generasi Terbaru, Latensi Terendah)</option>
+                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Generasi Terbaru, Cepat & Cerdas)</option>
+                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Analisis Kurikulum Paling Mendalam)</option>
                   </select>
                 </div>
 
