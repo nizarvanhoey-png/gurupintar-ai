@@ -413,22 +413,29 @@ export default function SiPerangkatApp() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const generateGeminiContent = async (modelName, cleanKey, promptText) => {
+  const generateGeminiContent = async (modelName, cleanKey, promptText, enableThinking = true) => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000); // Batas tunggu 120 detik untuk dokumen panjang (RPM/ATP)
+    const timeoutId = setTimeout(() => controller.abort(), 150000); // Batas tunggu 150 detik untuk dokumen mendalam & lengkap
 
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`;
+      const generationConfig = {
+        temperature: 0.65,
+        maxOutputTokens: 32768,
+      };
+      if (enableThinking && /gemini-(3|2\.5)/i.test(modelName)) {
+        generationConfig.thinkingConfig = /gemini-3/i.test(modelName)
+          ? { thinkingLevel: "MEDIUM" }
+          : { thinkingBudget: 2048 };
+      }
+
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: promptText }] }],
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 16384,
-          },
+          generationConfig,
         }),
       });
 
@@ -520,12 +527,20 @@ export default function SiPerangkatApp() {
     for (let i = 0; i < qualityChain.length; i++) {
       const modelToTry = qualityChain[i];
       try {
-        const resultHtml = await generateGeminiContent(modelToTry, cleanKey, promptText);
+        const resultHtml = await generateGeminiContent(modelToTry, cleanKey, promptText, true);
         if (resultHtml) return resultHtml;
       } catch (err) {
         lastError = err;
         if (err.status === 400 && /API key not valid/i.test(err.message || "")) {
           throw new Error("API Key tidak valid. Periksa kembali kode API Key Anda di Google AI Studio.");
+        }
+        if (err.status === 400 && /thinking/i.test(err.message || "")) {
+          try {
+            const retryPlain = await generateGeminiContent(modelToTry, cleanKey, promptText, false);
+            if (retryPlain) return retryPlain;
+          } catch (err2) {
+            lastError = err2;
+          }
         }
         await sleep(600);
       }
@@ -641,49 +656,120 @@ ${ruangLingkupGabungan || "(Sesuaikan proporsional dari CP)"}
 ${identitas.tpSebelumnya || "Tidak ada"}
 `;
 
+      // Ekstrak ringkasan teks bersih dari dokumen sebelumnya untuk estafet konteks (Chained Context)
+      const stripHtml = (htmlStr) => {
+        if (!htmlStr) return "";
+        const d = document.createElement("div");
+        d.innerHTML = htmlStr;
+        return (d.innerText || "").replace(/\s{3,}/g, "\n").trim().slice(0, 4500);
+      };
+      const konteksTpSebelumnya = stripHtml(docs.tp);
+      const konteksAtpSebelumnya = stripHtml(docs.atp);
+      const konteksKktpSebelumnya = stripHtml(docs.kktp);
+
       let prompt = "";
 
       if (tabType === "tp") {
         const kkoDesc =
           TINGKAT_KKO_OPTIONS.find((k) => k.value === identitas.tingkatKko)?.label || identitas.tingkatKko;
-        prompt = `Anda adalah pakar kurikulum pendidikan Indonesia. Susun dokumen **Tujuan Pembelajaran (TP)** dalam format HTML bersih (menggunakan tag <h2>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+        prompt = `Anda adalah pakar perancang kurikulum nasional dan pengawas sekolah senior di Indonesia. Susun dokumen **TUJUAN PEMBELAJARAN (TP)** yang SANGAT MENDALAM, ANALITIS, OPERASIONAL, dan TERUKUR dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
 ${baseContext}
-INSTRUKSI KHUSUS TP:
-1. Pecah CP menjadi TEPAT ${identitas.jumlahTp} butir Tujuan Pembelajaran (TP).
-2. Gunakan Kata Kerja Operasional (KKO) dengan tingkat: **${kkoDesc}**.
-3. Pastikan rumusan TP memuat unsur Kompetensi (KKO) + Konten/Lingkup Materi.
-4. Sajikan dalam tabel rapi dengan kolom: Kode TP (TP.1, TP.2, dst.), Elemen/Lingkup Materi, Rumusan Tujuan Pembelajaran, dan Level Kognitif (KKO).
-${kerangkaTp?.text ? `5. Ikuti struktur/format kerangka baku TP sekolah berikut:\n${kerangkaTp.text}` : ""}`;
+INSTRUKSI KHUSUS PENYUSUNAN TP MENDALAM:
+1. **Header & Identitas Dokumen**: Judul tengah "PEMETAAN CAPAIAN PEMBELAJARAN & TUJUAN PEMBELAJARAN (TP)", dilengkapi tabel identitas lengkap (${identitas.namaSekolah || "-"}, ${identitas.namaGuru || "-"}, ${identitas.mataPelajaran || "-"}, ${identitas.fase}/${identitas.kelas}, ${identitas.semester}, ${identitas.alokasiWaktu}).
+2. **Tabel A — Analisis Bedah Capaian Pembelajaran (CP)**:
+   Sebelum merumuskan TP, buat tabel analisis 3 kolom: **Elemen / Lingkup Materi | Kompetensi Kunci (Kata Kerja) | Konten / Konsep Esensial & Prasyarat** berdasarkan teks CP dan ruang lingkup materi di atas.
+3. **Tabel B — Rumusan Tujuan Pembelajaran (TP) Operasional**:
+   Pecah hasil analisis menjadi TEPAT **${identitas.jumlahTp} butir Tujuan Pembelajaran (TP)** dengan tingkat kognitif: **${kkoDesc}**.
+   Setiap rumusan TP WAJIB memenuhi kaidah **ABCD** (*Audience* = Peserta didik, *Behavior* = KKO spesifik yang dapat diamati/diukur, *Condition* = melalui konteks/aktivitas/media konkret, *Degree* = standar ketepatan/kedalaman).
+   Sajikan dalam tabel 6 kolom lengkap:
+   - **Kode TP** (TP.1, TP.2, dst.)
+   - **Lingkup Materi & Sub-Topik**
+   - **Rumusan Tujuan Pembelajaran (Lengkap unsur ABCD)**
+   - **Level Kognitif & KKO** (misal: C3 - Menerapkan, C4 - Menganalisis)
+   - **Indikator Ketercapaian Awal (Bukti Belajar)** (minimal 2 indikator konkret per TP)
+   - **Dimensi Profil Lulusan Terkait**
+4. **Lembar Pengesahan**: Kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+${kerangkaTp?.text ? `5. Ikuti juga struktur/format kerangka baku TP sekolah berikut:
+${kerangkaTp.text}` : ""}`;
       } else if (tabType === "atp") {
         const daftarTpTeks =
           tpList.length > 0
             ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("\n")
-            : docs.tp || "Turunkan dari CP di atas";
-        prompt = `Anda adalah pakar kurikulum pendidikan Indonesia. Susun dokumen **Alur Tujuan Pembelajaran (ATP)** dalam format HTML bersih (menggunakan <h2>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
+            : konteksTpSebelumnya || "Turunkan dari CP di atas";
+        prompt = `Anda adalah pakar perancang kurikulum nasional di Indonesia. Susun dokumen **ALUR TUJUAN PEMBELAJARAN (ATP)** yang MENDALAM, SISTEMATIS, dan SIAP SUPERVISI AKADEMIK dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
 ${baseContext}
-DAFTAR TUJUAN PEMBELAJARAN (TP) YANG HARUS DIURUTKAN:
+DAFTAR TUJUAN PEMBELAJARAN (TP) ACUAN:
 ${daftarTpTeks}
+${konteksTpSebelumnya ? `
+DETAIL PEMETAAN TP DARI TAHAP SEBELUMNYA:
+${konteksTpSebelumnya}
+` : ""}
 
-INSTRUKSI KHUSUS ATP:
-1. Urutkan TP secara logis dari konsep dasar ke kompleks sesuai ${identitas.kelas} ${identitas.semester}.
-2. Buat tabel ATP lengkap berisi kolom: No/Kode TP, Rumusan Tujuan Pembelajaran, Alur/Topik Materi Pokok, Dimensi Profil Lulusan Terkait, Perkiraan Alokasi Waktu (JP), dan Semester.
-3. Sertakan kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran di bagian bawah.
-${kerangkaAtp?.text ? `4. Ikuti struktur/format kerangka baku ATP sekolah berikut:\n${kerangkaAtp.text}` : ""}`;
+INSTRUKSI KHUSUS PENYUSUNAN ATP MENDALAM:
+1. **Header & Rasional Alur**: Judul tengah "ALUR TUJUAN PEMBELAJARAN (ATP)", tabel identitas lengkap, dan paragraf singkat **Rasional Pengurutan Alur** (menjelaskan logika urutan dari konkret ke abstrak / sederhana ke kompleks).
+2. **Tabel Utama Alur Tujuan Pembelajaran (ATP) — 7 Kolom Lengkap**:
+   Urutkan seluruh TP secara logis untuk ${identitas.kelas} ${identitas.semester}, dengan kolom:
+   - **Alur / Kode TP** (Urutan 1, 2, dst. beserta kode TP)
+   - **Rumusan Tujuan Pembelajaran (TP)**
+   - **Alur Konten / Materi Pokok & Sub-Materi** (jabarkan rincian sub-materi nyata, bukan hanya judul bab)
+   - **Konsep Prasyarat & Keterkaitan Lintas Materi**
+   - **Strategi / Aktivitas Pembelajaran Inti & Bentuk Asesmen**
+   - **Dimensi Profil Lulusan**
+   - **Alokasi Waktu (JP)** (distribusikan total ${identitas.alokasiWaktu || "JP"} secara proporsional hingga genap)
+3. **Rekapitulasi Distribusi Alokasi Waktu** (Tabel ringkas jumlah JP per TP + JP Asesmen Sumatif / Cadangan) dan **Lembar Pengesahan** (Kepala Sekolah & Guru Mata Pelajaran).
+${kerangkaAtp?.text ? `4. Ikuti juga struktur/format kerangka baku ATP sekolah berikut:
+${kerangkaAtp.text}` : ""}`;
       } else if (tabType === "kktp") {
         const daftarTpTeks =
           tpList.length > 0
             ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("\n")
-            : docs.tp || "Turunkan dari CP di atas";
-        prompt = `Anda adalah pakar asesmen Kurikulum Merdeka. Susun dokumen **Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)** dalam format HTML bersih (menggunakan <h2>, <h3>, <p>, <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;">) tanpa markdown \`\`\`.
-${baseContext}
-DAFTAR TUJUAN PEMBELAJARAN (TP):
-${daftarTpTeks}
+            : konteksTpSebelumnya || "Turunkan dari CP di atas";
 
-INSTRUKSI KHUSUS KKTP:
-1. Gunakan pendekatan: **${identitas.pendekatanKktp}**.
-2. Susun kriteria/indikator ketercapaian yang terukur untuk setiap TP di atas dengan 4 skala capaian: *Perlu Bimbingan*, *Cukup*, *Baik*, dan *Sangat Baik*.
-3. Sertakan keterangan interval nilai dan tindak lanjut ketuntasan (remedial & pengayaan).
-${kerangkaKktp?.text ? `4. Ikuti struktur/format kerangka baku KKTP sekolah berikut:\n${kerangkaKktp.text}` : ""}`;
+        let instruksiFormatKktp = "";
+        if (identitas.pendekatanKktp === "Deskripsi Kriteria") {
+          instruksiFormatKktp = `
+PENDEKATAN WAJIB: **PENDEKATAN 1 — DESKRIPSI KRITERIA (BUKAN TABEL RUBRIK 4 LEVEL DAN BUKAN INTERVAL SKOR!)**
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Deskripsi Kriteria** menggunakan format daftar kriteria ketuntasan berstatus **Memadai / Tidak Memadai** (tanpa angka interval dan tanpa pembagian 4 level skala):
+- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP** dan **Tabel Deskripsi Kriteria** berisi 3 kolom saja:
+  1. **Kriteria / Indikator Ketercapaian (Bukti Kualitas Hasil Belajar yang Konkret & Teramati)** (minimal 4–5 butir kriteria spesifik per TP)
+  2. **Memadai (✓)** (beri kotak ceklis `☐` dan catatan bukti minimal yang harus tampak)
+  3. **Tidak Memadai (✓)** (beri kotak ceklis `☐` dan catatan kekurangan yang teramati)
+- Di bawah setiap tabel TP, tuliskan **Kesimpulan Ketuntasan TP**: misalnya *"Peserta didik dianggap mencapai tujuan pembelajaran jika minimal 4 dari 5 kriteria di atas berstatus MEMADAI. Jika terdapat kriteria yang tidak memadai, dilakukan intervensi/remedial khusus pada kriteria tersebut."*`;
+        } else if (identitas.pendekatanKktp === "Interval Nilai") {
+          instruksiFormatKktp = `
+PENDEKATAN WAJIB: **PENDEKATAN 3 — INTERVAL NILAI (BERBASIS RENTANG SKOR KUANTITATIF & TINDAK LANJUT)**
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Interval Nilai** menggunakan skala kuantitatif terukur untuk setiap TP:
+- Pertama, buat **Tabel Acuan Skala Interval Nilai & Tindak Lanjut Pedagogik** (4 kolom: **Rentang Nilai / Interval | Predikat | Deskripsi Umum Capaian | Tindak Lanjut Pembelajaran** untuk rentang `0 – 40%` [Belum Mencapai, Remedial di Seluruh Bagian], `41 – 65%` [Belum Mencapai Ketuntasan, Remedial di Bagian yang Diperlukan], `66 – 85%` [Sudah Mencapai Ketuntasan, Tidak Perlu Remedial], dan `86 – 100%` [Sudah Mencapai Ketuntasan, Perlu Pengayaan / Tantangan Lebih]).
+- Kedua, untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Tabel Penjabaran Indikator & Bobot Skor per TP** berisi kolom: **Kode & Rumusan TP | Indikator Soal / Asesmen Terukur (4–5 indikator spesifik) | Bobot Skor Maksimal (Total 100) | Batas Minimal Ketuntasan (KKTP) | Strategi Remedial & Pengayaan Spesifik Materi**.`;
+        } else {
+          instruksiFormatKktp = `
+PENDEKATAN WAJIB: **PENDEKATAN 2 — RUBRIK PENILAIAN (4 TINGKAT KUALITAS PERFORMA)**
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Rubrik Penilaian** memetakan gradasi kualitas performa siswa ke dalam 4 tingkatan deskriptif untuk setiap aspek penilaian:
+- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP** dan **Tabel Rubrik 4 Tingkat** berisi 5 kolom:
+  1. **Aspek / Indikator Penilaian** (3–4 aspek spesifik sesuai materi pada TP tersebut)
+  2. **Baru Berkembang / Perlu Bimbingan (Skor 1)** — deskriptor konkret perilaku/hasil kerja siswa yang masih keliru atau butuh bantuan penuh
+  3. **Layak / Cukup (Skor 2)** — deskriptor konkret siswa yang mampu mengerjakan sebagian dengan bantuan minimal
+  4. **Cakap / Baik (Skor 3)** — deskriptor konkret siswa yang mampu memenuhi seluruh kriteria secara mandiri dan tepat (Batas Tuntas)
+  5. **Mahir / Sangat Baik (Skor 4)** — deskriptor konkret siswa yang mampu bernalar kritis, mengaitkan konteks baru, atau membantu teman
+- Sertakan rumus konversi skor rubrik dan aturan ketuntasan (misal: *Peserta didik dinyatakan tuntas apabila minimal mencapai tahap Cakap pada seluruh aspek*).`;
+        }
+
+        prompt = `Anda adalah pakar asesmen Kurikulum Merdeka (Panduan Pembelajaran dan Asesmen Kemendikdasmen). Susun dokumen **KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)** yang SANGAT MENDALAM, SPESIFIK MATERI (TIDAK GENERIK), dan AKURAT sesuai pendekatan yang dipilih guru dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
+${baseContext}
+DAFTAR TUJUAN PEMBELAJARAN (TP) YANG DINILAI:
+${daftarTpTeks}
+${konteksAtpSebelumnya ? `
+KONTEKS ALUR MATERI DARI ATP:
+${konteksAtpSebelumnya}
+` : ""}
+
+${instruksiFormatKktp}
+
+WAJIB DIPERHATIKAN:
+- Jangan pernah menggunakan kalimat rubrik umum yang berulang seperti "Siswa memahami materi dengan baik" — tuliskan **perilaku/produk nyata sesuai topik mata pelajaran** pada setiap sel!
+- Sertakan **Lembar Pengesahan** (Kepala Sekolah & Guru Mata Pelajaran) di bagian akhir.
+${kerangkaKktp?.text ? `- Sinkronkan juga dengan kerangka baku KKTP sekolah berikut:
+${kerangkaKktp.text}` : ""}`;
       } else if (tabType === "rpm") {
         const targetTp =
           tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
@@ -713,6 +799,12 @@ DILARANG KERAS menulis kalimat normatif/umum yang dangkal seperti "Guru menjelas
 
 Keluarkan hasil dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
 ${baseContext}
+${konteksAtpSebelumnya ? `KONTEKS ALUR MATERI & JP DARI ATP:
+${konteksAtpSebelumnya}
+` : ""}
+${konteksKktpSebelumnya ? `INDIKATOR & KRITERIA KETERCAPAIAN DARI KKTP:
+${konteksKktpSebelumnya}
+` : ""}
 SPESIFIKASI MODUL AJAR / RPM:
 - Tujuan Pembelajaran (TP) Fokus: **${targetTp}**
 - Model Pembelajaran Pilihan Guru: **${identitas.modelPembelajaran}**
@@ -756,7 +848,9 @@ ${daftarLampiranDiminta}
 
 4. **LEMBAR PENGESAHAN**:
    Kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
-${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:\n${kerangkaRpm.text}` : ""}`;
+${kerangkaRpm?.text ? `
+PENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:
+${kerangkaRpm.text}` : ""}`;
       }
 
       if (isRevision && feedbackPrompt.trim()) {
@@ -1596,21 +1690,44 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               )}
 
               {activeTab === "kktp" && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-xs font-bold text-emerald-900">Pendekatan KKTP:</span>
-                  {["Rubrik Penilaian", "Deskripsi Kriteria", "Interval Nilai"].map((mode) => (
-                    <button
-                      key={mode}
-                      onClick={() => updateIdentitas("pendekatanKktp", mode)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                        activeProject.identitas.pendekatanKktp === mode
-                          ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-emerald-600 shadow-xs"
-                          : "bg-white text-slate-600 border-emerald-200 hover:bg-emerald-50"
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-xs font-bold text-emerald-900">Pendekatan KKTP:</span>
+                    {[
+                      {
+                        mode: "Rubrik Penilaian",
+                        desc: "Tabel 4 tingkat kualitas performa (Baru Berkembang, Layak, Cakap, Mahir) per aspek penilaian.",
+                      },
+                      {
+                        mode: "Deskripsi Kriteria",
+                        desc: "Daftar indikator kualitas hasil belajar berstatus Memadai / Tidak Memadai (tanpa angka/level).",
+                      },
+                      {
+                        mode: "Interval Nilai",
+                        desc: "Skala rentang skor kuantitatif (0–40%, 41–65%, 66–85%, 86–100%) beserta bobot indikator & tindak lanjut.",
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.mode}
+                        onClick={() => updateIdentitas("pendekatanKktp", item.mode)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          activeProject.identitas.pendekatanKktp === item.mode
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-emerald-600 shadow-xs"
+                            : "bg-white text-slate-600 border-emerald-200 hover:bg-emerald-50"
+                        }`}
+                      >
+                        {item.mode}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-emerald-800 bg-white/80 px-3 py-1.5 rounded-xl border border-emerald-200/80">
+                    <strong>Format aktif:</strong>{" "}
+                    {activeProject.identitas.pendekatanKktp === "Deskripsi Kriteria"
+                      ? "Tabel Kriteria Ketuntasan (Memadai / Tidak Memadai) + kesimpulan jumlah kriteria minimal per TP."
+                      : activeProject.identitas.pendekatanKktp === "Interval Nilai"
+                      ? "Tabel Skala Interval Nilai (0–40%, 41–65%, 66–85%, 86–100%) + bobot skor setiap indikator soal per TP."
+                      : "Tabel Rubrik 4 Tingkat (Baru Berkembang, Layak, Cakap, Mahir) dengan deskriptor perilaku konkret per aspek."}
+                  </p>
                 </div>
               )}
 
