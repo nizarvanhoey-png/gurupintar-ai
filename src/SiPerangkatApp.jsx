@@ -122,6 +122,19 @@ const PENDEKATAN_KKTP_OPTIONS = [
   },
 ];
 
+const JUMLAH_TP_OPTIONS = ["4", "5", "6", "7", "8"];
+const JUMLAH_PERTEMUAN_OPTIONS = [
+  "2 Pertemuan",
+  "3 Pertemuan",
+  "4 Pertemuan",
+  "5 Pertemuan",
+  "6 Pertemuan",
+  "7 Pertemuan",
+  "8 Pertemuan",
+  "9 Pertemuan",
+  "10 Pertemuan",
+];
+
 const DOC_TABS = [
   { id: "tp", label: "1. TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
   { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
@@ -215,29 +228,89 @@ function parseManualTpLines(rawText) {
         .replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]\s*|\d+[\.\-\)]\s*|[•\-\*]\s*)/i, "")
         .trim()
     )
-    .filter((line) => line.length >= 6);
+    .filter((line) => line.length >= 6 && !/^\.{3,}$/.test(line));
+}
+
+function isValidTpText(text) {
+  if (!text) return false;
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length < 15) return false;
+  if (/^[\.\-_=•\s]+$/.test(clean)) return false;
+  if (
+    /^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?|lingkup materi|kompetensi|dimensi profil|prinsip berkesadaran|prinsip menggembirakan|satuan pendidikan|kepala sekolah|guru mata pelajaran)$/i.test(
+      clean
+    )
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function extractTpListFromHtml(htmlString) {
   if (!htmlString) return [];
   const parser = new DOMParser();
   const doc = parser.parseFromString(htmlString, "text/html");
-  const rows = Array.from(doc.querySelectorAll("table tbody tr"));
+  const tables = Array.from(doc.querySelectorAll("table"));
   const results = [];
-  rows.forEach((tr) => {
-    const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
-      (td.innerText || td.textContent || "").trim()
+
+  for (const table of tables) {
+    const headerCells = Array.from(table.querySelectorAll("thead th, thead td, tr:first-child th")).map(
+      (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
     );
-    if (cells.length >= 3) {
-      const candidate = cells[3] || cells[2] || cells[1] || "";
-      if (
-        candidate.length > 12 &&
-        !/^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?)$/i.test(candidate)
-      ) {
-        results.push(candidate);
-      }
+
+    const tpColIdx = headerCells.findIndex((h) =>
+      h.includes("rumusan tujuan pembelajaran") || h === "tujuan pembelajaran" || h.includes("tujuan pembelajaran (tp)")
+    );
+    const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+
+    const isPrinsipTable = headerCells.some(
+      (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
+    );
+    if (isPrinsipTable) continue;
+
+    if (tpColIdx !== -1 || kodeColIdx !== -1) {
+      const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
+      const bodyRows = Array.from(table.querySelectorAll("tbody tr"));
+      bodyRows.forEach((tr) => {
+        if (tr.querySelectorAll("th").length > 0 && tr.querySelectorAll("td").length === 0) return;
+        const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
+          (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
+        );
+        const rawCandidate = (cells[targetCol] || "")
+          .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
+          .trim();
+
+        if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
+          results.push(rawCandidate);
+        }
+      });
+
+      if (results.length > 0) return results;
     }
-  });
+  }
+
+  for (const table of tables) {
+    const rows = Array.from(table.querySelectorAll("tr"));
+    rows.forEach((tr) => {
+      const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
+        (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      if (cells.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(cells[0])) {
+        const bestCell = cells
+          .slice(1)
+          .filter((c) => isValidTpText(c))
+          .sort((a, b) => b.length - a.length)[0];
+
+        if (bestCell) {
+          const cleanTp = bestCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim();
+          if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
+            results.push(cleanTp);
+          }
+        }
+      }
+    });
+  }
+
   return results;
 }
 
@@ -758,6 +831,11 @@ function SiPerangkatWorkspace() {
   const currentDocHtml =
     currentDocMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
 
+  const safeSelectedTpIndex =
+    tpList.length > 0 && selectedTpIndex >= 0 && selectedTpIndex < tpList.length
+      ? selectedTpIndex
+      : 0;
+
   useEffect(() => {
     try {
       localStorage.setItem("siperangkat_custom_badge", appBadge);
@@ -812,7 +890,9 @@ function SiPerangkatWorkspace() {
         if (parsed.ruangLingkup4 !== undefined) setRuangLingkup4(parsed.ruangLingkup4);
         if (parsed.tpSebelumnya !== undefined) setTpSebelumnya(parsed.tpSebelumnya);
         if (parsed.manualTpInput !== undefined) setManualTpInput(parsed.manualTpInput);
-        if (parsed.jumlahTp) setJumlahTp(parsed.jumlahTp);
+        if (parsed.jumlahTp) {
+          setJumlahTp(JUMLAH_TP_OPTIONS.includes(String(parsed.jumlahTp)) ? String(parsed.jumlahTp) : "4");
+        }
         if (parsed.tingkatKko) setTingkatKko(parsed.tingkatKko);
         if (Array.isArray(parsed.dimensiTerpilih)) setDimensiTerpilih(parsed.dimensiTerpilih);
         if (parsed.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...parsed.supervisiDocs });
@@ -826,11 +906,30 @@ function SiPerangkatWorkspace() {
         if (parsed.templateFileNames) {
           setTemplateFileNames({ ...EMPTY_TEMPLATES(), ...parsed.templateFileNames });
         }
-        if (Array.isArray(parsed.tpList)) setTpList(parsed.tpList);
+
+        const restoredSupervisiTp = parsed.supervisiDocs?.tp || "";
+        const restoredTemplateTp = parsed.templateDocs?.tp || "";
+        const reExtracted =
+          extractTpListFromHtml(restoredSupervisiTp).length > 0
+            ? extractTpListFromHtml(restoredSupervisiTp)
+            : extractTpListFromHtml(restoredTemplateTp);
+
+        if (reExtracted.length > 0) {
+          setTpList(reExtracted);
+        } else if (Array.isArray(parsed.tpList)) {
+          setTpList(parsed.tpList.filter((item) => isValidTpText(item)));
+        }
+
         if (typeof parsed.selectedTpIndex === "number") setSelectedTpIndex(parsed.selectedTpIndex);
         if (parsed.pendekatanKktp) setPendekatanKktp(parsed.pendekatanKktp);
         if (parsed.modelPembelajaran) setModelPembelajaran(parsed.modelPembelajaran);
-        if (parsed.jumlahPertemuan) setJumlahPertemuan(parsed.jumlahPertemuan);
+        if (parsed.jumlahPertemuan) {
+          setJumlahPertemuan(
+            JUMLAH_PERTEMUAN_OPTIONS.includes(parsed.jumlahPertemuan)
+              ? parsed.jumlahPertemuan
+              : "2 Pertemuan"
+          );
+        }
         if (parsed.lkpdType) setLkpdType(parsed.lkpdType);
         if (parsed.levelLkpd) setLevelLkpd(parsed.levelLkpd);
         if (parsed.modeGambar3d) setModeGambar3d(parsed.modeGambar3d);
@@ -881,7 +980,7 @@ function SiPerangkatWorkspace() {
           schoolTemplates,
           templateFileNames,
           tpList,
-          selectedTpIndex,
+          selectedTpIndex: safeSelectedTpIndex,
           pendekatanKktp,
           modelPembelajaran,
           jumlahPertemuan,
@@ -921,7 +1020,7 @@ function SiPerangkatWorkspace() {
     schoolTemplates,
     templateFileNames,
     tpList,
-    selectedTpIndex,
+    safeSelectedTpIndex,
     pendekatanKktp,
     modelPembelajaran,
     jumlahPertemuan,
@@ -1148,13 +1247,26 @@ function SiPerangkatWorkspace() {
     if (!editorRef.current) return;
     const editedHtml = editorRef.current.innerHTML;
     if (currentDocMode === "template") {
-      setTemplateDocs((prev) => ({ ...prev, [activeTab]: editedHtml }));
+      setTemplateDocs((prev) => {
+        const updated = { ...prev, [activeTab]: editedHtml };
+        if (activeTab === "tp") {
+          const parsed = extractTpListFromHtml(editedHtml);
+          if (parsed.length > 0) {
+            setTpList(parsed);
+            setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
+          }
+        }
+        return updated;
+      });
     } else {
       setSupervisiDocs((prev) => {
         const updated = { ...prev, [activeTab]: editedHtml };
         if (activeTab === "tp") {
           const parsed = extractTpListFromHtml(editedHtml);
-          if (parsed.length > 0) setTpList(parsed);
+          if (parsed.length > 0) {
+            setTpList(parsed);
+            setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
+          }
         }
         return updated;
       });
@@ -1237,12 +1349,12 @@ Struktur Wajib:
 1. Judul Utama <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP &amp; Pembelajaran Mendalam</small></h2>
 2. Tabel Identitas Dokumen (Kode Dokumen: TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Mata Pelajaran, Tahun Pelajaran, Guru Penyusun & NIP, Fase/Kelas, Semester, Alokasi Waktu).
 3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>: Cantumkan rujukan regulasi (Permendikbudristek No. 12/2024 & Keputusan Kepala BSKAP tentang CP) diikuti tabel 2 kolom (Elemen CP | Deskripsi Capaian Pembelajaran).
-4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>: Rumuskan TEPAT ${jumlahTp} butir TP (tingkat kognitif: ${tingkatKko}; jika Guru sudah mencantumkan Daftar TP Manual di atas, pertahankan dan sempurnakan redaksi ABCD-nya) dalam tabel 5 kolom:
-   - Kode TP (TP.1, TP.2, dst.)
-   - Lingkup Materi / Topik Esensial
-   - Kompetensi & Level Kognitif (KKO)
-   - Rumusan Tujuan Pembelajaran (Memuat Unsur ABCD: Audience, Behavior, Condition, Degree)
-   - Dimensi Profil Lulusan & Fokus Pengalaman Belajar
+4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>: Rumuskan TEPAT ${jumlahTp} butir TP (tingkat kognitif: ${tingkatKko}; jika Guru sudah mencantumkan Daftar TP Manual di atas, pertahankan dan sempurnakan redaksi ABCD-nya) dalam tabel 5 kolom dengan <thead> dan <tbody>:
+  - Kode TP (TP.1, TP.2, dst.)
+  - Lingkup Materi / Topik Esensial
+  - Kompetensi & Level Kognitif (KKO)
+  - Rumusan Tujuan Pembelajaran (Memuat Unsur ABCD: Audience, Behavior, Condition, Degree)
+  - Dimensi Profil Lulusan & Fokus Pengalaman Belajar
 5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>: Tabel 3 kolom (Kode TP | Prinsip Berkesadaran & Bermakna | Prinsip Menggembirakan).
 6. ${sigBlock}`;
     }
@@ -1265,12 +1377,12 @@ Struktur Wajib:
 2. Tabel Identitas ATP (Kode Dokumen: ATP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester, Total Alokasi Waktu).
 3. <h3>A. Rasional Pengurutan Alur &amp; Acuan Regulasi</h3>: Jelaskan logika pengurutan TP dari konkret/dasar menuju kompleks/aplikatif mengacu pada Panduan Pembelajaran dan Asesmen (PPA) BSKAP & Permendikbudristek No. 16 Tahun 2022.
 4. <h3>B. Matriks Alur Tujuan Pembelajaran (ATP)</h3>: Tabel 6 kolom rapi:
-   - Alur & Kode TP
-   - Rumusan Tujuan Pembelajaran (TP)
-   - Materi Pokok & Konteks Kehidupan Nyata
-   - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
-   - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
-   - Alokasi Waktu (JP) (distribusikan total ${alokasiWaktu} secara proporsional hingga genap pada baris Total JP di bawah tabel).
+  - Alur & Kode TP
+  - Rumusan Tujuan Pembelajaran (TP)
+  - Materi Pokok & Konteks Kehidupan Nyata
+  - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
+  - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
+  - Alokasi Waktu (JP) (distribusikan total ${alokasiWaktu} secara proporsional hingga genap pada baris Total JP di bawah tabel).
 5. ${sigBlock}`;
     }
 
@@ -1292,9 +1404,9 @@ Struktur Wajib:
 1. Judul Utama <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA BSKAP)</small></h2>
 2. Tabel Identitas KKTP (Kode Dokumen, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester).
 3. <h3>A. Penjabaran Kriteria Ketercapaian per Tujuan Pembelajaran</h3>:
-   - Jika Rubrik Penilaian: Tabel 5 kolom untuk setiap TP (Aspek Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
-   - Jika Deskripsi Kriteria: Tabel 4 kolom untuk setiap TP (Dimensi Belajar | Kriteria / Indikator Ketercapaian Konkret | Memadai (✓) | Tidak Memadai (✓)).
-   - Jika Interval Nilai: Tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor per TP.
+  - Jika Rubrik Penilaian: Tabel 5 kolom untuk setiap TP (Aspek Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
+  - Jika Deskripsi Kriteria: Tabel 4 kolom untuk setiap TP (Dimensi Belajar | Kriteria / Indikator Ketercapaian Konkret | Memadai (✓) | Tidak Memadai (✓)).
+  - Jika Interval Nilai: Tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor per TP.
 4. <h3>B. Tabel Konversi Ketuntasan &amp; Program Tindak Lanjut Pedagogik</h3>: Tabel 4 kolom (Rentang Nilai / Kategori | Status Ketuntasan | Strategi Remedial & Pengayaan Berdiferensiasi | Bentuk Bukti Belajar).
 5. <h3>C. Instrumen Penilaian Diri (Self-Assessment) &amp; Penilaian Antarteman (Asesmen as Learning)</h3>: Tabel checklist sederhana bagi peserta didik untuk merefleksikan ketercapaian belajarnya sendiri sesuai Permendikbudristek No. 21/2022.
 6. ${sigBlock}`;
@@ -1304,7 +1416,7 @@ Struktur Wajib:
       const effectiveTps =
         tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
       const tpTarget =
-        effectiveTps[selectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
+        effectiveTps[safeSelectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
       return `${personaInstruksi}
 
 TP FOKUS RPM: ${tpTarget}
@@ -1316,26 +1428,26 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
 1. Judul Utama <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP Kemendikdasmen</small></h2>
 2. <h3>A. Informasi Umum Modul</h3>: Tabel identitas lengkap (Kode Modul, Penyusun & NIP, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Fase/Kelas/Semester, Materi Pokok, Alokasi Waktu, Model Pembelajaran, Sarana & Prasarana, serta Dimensi Profil Lulusan).
 3. <h3>B. Komponen I: Identifikasi &amp; Asesmen Awal (Diagnostik Kognitif &amp; Non-Kognitif)</h3>:
-   - Sub-tabel 1: Karakteristik Peserta Didik, Kompetensi Prasyarat, dan **Instrumen Asesmen Awal (Diagnostik)** (2–3 pertanyaan/tugas pemantik awal).
-   - Sub-tabel 2: **Pemetaan Hasil Asesmen Awal & Strategi Pembelajaran Berdiferensiasi** (3 baris wajib: Kelompok **Perlu Bimbingan**, Kelompok **Reguler / Cakap**, dan Kelompok **Mahir / Pengayaan**, masing-masing dijabarkan diferensiasi **Konten, Proses, dan Produk**-nya).
-   - Tujuan Pembelajaran Harian per Pertemuan dari ${jumlahPertemuan}.
+  - Sub-tabel 1: Karakteristik Peserta Didik, Kompetensi Prasyarat, dan **Instrumen Asesmen Awal (Diagnostik)** (2–3 pertanyaan/tugas pemantik awal).
+  - Sub-tabel 2: **Pemetaan Hasil Asesmen Awal & Strategi Pembelajaran Berdiferensiasi** (3 baris wajib: Kelompok **Perlu Bimbingan**, Kelompok **Reguler / Cakap**, dan Kelompok **Mahir / Pengayaan**, masing-masing dijabarkan diferensiasi **Konten, Proses, dan Produk**-nya).
+  - Tujuan Pembelajaran Harian per Pertemuan untuk seluruh ${jumlahPertemuan}.
 4. <h3>C. Komponen II: Desain Pembelajaran (4 Kerangka Deep Learning)</h3>: Tabel 2 kolom (1. Praktik Pedagogis & Strategi Berdiferensiasi, 2. Kemitraan Pembelajaran, 3. Lingkungan Pembelajaran, 4. Pemanfaatan Digital & Media Konkret).
 5. <h3>D. Komponen III: Pengalaman Belajar (Langkah Pembelajaran per Pertemuan)</h3>:
-   Jabarkan lengkap untuk SEMUA pertemuan (${jumlahPertemuan}) dalam tabel 3 kolom (Tahap & Alokasi Waktu | Rincian Kegiatan Guru & Peserta Didik | Prinsip Deep Learning & Diferensiasi) dengan alur:
-   - Pendahuluan (Orientasi, Apersepsi, Motivasi, Penyampaian Tujuan & Asesmen Awal).
-   - Inti (**Memahami**, **Mengaplikasikan**, **Merefleksikan** — tampilkan secara eksplisit perlakuan diferensiasi bagi murid perlu bimbingan, reguler, dan mahir).
-   - Penutup (Kesimpulan, Umpan Balik Konstruktif, Refleksi Murid, Rencana Tindak Lanjut).
+   Jabarkan lengkap dan rinci untuk SEMUA pertemuan (${jumlahPertemuan}, mulai Pertemuan 1 hingga selesai) dalam tabel 3 kolom (Tahap & Alokasi Waktu | Rincian Kegiatan Guru & Peserta Didik | Prinsip Deep Learning & Diferensiasi) dengan alur:
+- Pendahuluan (Orientasi, Apersepsi, Motivasi, Penyampaian Tujuan & Asesmen Awal).
+- Inti (**Memahami**, **Mengaplikasikan**, **Merefleksikan** — tampilkan secara eksplisit perlakuan diferensiasi bagi murid perlu bimbingan, reguler, dan mahir).
+- Penutup (Kesimpulan, Umpan Balik Konstruktif, Refleksi Murid, Rencana Tindak Lanjut).
 6. <h3>E. Komponen IV: Asesmen Pembelajaran (Formatif &amp; Sumatif)</h3>:
-   - Tabel Rencana Asesmen lengkap meliputi **Asesmen Awal (Diagnostik)**, **Asesmen Formatif (*Assessment for & as Learning* — Observasi, Penilaian Diri, Penilaian Antarteman)**, dan **Asesmen Sumatif (*Assessment of Learning*)**, beserta instrumen singkat & rubrik skala 4.
+- Tabel Rencana Asesmen lengkap meliputi **Asesmen Awal (Diagnostik)**, **Asesmen Formatif (*Assessment for & as Learning* — Observasi, Penilaian Diri, Penilaian Antarteman)**, dan **Asesmen Sumatif (*Assessment of Learning*)**, beserta instrumen singkat & rubrik skala 4.
 7. <h3>F. Refleksi Guru (Evaluasi Pelaksanaan Pembelajaran)</h3>:
-   - Tabel daftar 4 pertanyaan reflektif wajib bagi guru sesuai PPA BSKAP (ketercapaian tujuan, efektivitas diferensiasi, keterlibatan aktif murid, dan rencana perbaikan pertemuan berikutnya) dengan kolom catatan hasil refleksi.
+- Tabel daftar 4 pertanyaan reflektif wajib bagi guru sesuai PPA BSKAP (ketercapaian tujuan, efektivitas diferensiasi, keterlibatan aktif murid, dan rencana perbaikan pertemuan berikutnya) dengan kolom catatan hasil refleksi.
 8. ${sigBlock}`;
     }
 
     const effectiveTps =
       tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
     const tpTarget =
-      effectiveTps[selectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
+      effectiveTps[safeSelectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
     const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2500);
     const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1500);
 
@@ -1354,17 +1466,17 @@ JENIS LKPD TERPILIH: **LKPD GAMBAR ILUSTRASI 3D & VISUAL INTERAKTIF**
 JENIS LKPD TERPILIH: **LKPD TULISAN SOAL & LATIHAN TERSTRUKTUR (MEMAHAMI – MENGAPLIKASIKAN – MEREFLEKSIKAN)**
 - Sajikan wacana/stimulus bacaan kontekstual yang menarik di awal lembar kerja.
 - Susun butir-butir soal latihan bertingkat dalam tabel kerja siswa yang rapi dan menyediakan ruang jawaban luas:
-  * Bagian A (Memahami): 5 soal identifikasi konsep / menjodohkan / melengkapi tabel konsep dasar.
-  * Bagian B (Mengaplikasikan): 4 soal analisis situasi nyata / studi kasus / pemecahan masalah.
-  * Bagian C (Merefleksikan): 2 pertanyaan refleksi pemahaman diri dan penerapan nilai karakter dalam kehidupan sehari-hari.`;
+  - Bagian A (Memahami): 5 soal identifikasi konsep / menjodohkan / melengkapi tabel konsep dasar.
+  - Bagian B (Mengaplikasikan): 4 soal analisis situasi nyata / studi kasus / pemecahan masalah.
+  - Bagian C (Merefleksikan): 2 pertanyaan refleksi pemahaman diri dan penerapan nilai karakter dalam kehidupan sehari-hari.`;
     } else {
       jenisInstruksi = `
 JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
 - Susun panduan projek kolaboratif yang operasional dan mudah dikerjakan siswa:
-  * Bagian A: Tantangan & Pertanyaan Mendasar Projek (konteks masalah nyata di sekolah/rumah).
-  * Bagian B: Tabel Perencanaan Projek (Nama Kelompok, Pembagian Tugas Anggota, Daftar Alat & Bahan, serta Linimasa Langkah Kerja Tahap demi Tahap).
-  * Bagian C: Lembar Pencatatan Hasil Pengamatan / Uji Coba Produk & Laporan Singkat.
-  * Bagian D: Lembar Refleksi Kelompok & Presentasi Karya.`;
+  - Bagian A: Tantangan & Pertanyaan Mendasar Projek (konteks masalah nyata di sekolah/rumah).
+  - Bagian B: Tabel Perencanaan Projek (Nama Kelompok, Pembagian Tugas Anggota, Daftar Alat & Bahan, serta Linimasa Langkah Kerja Tahap demi Tahap).
+  - Bagian C: Lembar Pencatatan Hasil Pengamatan / Uji Coba Produk & Laporan Singkat.
+  - Bagian D: Lembar Refleksi Kelompok & Presentasi Karya.`;
     }
 
     return `${personaInstruksi}
@@ -1384,9 +1496,9 @@ Struktur Wajib:
 2. **Tabel Identitas Pengerjaan Siswa** (2 kolom berpasangan rapi dengan garis isian: Nama Lengkap / Kelompok, Kelas / No. Absen, Hari / Tanggal, Topik / Materi Pokok, Tujuan Pembelajaran, serta Petunjuk Belajar Siswa).
 3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
 4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
-   - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
-   - Kunci jawaban / contoh produk yang diharapkan.
-   - Tabel Rubrik Penilaian Skala 4 yang selaras dengan KKTP (${levelLkpd}) beserta rumus perhitungan nilai akhir siswa.`;
+- <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
+  - Kunci jawaban / contoh produk yang diharapkan.
+  - Tabel Rubrik Penilaian Skala 4 yang selaras dengan KKTP (${levelLkpd}) beserta rumus perhitungan nilai akhir siswa.`;
   }
 
   function buildTemplatePrompt(tabId, commonCtx) {
@@ -1419,7 +1531,7 @@ ${commonCtx}
 
 DATA TP & KONTEKS PEMBELAJARAN ACUAN:
 ${tpRef}
-Model Pembelajaran: ${modelPembelajaran} | Jumlah Pertemuan: ${jumlahPertemuan} | Pendekatan KKTP: ${pendekatanKktp}
+Jumlah Butir TP: ${jumlahTp} Butir TP | Model Pembelajaran: ${modelPembelajaran} | Jumlah Pertemuan: ${jumlahPertemuan} | Pendekatan KKTP: ${pendekatanKktp}
 
 ISI FILE TEMPLAT BAKU SEKOLAH (${fileLabel}):
 """
@@ -1488,11 +1600,21 @@ ${rawTemplate.slice(0, 12000)}
 
       if (targetMode === "template") {
         setTemplateDocs((prev) => ({ ...prev, [activeTab]: html }));
+        if (activeTab === "tp") {
+          const parsed = extractTpListFromHtml(html);
+          if (parsed.length > 0) {
+            setTpList(parsed);
+            setSelectedTpIndex(0);
+          }
+        }
       } else {
         setSupervisiDocs((prev) => ({ ...prev, [activeTab]: html }));
         if (activeTab === "tp") {
           const parsed = extractTpListFromHtml(html);
-          if (parsed.length > 0) setTpList(parsed);
+          if (parsed.length > 0) {
+            setTpList(parsed);
+            setSelectedTpIndex(0);
+          }
         }
       }
 
@@ -1569,11 +1691,21 @@ ${rawTemplate.slice(0, 12000)}
     setActiveDocModeByTab((prev) => ({ ...prev, [tab]: mode }));
     if (mode === "template") {
       setTemplateDocs((prev) => ({ ...prev, [tab]: item.htmlContent || "" }));
+      if (tab === "tp") {
+        const parsed = extractTpListFromHtml(item.htmlContent || "");
+        if (parsed.length > 0) {
+          setTpList(parsed);
+          setSelectedTpIndex(0);
+        }
+      }
     } else {
       setSupervisiDocs((prev) => ({ ...prev, [tab]: item.htmlContent || "" }));
       if (tab === "tp") {
         const parsed = extractTpListFromHtml(item.htmlContent || "");
-        if (parsed.length > 0) setTpList(parsed);
+        if (parsed.length > 0) {
+          setTpList(parsed);
+          setSelectedTpIndex(0);
+        }
       }
     }
     if (item.namaSekolah) setNamaSekolah(item.namaSekolah);
@@ -1729,7 +1861,7 @@ ${rawTemplate.slice(0, 12000)}
                 }}
                 className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white flex items-center gap-1"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5"/>
                 Selesai
               </button>
             </div>
@@ -1753,7 +1885,7 @@ ${rawTemplate.slice(0, 12000)}
                     title="Edit tulisan judul dashboard"
                     className="p-1 rounded bg-white/10 hover:bg-white/25 text-amber-300 transition"
                   >
-                    <Pencil className="w-3 h-3" />
+                    <Pencil className="w-3 h-3"/>
                   </button>
                 </div>
                 <p
@@ -1772,7 +1904,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={() => setShowKeyModal(true)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
             >
-              <KeyRound className="w-3.5 h-3.5" />
+              <KeyRound className="w-3.5 h-3.5"/>
               {activeKeyCount > 0 ? `${activeKeyCount} Mesin AI Aktif` : "Atur API Key AI"}
             </button>
 
@@ -1782,7 +1914,7 @@ ${rawTemplate.slice(0, 12000)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
               title="Mulai perangkat mata pelajaran baru"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5"/>
               Lembar Baru
             </button>
 
@@ -1791,7 +1923,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={() => setShowHistoryDrawer(true)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
             >
-              <History className="w-3.5 h-3.5" />
+              <History className="w-3.5 h-3.5"/>
               Riwayat ({historyList.length})
             </button>
 
@@ -1800,7 +1932,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={handleDownloadCurrentWord}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5"/>
               Word Tab Ini (.docx)
             </button>
 
@@ -1810,7 +1942,7 @@ ${rawTemplate.slice(0, 12000)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 flex items-center gap-1.5"
               title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
             >
-              <Package className="w-3.5 h-3.5" />
+              <Package className="w-3.5 h-3.5"/>
               Paket Lengkap ({completedCount}/5)
             </button>
 
@@ -1819,7 +1951,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={handlePrintPdf}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-800 flex items-center gap-1.5"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5"/>
               Cetak / PDF
             </button>
 
@@ -1830,7 +1962,7 @@ ${rawTemplate.slice(0, 12000)}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 flex items-center gap-1.5"
                 title={user.email || ""}
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5"/>
                 Keluar
               </button>
             ) : hasFirebaseConfig ? (
@@ -1858,9 +1990,9 @@ ${rawTemplate.slice(0, 12000)}
         >
           <div className="flex items-center gap-2 max-w-[1440px] mx-auto w-full">
             {statusMsg.type === "error" ? (
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0"/>
             ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0"/>
             )}
             <span className="flex-1">{statusMsg.text}</span>
             <button
@@ -2068,7 +2200,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={handleApplyManualTp}
                 className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white flex items-center justify-center gap-1.5"
               >
-                <ListPlus className="w-3.5 h-3.5" />
+                <ListPlus className="w-3.5 h-3.5"/>
                 Gunakan Daftar TP Manual Ini
               </button>
             </div>
@@ -2121,14 +2253,14 @@ ${rawTemplate.slice(0, 12000)}
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Jumlah Butir TP
+                  Jumlah Butir TP (4–8)
                 </label>
                 <select
                   value={jumlahTp}
                   onChange={(e) => setJumlahTp(e.target.value)}
                   className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                 >
-                  {["3", "4", "5", "6", "8"].map((n) => (
+                  {JUMLAH_TP_OPTIONS.map((n) => (
                     <option key={n} value={n}>
                       {n} Butir TP
                     </option>
@@ -2204,7 +2336,7 @@ ${rawTemplate.slice(0, 12000)}
                         : "text-slate-600 hover:bg-slate-100 border-transparent"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5"/>
                     {t.label}
                     {hasAnyDoc && (
                       <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
@@ -2258,7 +2390,7 @@ ${rawTemplate.slice(0, 12000)}
                       TP Acuan (Tersambung RPM &amp; LKPD)
                     </label>
                     <select
-                      value={selectedTpIndex}
+                      value={safeSelectedTpIndex}
                       onChange={(e) => setSelectedTpIndex(Number(e.target.value) || 0)}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
@@ -2295,20 +2427,18 @@ ${rawTemplate.slice(0, 12000)}
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Jumlah Pertemuan
+                          Jumlah Pertemuan (2–10)
                         </label>
                         <select
                           value={jumlahPertemuan}
                           onChange={(e) => setJumlahPertemuan(e.target.value)}
                           className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                         >
-                          {["1 Pertemuan", "2 Pertemuan", "3 Pertemuan", "4 Pertemuan"].map(
-                            (p) => (
-                              <option key={p} value={p}>
-                                {p}
-                              </option>
-                            )
-                          )}
+                          {JUMLAH_PERTEMUAN_OPTIONS.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </>
@@ -2433,7 +2563,7 @@ ${rawTemplate.slice(0, 12000)}
                     onClick={() => templateFileInputRef.current?.click()}
                     className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center gap-1"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    <Upload className="w-3.5 h-3.5"/>
                     Unggah Templat (.docx / .pdf / .txt)
                   </button>
                   {schoolTemplates[activeTab] && (
@@ -2456,9 +2586,9 @@ ${rawTemplate.slice(0, 12000)}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                 >
                   {isGenerating && currentDocMode === "supervisi" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin"/>
                   ) : (
-                    <Sparkles className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4"/>
                   )}
                   {activeTab === "lkpd"
                     ? "1. Susun LKPD Siswa Siap Cetak"
@@ -2472,9 +2602,9 @@ ${rawTemplate.slice(0, 12000)}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                 >
                   {isGenerating && currentDocMode === "template" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin"/>
                   ) : (
-                    <FileText className="w-4 h-4" />
+                    <FileText className="w-4 h-4"/>
                   )}
                   2. Susun Sesuai Templat Baku
                 </button>
@@ -2495,7 +2625,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={() => handleGenerate(currentDocMode, true)}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-40 flex items-center gap-1.5"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3.5 h-3.5"/>
                 Revisi AI
               </button>
             </div>
@@ -2671,7 +2801,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={handleTestApiConnection}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 flex items-center gap-1"
               >
-                <Wifi className="w-3.5 h-3.5" />
+                <Wifi className="w-3.5 h-3.5"/>
                 Tes Koneksi
               </button>
 
@@ -2700,7 +2830,7 @@ ${rawTemplate.slice(0, 12000)}
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-4 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-blue-900" />
+                <FolderOpen className="w-4 h-4 text-blue-900"/>
                 <h2 className="text-sm font-extrabold text-slate-900">
                   Riwayat Perangkat Tersimpan
                 </h2>
@@ -2760,7 +2890,7 @@ ${rawTemplate.slice(0, 12000)}
                       className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg"
                       title="Hapus riwayat"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5"/>
                     </button>
                   </div>
                 ))
@@ -2776,7 +2906,7 @@ ${rawTemplate.slice(0, 12000)}
 export default function SiPerangkatApp() {
   return (
     <AppErrorBoundary>
-      <SiPerangkatWorkspace />
+      <SiPerangkatWorkspace/>
     </AppErrorBoundary>
   );
 }
