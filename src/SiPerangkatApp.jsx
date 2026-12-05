@@ -413,85 +413,53 @@ export default function SiPerangkatApp() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const streamGeminiResponse = async (modelName, cleanKey, promptText, onChunk, useThinkingConfig = true) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${cleanKey}`;
-    const generationConfig = {
-      temperature: 0.55,
-      maxOutputTokens: 16384,
-    };
-    // Minimalkan thinking pada seri Gemini 3 Flash/Lite jika didukung endpoint
-    if (useThinkingConfig && /gemini-3.*(flash|lite)/i.test(modelName)) {
-      generationConfig.thinkingConfig = { thinkingLevel: "MINIMAL" };
-    }
+  const generateGeminiContent = async (modelName, cleanKey, promptText) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000); // Batas tunggu 120 detik untuk dokumen panjang (RPM/ATP)
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig,
-      }),
-    });
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            temperature: 0.6,
+            maxOutputTokens: 16384,
+          },
+        }),
+      });
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      const errMsg = errData?.error?.message || `HTTP ${response.status}`;
-      const err = new Error(errMsg);
-      err.status = response.status;
-      throw err;
-    }
+      const data = await response.json().catch(() => ({}));
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8");
-    let buffer = "";
-    let accumulated = "";
-    let rafScheduled = false;
-
-    const flushToUi = () => {
-      rafScheduled = false;
-      const cleanedLive = accumulated
-        .replace(/^```html\s*/i, "")
-        .replace(/```\s*$/i, "");
-      onChunk(cleanedLive);
-    };
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      const events = buffer.split("\n\n");
-      buffer = events.pop() || "";
-
-      for (const evt of events) {
-        const lines = evt.split("\n");
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const payload = line.slice(6).trim();
-          if (!payload || payload === "[DONE]") continue;
-          try {
-            const parsed = JSON.parse(payload);
-            const partText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            if (partText) {
-              accumulated += partText;
-              if (!rafScheduled) {
-                rafScheduled = true;
-                requestAnimationFrame(flushToUi);
-              }
-            }
-          } catch {
-            // Abaikan potongan JSON parsial antar-chunk
-          }
-        }
+      if (!response.ok) {
+        const errMsg = data?.error?.message || `HTTP ${response.status}`;
+        const err = new Error(errMsg);
+        err.status = response.status;
+        throw err;
       }
-    }
 
-    const finalClean = accumulated
-      .replace(/^```html\s*/i, "")
-      .replace(/```\s*$/i, "")
-      .trim();
-    onChunk(finalClean);
-    return finalClean;
+      const rawText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("") || "";
+
+      const cleaned = rawText
+        .replace(/^```html\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+
+      if (!cleaned) {
+        throw new Error("Respons AI kosong, mencoba model cadangan...");
+      }
+
+      return cleaned;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   };
 
   const discoverFreeModels = async (cleanKey) => {
@@ -504,20 +472,17 @@ export default function SiPerangkatApp() {
       const models = (data?.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
         .map((m) => m.name.replace(/^models\//, ""))
-        // Hindari model Pro berbayar (limit: 0 di Free Tier), embedding, image, atau tts
         .filter(
           (id) =>
             /gemini/i.test(id) &&
             !/pro|embedding|imagen|veo|tts|audio|robotics|computer-use|deep-research/i.test(id)
         );
-      // Urutkan dari generasi terbaru (3.1 -> 3 -> flash-latest -> 2.5-flash)
       const rank = (id) => {
-        if (/gemini-3\.1-flash-lite/i.test(id)) return 1;
-        if (/gemini-3-flash/i.test(id)) return 2;
-        if (/gemini-3\.1-flash/i.test(id)) return 3;
-        if (/gemini-flash-latest/i.test(id)) return 4;
+        if (/gemini-3-flash/i.test(id)) return 1;
+        if (/gemini-flash-latest/i.test(id)) return 2;
+        if (/gemini-2\.5-flash$/i.test(id)) return 3;
+        if (/gemini-3\.1-flash-lite/i.test(id)) return 4;
         if (/gemini-2\.5-flash-lite/i.test(id)) return 5;
-        if (/gemini-2\.5-flash/i.test(id)) return 6;
         return 10;
       };
       return models.sort((a, b) => rank(a) - rank(b));
@@ -526,7 +491,7 @@ export default function SiPerangkatApp() {
     }
   };
 
-  const callGeminiAI = async (promptText, onChunk) => {
+  const callGeminiAI = async (promptText) => {
     const cleanKey = apiKey.trim();
     if (!cleanKey) {
       setShowApiModal(true);
@@ -539,49 +504,39 @@ export default function SiPerangkatApp() {
         ? geminiModel
         : null;
 
-    // Rantai model Free-Tier ramah kuota (bebas dari model Pro limit: 0)
-    const defaultFreeChain = [
-      preferred,
-      "gemini-3.1-flash-lite-preview",
-      "gemini-3-flash-preview",
-      "gemini-flash-latest",
-      "gemini-2.5-flash-lite",
-      "gemini-2.5-flash",
-    ].filter(Boolean);
+    // Prioritaskan model yang paling cerdas & stabil di jalur gratis agar kualitas ATP, KKTP, dan RPM maksimal
+    const qualityChain = Array.from(
+      new Set([
+        preferred,
+        "gemini-3-flash-preview",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+        "gemini-3.1-flash-lite-preview",
+      ])
+    ).filter(Boolean);
 
-    const fastChain = Array.from(new Set(defaultFreeChain));
     let lastError = null;
-    const errorsLog = [];
 
-    for (let i = 0; i < fastChain.length; i++) {
-      const modelToTry = fastChain[i];
+    for (let i = 0; i < qualityChain.length; i++) {
+      const modelToTry = qualityChain[i];
       try {
-        const finalHtml = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk, true);
-        if (finalHtml) return finalHtml;
+        const resultHtml = await generateGeminiContent(modelToTry, cleanKey, promptText);
+        if (resultHtml) return resultHtml;
       } catch (err) {
         lastError = err;
-        errorsLog.push(`${modelToTry}: ${err.message}`);
         if (err.status === 400 && /API key not valid/i.test(err.message || "")) {
-          throw err;
+          throw new Error("API Key tidak valid. Periksa kembali kode API Key Anda di Google AI Studio.");
         }
-        // Jika 400 karena thinkingConfig tidak dikenali, ulangi model yang sama tanpa thinkingConfig
-        if (err.status === 400 && /thinking/i.test(err.message || "")) {
-          try {
-            const retryNoThink = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk, false);
-            if (retryNoThink) return retryNoThink;
-          } catch (err2) {
-            lastError = err2;
-          }
-        }
+        await sleep(600);
       }
     }
 
-    // Jika semua daftar statis gagal, deteksi otomatis model aktif langsung dari akun API Key guru
+    // Pemindaian otomatis model aktif dari akun Google AI Studio pengguna jika daftar utama penuh
     const discovered = await discoverFreeModels(cleanKey);
     for (const dynModel of discovered) {
-      if (fastChain.includes(dynModel)) continue;
+      if (qualityChain.includes(dynModel)) continue;
       try {
-        const dynHtml = await streamGeminiResponse(dynModel, cleanKey, promptText, onChunk, false);
+        const dynHtml = await generateGeminiContent(dynModel, cleanKey, promptText);
         if (dynHtml) return dynHtml;
       } catch (err) {
         lastError = err;
@@ -589,11 +544,59 @@ export default function SiPerangkatApp() {
     }
 
     throw new Error(
-      `Kuota gratis Google Gemini sedang penuh atau API Key perlu dicek (${lastError?.message || "Quota Exceeded"}).`
+      `Gagal memproses dokumen (${lastError?.message || "Server sedang sibuk"}). Silakan klik tombol Susun kembali.`
     );
   };
 
+  const parseManualTpLines = (rawText) => {
+    return (rawText || "")
+      .split("\n")
+      .map((l) => l.replace(/^[\d\.\-\*\)]+\s*/, "").trim())
+      .filter((l) => l.length > 5);
+  };
+
   const handleGenerateDocument = async (tabType, isRevision = false) => {
+    let workingProject = activeProject;
+    const manualLines = parseManualTpLines(workingProject.customTpInput);
+
+    // Jika guru mengisi TP manual tetapi belum menekan tombol konfirmasi, otomatis sinkronkan terlebih dahulu
+    if (manualLines.length > 0 && workingProject.tpList.length === 0) {
+      const { identitas: idn } = workingProject;
+      const autoHtmlTable = `
+        <h2 style="text-align:center; margin-bottom:4px;">TUJUAN PEMBELAJARAN (TP)</h2>
+        <p style="text-align:center; margin-top:0; color:#475569;">${idn.namaSekolah || "Satuan Pendidikan"} • ${idn.mataPelajaran || "Mata Pelajaran"} (${idn.fase} / ${idn.kelas} - ${idn.semester})</p>
+        <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-top:12px;">
+          <thead>
+            <tr style="background-color:#f1f5f9;">
+              <th style="width:12%;">Kode TP</th>
+              <th>Rumusan Tujuan Pembelajaran (TP)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${manualLines
+              .map(
+                (tp, i) => `
+              <tr>
+                <td style="text-align:center;"><strong>TP.${i + 1}</strong></td>
+                <td>${tp}</td>
+              </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+      workingProject = {
+        ...workingProject,
+        tpList: manualLines,
+        selectedTpForRpm: 0,
+        docs: {
+          ...workingProject.docs,
+          tp: workingProject.docs.tp || autoHtmlTable,
+        },
+      };
+      await saveProjectToStorage(workingProject);
+    }
+
     const {
       identitas,
       kerangkaTp,
@@ -603,7 +606,7 @@ export default function SiPerangkatApp() {
       tpList,
       docs,
       selectedTpForRpm,
-    } = activeProject;
+    } = workingProject;
     if (!identitas.cp.trim() && tabType === "tp") {
       showToast("error", "Harap tempelkan teks Capaian Pembelajaran (CP) terlebih dahulu.");
       return;
@@ -760,19 +763,7 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
         prompt += `\n\nINSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:\nDraf sebelumnya:\n${docs[tabType]}\n\nPermintaan perbaikan guru: "${feedbackPrompt.trim()}"\nPerbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
       }
 
-      const resultHtml = await callGeminiAI(prompt, (liveHtml) => {
-        setActiveProject((prev) =>
-          prev
-            ? {
-                ...prev,
-                docs: {
-                  ...prev.docs,
-                  [tabType]: liveHtml,
-                },
-              }
-            : prev
-        );
-      });
+      const resultHtml = await callGeminiAI(prompt);
       let updatedTpList = tpList;
       if (tabType === "tp") {
         const parsed = extractTpListFromHtml(resultHtml);
@@ -780,10 +771,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
       }
 
       const updated = {
-        ...activeProject,
+        ...workingProject,
         tpList: updatedTpList,
         docs: {
-          ...activeProject.docs,
+          ...workingProject.docs,
           [tabType]: resultHtml,
         },
       };
@@ -1535,7 +1526,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   return (
                     <button
                       key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => {
+                        const pendingLines = parseManualTpLines(activeProject.customTpInput);
+                        if (tab.id !== "tp" && pendingLines.length > 0 && activeProject.tpList.length === 0) {
+                          handleApplyCustomTp();
+                        }
+                        setActiveTab(tab.id);
+                      }}
                       className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer ${
                         active
                           ? theme.activeTab
@@ -1583,8 +1580,9 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                       placeholder="Tuliskan atau tempel daftar TP buatan Anda sendiri di sini (satu baris untuk satu TP)..."
                       value={activeProject.customTpInput || ""}
                       onChange={(e) =>
-                        saveProjectToStorage({ ...activeProject, customTpInput: e.target.value })
+                        setActiveProject((prev) => ({ ...prev, customTpInput: e.target.value }))
                       }
+                      onBlur={() => saveProjectToStorage(activeProject)}
                       className="w-full text-xs border border-sky-200 rounded-xl p-2.5 bg-white"
                     />
                     <button
@@ -1892,10 +1890,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     onChange={(e) => setGeminiModel(e.target.value)}
                     className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
                   >
-                    <option value="auto">Otomatis — Gemini 3.1 / 3 Flash Gratis Tercepat ⚡ (Direkomendasikan)</option>
-                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash-Lite (Terbaru & Latensi Terendah)</option>
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Terbaru, Cepat & Cerdas)</option>
-                    <option value="gemini-flash-latest">Gemini Flash Latest (Cadangan Stabil Kuota Gratis)</option>
+                    <option value="auto">Otomatis — Kualitas Maksimal & Stabil (Direkomendasikan)</option>
+                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Cerdas & Lengkap)</option>
+                    <option value="gemini-flash-latest">Gemini Flash Latest (Sangat Stabil)</option>
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cadangan Stabil)</option>
                   </select>
                 </div>
 
