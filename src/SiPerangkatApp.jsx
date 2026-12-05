@@ -413,20 +413,68 @@ export default function SiPerangkatApp() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  const sanitizeAndFormatHtml = (rawText) => {
+    let cleaned = (rawText || "")
+      .replace(/^```html\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
+
+    if (!cleaned) return "";
+
+    // Pastikan tidak ada teks narasi pembuka/penutup di luar tag HTML utama
+    const firstTagIdx = cleaned.search(/<(h1|h2|h3|div|table|p)/i);
+    if (firstTagIdx > 0) {
+      cleaned = cleaned.slice(firstTagIdx);
+    }
+
+    // Normalisasi seluruh tabel agar border, padding, dan lebar selalu rapi & tidak berantakan saat tampil maupun cetak Word/PDF
+    const temp = document.createElement("div");
+    temp.innerHTML = cleaned;
+
+    temp.querySelectorAll("table").forEach((tbl) => {
+      tbl.setAttribute("border", "1");
+      tbl.setAttribute("cellpadding", "8");
+      tbl.setAttribute("cellspacing", "0");
+      tbl.style.width = "100%";
+      tbl.style.borderCollapse = "collapse";
+      tbl.style.marginTop = "10px";
+      tbl.style.marginBottom = "16px";
+      tbl.style.fontSize = "10.5pt";
+    });
+
+    temp.querySelectorAll("th").forEach((th) => {
+      th.style.border = "1px solid #334155";
+      th.style.padding = "8px";
+      th.style.backgroundColor = "#f1f5f9";
+      th.style.fontWeight = "bold";
+      th.style.textAlign = "left";
+      th.style.verticalAlign = "top";
+    });
+
+    temp.querySelectorAll("td").forEach((td) => {
+      td.style.border = "1px solid #475569";
+      td.style.padding = "8px";
+      td.style.verticalAlign = "top";
+    });
+
+    return temp.innerHTML.trim();
+  };
+
   const generateGeminiContent = async (modelName, cleanKey, promptText, enableThinking = true) => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 150000); // Batas tunggu 150 detik untuk dokumen mendalam & lengkap
+    const timeoutId = setTimeout(() => controller.abort(), 240000); // Batas tunggu 4 menit agar AI leluasa berpikir mendalam & menyusun dokumen utuh tanpa terburu-buru
 
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${cleanKey}`;
       const generationConfig = {
         temperature: 0.65,
-        maxOutputTokens: 32768,
+        maxOutputTokens: 65536,
       };
       if (enableThinking && /gemini-(3|2\.5)/i.test(modelName)) {
         generationConfig.thinkingConfig = /gemini-3/i.test(modelName)
-          ? { thinkingLevel: "MEDIUM" }
-          : { thinkingBudget: 2048 };
+          ? { thinkingLevel: "HIGH" }
+          : { thinkingBudget: 8192 };
       }
 
       const response = await fetch(url, {
@@ -450,20 +498,17 @@ export default function SiPerangkatApp() {
 
       const rawText =
         data?.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought)
           ?.map((p) => p.text || "")
           .join("") || "";
 
-      const cleaned = rawText
-        .replace(/^```html\s*/i, "")
-        .replace(/^```\s*/i, "")
-        .replace(/```\s*$/i, "")
-        .trim();
+      const formattedHtml = sanitizeAndFormatHtml(rawText);
 
-      if (!cleaned) {
+      if (!formattedHtml) {
         throw new Error("Respons AI kosong, mencoba model cadangan...");
       }
 
-      return cleaned;
+      return formattedHtml;
     } finally {
       clearTimeout(timeoutId);
     }
@@ -486,10 +531,9 @@ export default function SiPerangkatApp() {
         );
       const rank = (id) => {
         if (/gemini-3-flash/i.test(id)) return 1;
-        if (/gemini-flash-latest/i.test(id)) return 2;
-        if (/gemini-2\.5-flash$/i.test(id)) return 3;
+        if (/gemini-2\.5-flash$/i.test(id)) return 2;
+        if (/gemini-flash-latest/i.test(id)) return 3;
         if (/gemini-3\.1-flash-lite/i.test(id)) return 4;
-        if (/gemini-2\.5-flash-lite/i.test(id)) return 5;
         return 10;
       };
       return models.sort((a, b) => rank(a) - rank(b));
@@ -511,21 +555,20 @@ export default function SiPerangkatApp() {
         ? geminiModel
         : null;
 
-    // Prioritaskan model yang paling cerdas & stabil di jalur gratis agar kualitas ATP, KKTP, dan RPM maksimal
-    const qualityChain = Array.from(
+    // Utamakan model dengan kemampuan penalaran mendalam tertinggi di jalur gratis
+    const deepQualityChain = Array.from(
       new Set([
         preferred,
         "gemini-3-flash-preview",
-        "gemini-flash-latest",
         "gemini-2.5-flash",
-        "gemini-3.1-flash-lite-preview",
+        "gemini-flash-latest",
       ])
     ).filter(Boolean);
 
     let lastError = null;
 
-    for (let i = 0; i < qualityChain.length; i++) {
-      const modelToTry = qualityChain[i];
+    for (let i = 0; i < deepQualityChain.length; i++) {
+      const modelToTry = deepQualityChain[i];
       try {
         const resultHtml = await generateGeminiContent(modelToTry, cleanKey, promptText, true);
         if (resultHtml) return resultHtml;
@@ -542,16 +585,15 @@ export default function SiPerangkatApp() {
             lastError = err2;
           }
         }
-        await sleep(600);
+        await sleep(700);
       }
     }
 
-    // Pemindaian otomatis model aktif dari akun Google AI Studio pengguna jika daftar utama penuh
     const discovered = await discoverFreeModels(cleanKey);
     for (const dynModel of discovered) {
-      if (qualityChain.includes(dynModel)) continue;
+      if (deepQualityChain.includes(dynModel)) continue;
       try {
-        const dynHtml = await generateGeminiContent(dynModel, cleanKey, promptText);
+        const dynHtml = await generateGeminiContent(dynModel, cleanKey, promptText, false);
         if (dynHtml) return dynHtml;
       } catch (err) {
         lastError = err;
@@ -667,37 +709,74 @@ ${identitas.tpSebelumnya || "Tidak ada"}
       const konteksAtpSebelumnya = stripHtml(docs.atp);
       const konteksKktpSebelumnya = stripHtml(docs.kktp);
 
+      const dimensiTerpilih =
+        (identitas.dimensiProfilLulusan || []).join(", ") ||
+        "Penalaran Kritis, Kolaborasi, Komunikasi";
+
+      const deepLearningCoreFramework = `
+LANDASAN PEDAGOGIS WAJIB — KURIKULUM PEMBELAJARAN MENDALAM (DEEP LEARNING KEMENDIKDASMEN):
+Seluruh rancangan dokumen WAJIB merujuk dan mengintegrasikan kerangka resmi **Pembelajaran Mendalam (Deep Learning)**:
+1. **3 Prinsip Pembelajaran Mendalam**:
+   - **Berkesadaran (Mindful Learning)**: Peserta didik hadir utuh, sadar tujuan belajar, meregulasi diri, serta peka terhadap nilai moral/spiritual dan dampak tindakannya.
+   - **Bermakna (Meaningful Learning)**: Konsep terhubung erat dengan pengalaman nyata kehidupan sehari-hari siswa, lintas disiplin ilmu, dan pemecahan masalah autentik (bukan hafalan mati).
+   - **Menggembirakan (Joyful Learning)**: Suasana belajar positif, penuh rasa ingin tahu, menantang secara sehat, kolaboratif, dan membangkitkan motivasi intrinsik.
+2. **3 Pengalaman Belajar Siklus Deep Learning**:
+   - **Memahami** (konstruksi pengetahuan awal, esensial, aplikatif, dan nilai/humanistik),
+   - **Mengaplikasikan** (pendalaman dan perluasan pengetahuan dalam konteks nyata / proyek / simulasi / pemecahan kasus),
+   - **Merefleksikan** (evaluasi diri terhadap proses berpikir, pemaknaan nilai, dan rencana perbaikan tindakan).
+3. **4 Kerangka Pembelajaran**: Praktik Pedagogis, Kemitraan Pembelajaran, Lingkungan Pembelajaran, dan Pemanfaatan Digital.
+4. **8 Dimensi Profil Lulusan**: (${dimensiTerpilih}).
+
+ATURAN KERAPIAN FORMAT HTML (WAJIB DIPATUHI AGAR DOKUMEN TIDAK BERANTAKAN):
+- Keluarkan HANYA kode HTML murni tanpa blok markdown \`\`\`html atau penjelasan di luar dokumen.
+- Gunakan hierarki judul yang jelas: <h2> untuk judul utama dokumen, <h3> untuk sub-bab, <p> untuk paragraf penjelasan, <ul>/<ol> untuk daftar poin rapi, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse;"> untuk seluruh matriks/tabel.
+- Pastikan setiap tag <table>, <thead>, <tbody>, <tr>, <th>, dan <td> tertutup sempurna. Jangan pernah meletakkan tabel bersarang (nested table) yang merusak tata letak saat dicetak ke Word/PDF!
+`;
+
       let prompt = "";
 
       if (tabType === "tp") {
         const kkoDesc =
           TINGKAT_KKO_OPTIONS.find((k) => k.value === identitas.tingkatKko)?.label || identitas.tingkatKko;
-        prompt = `Anda adalah pakar perancang kurikulum nasional dan pengawas sekolah senior di Indonesia. Susun dokumen **TUJUAN PEMBELAJARAN (TP)** yang SANGAT MENDALAM, ANALITIS, OPERASIONAL, dan TERUKUR dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
+        prompt = `Anda adalah pakar perancang kurikulum nasional dan pengembang Kurikulum Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun dokumen **PEMETAAN CAPAIAN PEMBELAJARAN & TUJUAN PEMBELAJARAN (TP)** yang SANGAT MENDALAM, ANALITIS, KONTEKSTUAL, dan TERUKUR.
 ${baseContext}
-INSTRUKSI KHUSUS PENYUSUNAN TP MENDALAM:
-1. **Header & Identitas Dokumen**: Judul tengah "PEMETAAN CAPAIAN PEMBELAJARAN & TUJUAN PEMBELAJARAN (TP)", dilengkapi tabel identitas lengkap (${identitas.namaSekolah || "-"}, ${identitas.namaGuru || "-"}, ${identitas.mataPelajaran || "-"}, ${identitas.fase}/${identitas.kelas}, ${identitas.semester}, ${identitas.alokasiWaktu}).
-2. **Tabel A — Analisis Bedah Capaian Pembelajaran (CP)**:
-   Sebelum merumuskan TP, buat tabel analisis 3 kolom: **Elemen / Lingkup Materi | Kompetensi Kunci (Kata Kerja) | Konten / Konsep Esensial & Prasyarat** berdasarkan teks CP dan ruang lingkup materi di atas.
-3. **Tabel B — Rumusan Tujuan Pembelajaran (TP) Operasional**:
-   Pecah hasil analisis menjadi TEPAT **${identitas.jumlahTp} butir Tujuan Pembelajaran (TP)** dengan tingkat kognitif: **${kkoDesc}**.
-   Setiap rumusan TP WAJIB memenuhi kaidah **ABCD** (*Audience* = Peserta didik, *Behavior* = KKO spesifik yang dapat diamati/diukur, *Condition* = melalui konteks/aktivitas/media konkret, *Degree* = standar ketepatan/kedalaman).
-   Sajikan dalam tabel 6 kolom lengkap:
+${deepLearningCoreFramework}
+INSTRUKSI KHUSUS PENYUSUNAN TP BERBASIS DEEP LEARNING:
+1. **Header & Tabel Identitas Dokumen**:
+   Judul tengah <h2>PEMETAAN CAPAIAN PEMBELAJARAN & TUJUAN PEMBELAJARAN (TP)<br/><small>Pendekatan Pembelajaran Mendalam (Deep Learning)</small></h2> diikuti tabel identitas lengkap (${identitas.namaSekolah || "-"}, ${identitas.namaGuru || "-"}, ${identitas.mataPelajaran || "-"}, ${identitas.fase} / ${identitas.kelas}, ${identitas.semester}, ${identitas.alokasiWaktu}).
+
+2. **Bagian I — Analisis Bedah Capaian Pembelajaran (CP) & Pemetaan Pengetahuan Deep Learning**:
+   Buat tabel 4 kolom yang membedah CP dan ruang lingkup materi secara mendalam:
+   - **Elemen / Lingkup Materi**
+   - **Kompetensi Kunci & Level Kognitif (KKO)**
+   - **Pengetahuan Esensial & Aplikatif (Konsep Inti + Konteks Nyata Sehari-hari)**
+   - **Pengetahuan Nilai & Karakter (Olah Pikir, Olah Hati, Olah Rasa, Olah Raga)**
+
+3. **Bagian II — Rumusan Tujuan Pembelajaran (TP) Mendalam & Operasional**:
+   Rumuskan TEPAT **${identitas.jumlahTp} butir Tujuan Pembelajaran (TP)** dengan tingkat kognitif: **${kkoDesc}**.
+   Setiap rumusan TP WAJIB memenuhi kaidah **ABCD** (*Audience*, *Behavior* dengan KKO terukur, *Condition* melalui pengalaman belajar bermakna, *Degree* kriteria ketepatan) dan mencerminkan semangat *Deep Learning*.
+   Sajikan dalam tabel 6 kolom rapi:
    - **Kode TP** (TP.1, TP.2, dst.)
    - **Lingkup Materi & Sub-Topik**
-   - **Rumusan Tujuan Pembelajaran (Lengkap unsur ABCD)**
-   - **Level Kognitif & KKO** (misal: C3 - Menerapkan, C4 - Menganalisis)
-   - **Indikator Ketercapaian Awal (Bukti Belajar)** (minimal 2 indikator konkret per TP)
-   - **Dimensi Profil Lulusan Terkait**
-4. **Lembar Pengesahan**: Kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
-${kerangkaTp?.text ? `5. Ikuti juga struktur/format kerangka baku TP sekolah berikut:
+   - **Rumusan Tujuan Pembelajaran (Unsur ABCD Lengkap)**
+   - **Level Kognitif & Fokus Pengalaman Belajar** (Memahami / Mengaplikasikan / Merefleksikan)
+   - **Indikator Ketercapaian Awal (Bukti Belajar Teramati)** (minimal 3 indikator spesifik per TP)
+   - **Dimensi Profil Lulusan yang Dikuatkan**
+
+4. **Bagian III — Pemetaan Integrasi 3 Prinsip Deep Learning pada TP**:
+   Buat tabel 3 kolom (**Kode TP | Wujud Prinsip Berkesadaran & Bermakna | Wujud Prinsip Menggembirakan**) yang menjelaskan secara konkret bagaimana setiap TP dibelajarkan secara mendalam.
+
+5. **Lembar Pengesahan**: Tabel tanpa garis luar berisi kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Kepala Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+${kerangkaTp?.text ? `6. Sinkronkan juga dengan kerangka baku TP sekolah berikut:
 ${kerangkaTp.text}` : ""}`;
       } else if (tabType === "atp") {
         const daftarTpTeks =
           tpList.length > 0
             ? tpList.map((t, i) => `TP.${i + 1}: ${t}`).join("\n")
             : konteksTpSebelumnya || "Turunkan dari CP di atas";
-        prompt = `Anda adalah pakar perancang kurikulum nasional di Indonesia. Susun dokumen **ALUR TUJUAN PEMBELAJARAN (ATP)** yang MENDALAM, SISTEMATIS, dan SIAP SUPERVISI AKADEMIK dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
+        prompt = `Anda adalah pakar perancang kurikulum nasional dan pengembang Kurikulum Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun dokumen **ALUR TUJUAN PEMBELAJARAN (ATP) BERBASIS PEMBELAJARAN MENDALAM** yang SANGAT MENDALAM, SISTEMATIS, dan SIAP SUPERVISI AKADEMIK.
 ${baseContext}
+${deepLearningCoreFramework}
 DAFTAR TUJUAN PEMBELAJARAN (TP) ACUAN:
 ${daftarTpTeks}
 ${konteksTpSebelumnya ? `
@@ -705,19 +784,26 @@ DETAIL PEMETAAN TP DARI TAHAP SEBELUMNYA:
 ${konteksTpSebelumnya}
 ` : ""}
 
-INSTRUKSI KHUSUS PENYUSUNAN ATP MENDALAM:
-1. **Header & Rasional Alur**: Judul tengah "ALUR TUJUAN PEMBELAJARAN (ATP)", tabel identitas lengkap, dan paragraf singkat **Rasional Pengurutan Alur** (menjelaskan logika urutan dari konkret ke abstrak / sederhana ke kompleks).
-2. **Tabel Utama Alur Tujuan Pembelajaran (ATP) — 7 Kolom Lengkap**:
-   Urutkan seluruh TP secara logis untuk ${identitas.kelas} ${identitas.semester}, dengan kolom:
-   - **Alur / Kode TP** (Urutan 1, 2, dst. beserta kode TP)
+INSTRUKSI KHUSUS PENYUSUNAN ATP BERBASIS DEEP LEARNING:
+1. **Header & Rasional Alur Pembelajaran Mendalam**:
+   Judul tengah <h2>ALUR TUJUAN PEMBELAJARAN (ATP)<br/><small>Berbasis Pembelajaran Mendalam (Deep Learning)</small></h2>, tabel identitas lengkap, dan narasi **Rasional Pengurutan Alur** yang menjelaskan progresi penguasaan konsep dari tahap *Memahami* (konkret/dasar) menuju *Mengaplikasikan* (kontekstual/kompleks) dan *Merefleksikan* (transfer nilai).
+
+2. **Bagian I — Matriks Utama Alur Tujuan Pembelajaran (ATP) (7 Kolom Lengkap)**:
+   Urutkan seluruh TP secara logis untuk ${identitas.kelas} ${identitas.semester}:
+   - **Urutan Alur & Kode TP**
    - **Rumusan Tujuan Pembelajaran (TP)**
-   - **Alur Konten / Materi Pokok & Sub-Materi** (jabarkan rincian sub-materi nyata, bukan hanya judul bab)
-   - **Konsep Prasyarat & Keterkaitan Lintas Materi**
-   - **Strategi / Aktivitas Pembelajaran Inti & Bentuk Asesmen**
-   - **Dimensi Profil Lulusan**
+   - **Alur Konten / Materi Esensial & Konteks Kehidupan Nyata** (rinci sub-topik nyata + isu/fenomena sehari-hari yang dikaji)
+   - **Alur Pengalaman Belajar Deep Learning (Memahami → Mengaplikasikan → Merefleksikan)** (tuliskan gambaran konkret aktivitas pembelajaran mendalam pada setiap TP, bukan kalimat umum)
+   - **Kerangka Pembelajaran & Bentuk Asesmen** (sebutkan praktik pedagogis, kemitraan/lingkungan/digital, serta teknik asesmen formatif & sumatif)
+   - **Dimensi Profil Lulusan** (WAJIB gunakan istilah resmi *Dimensi Profil Lulusan*, JANGAN menulis *Dimensi Profil Pelajar Pancasila*)
    - **Alokasi Waktu (JP)** (distribusikan total ${identitas.alokasiWaktu || "JP"} secara proporsional hingga genap)
-3. **Rekapitulasi Distribusi Alokasi Waktu** (Tabel ringkas jumlah JP per TP + JP Asesmen Sumatif / Cadangan) dan **Lembar Pengesahan** (Kepala Sekolah & Guru Mata Pelajaran).
-${kerangkaAtp?.text ? `4. Ikuti juga struktur/format kerangka baku ATP sekolah berikut:
+
+3. **Bagian II — Peta Konsep Prasyarat & Keterkaitan Lintas Disiplin Ilmu**:
+   Buat tabel 3 kolom (**Kode TP | Pengetahuan Prasyarat dari Fase/Materi Sebelumnya | Keterkaitan Lintas Mata Pelajaran & Pembiasaan Karakter**) untuk memperkuat prinsip *Meaningful Learning*.
+
+4. **Bagian III — Rekapitulasi Alokasi Waktu & Lembar Pengesahan**:
+   Tabel rekap pembagian JP per TP + JP Asesmen Sumatif/Proyek Penguatan, diikuti kolom tanda tangan Kepala Sekolah dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+${kerangkaAtp?.text ? `5. Sinkronkan juga dengan kerangka baku ATP sekolah berikut:
 ${kerangkaAtp.text}` : ""}`;
       } else if (tabType === "kktp") {
         const daftarTpTeks =
@@ -729,76 +815,80 @@ ${kerangkaAtp.text}` : ""}`;
         if (identitas.pendekatanKktp === "Deskripsi Kriteria") {
           instruksiFormatKktp = `
 PENDEKATAN WAJIB: **PENDEKATAN 1 — DESKRIPSI KRITERIA (BUKAN TABEL RUBRIK 4 LEVEL DAN BUKAN INTERVAL SKOR!)**
-Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Deskripsi Kriteria** menggunakan format daftar kriteria ketuntasan berstatus **Memadai / Tidak Memadai** (tanpa angka interval dan tanpa pembagian 4 level skala):
-- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP** dan **Tabel Deskripsi Kriteria** berisi 3 kolom saja:
-  1. **Kriteria / Indikator Ketercapaian (Bukti Kualitas Hasil Belajar yang Konkret & Teramati)** (minimal 4–5 butir kriteria spesifik per TP)
-  2. **Memadai (✓)** (beri kotak ceklis `☐` dan catatan bukti minimal yang harus tampak)
-  3. **Tidak Memadai (✓)** (beri kotak ceklis `☐` dan catatan kekurangan yang teramati)
-- Di bawah setiap tabel TP, tuliskan **Kesimpulan Ketuntasan TP**: misalnya *"Peserta didik dianggap mencapai tujuan pembelajaran jika minimal 4 dari 5 kriteria di atas berstatus MEMADAI. Jika terdapat kriteria yang tidak memadai, dilakukan intervensi/remedial khusus pada kriteria tersebut."*`;
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka & Pembelajaran Mendalam:
+- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP (<h3>)** dan **Tabel Deskripsi Kriteria** berisi 4 kolom:
+  1. **Dimensi Pengalaman Belajar** (Memahami / Mengaplikasikan / Merefleksikan)
+  2. **Kriteria / Indikator Ketercapaian Konkret & Teramati** (minimal 5 butir kriteria spesifik materi per TP yang mengukur pemahaman esensial, aplikasi nyata, dan refleksi nilai)
+  3. **Memadai (✓)** (kotak ceklis `☐` + syarat bukti nyata yang wajib tampak pada karya/perilaku siswa)
+  4. **Tidak Memadai (✓)** (kotak ceklis `☐` + indikator miskonsepsi/kekurangan yang perlu didampingi)
+- Di bawah setiap tabel TP, tuliskan **Kesimpulan Ketuntasan & Intervensi Deep Learning**: aturan minimal kriteria yang harus *Memadai* (misal minimal 4 dari 5 kriteria memadai) serta bentuk pendampingan personal jika belum memadai.`;
         } else if (identitas.pendekatanKktp === "Interval Nilai") {
           instruksiFormatKktp = `
 PENDEKATAN WAJIB: **PENDEKATAN 3 — INTERVAL NILAI (BERBASIS RENTANG SKOR KUANTITATIF & TINDAK LANJUT)**
-Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Interval Nilai** menggunakan skala kuantitatif terukur untuk setiap TP:
-- Pertama, buat **Tabel Acuan Skala Interval Nilai & Tindak Lanjut Pedagogik** (4 kolom: **Rentang Nilai / Interval | Predikat | Deskripsi Umum Capaian | Tindak Lanjut Pembelajaran** untuk rentang `0 – 40%` [Belum Mencapai, Remedial di Seluruh Bagian], `41 – 65%` [Belum Mencapai Ketuntasan, Remedial di Bagian yang Diperlukan], `66 – 85%` [Sudah Mencapai Ketuntasan, Tidak Perlu Remedial], dan `86 – 100%` [Sudah Mencapai Ketuntasan, Perlu Pengayaan / Tantangan Lebih]).
-- Kedua, untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Tabel Penjabaran Indikator & Bobot Skor per TP** berisi kolom: **Kode & Rumusan TP | Indikator Soal / Asesmen Terukur (4–5 indikator spesifik) | Bobot Skor Maksimal (Total 100) | Batas Minimal Ketuntasan (KKTP) | Strategi Remedial & Pengayaan Spesifik Materi**.`;
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka & Pembelajaran Mendalam:
+- Pertama, buat **Tabel Acuan Skala Interval Nilai & Tindak Lanjut Pedagogik** (4 kolom: **Rentang Nilai / Interval | Predikat | Deskripsi Capaian Deep Learning | Tindak Lanjut Pembelajaran** untuk rentang `0 – 40%` [Belum Mencapai, Remedial di Seluruh Bagian], `41 – 65%` [Belum Mencapai Ketuntasan, Remedial di Bagian yang Diperlukan], `66 – 85%` [Sudah Mencapai Ketuntasan, Tidak Perlu Remedial], dan `86 – 100%` [Sudah Mencapai Ketuntasan, Perlu Pengayaan / Tantangan HOTS]).
+- Kedua, untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP (<h3>)** dan **Tabel Penjabaran Indikator & Bobot Skor per TP** berisi 5 kolom: **Indikator Asesmen Terukur (5 indikator mencakup Memahami, Mengaplikasikan, Merefleksikan) | Bentuk Bukti / Instrumen | Bobot Skor Maksimal (Total 100) | Batas Minimal Ketuntasan (KKTP) | Strategi Remedial & Pengayaan Spesifik Materi**.`;
         } else {
           instruksiFormatKktp = `
-PENDEKATAN WAJIB: **PENDEKATAN 2 — RUBRIK PENILAIAN (4 TINGKAT KUALITAS PERFORMA)**
-Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka resmi, Pendekatan **Rubrik Penilaian** memetakan gradasi kualitas performa siswa ke dalam 4 tingkatan deskriptif untuk setiap aspek penilaian:
-- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP** dan **Tabel Rubrik 4 Tingkat** berisi 5 kolom:
-  1. **Aspek / Indikator Penilaian** (3–4 aspek spesifik sesuai materi pada TP tersebut)
-  2. **Baru Berkembang / Perlu Bimbingan (Skor 1)** — deskriptor konkret perilaku/hasil kerja siswa yang masih keliru atau butuh bantuan penuh
-  3. **Layak / Cukup (Skor 2)** — deskriptor konkret siswa yang mampu mengerjakan sebagian dengan bantuan minimal
-  4. **Cakap / Baik (Skor 3)** — deskriptor konkret siswa yang mampu memenuhi seluruh kriteria secara mandiri dan tepat (Batas Tuntas)
-  5. **Mahir / Sangat Baik (Skor 4)** — deskriptor konkret siswa yang mampu bernalar kritis, mengaitkan konteks baru, atau membantu teman
-- Sertakan rumus konversi skor rubrik dan aturan ketuntasan (misal: *Peserta didik dinyatakan tuntas apabila minimal mencapai tahap Cakap pada seluruh aspek*).`;
+PENDEKATAN WAJIB: **PENDEKATAN 2 — RUBRIK PENILAIAN (4 TINGKAT KUALITAS PERFORMA DEEP LEARNING)**
+Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka & Pembelajaran Mendalam:
+- Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP (<h3>)** dan **Tabel Rubrik 4 Tingkat** berisi 5 kolom:
+  1. **Aspek / Indikator Penilaian** (4 aspek spesifik materi yang mencakup kedalaman *Memahami Konsep*, *Mengaplikasikan dalam Konteks Nyata*, *Penalaran Kritis/Kreativitas*, dan *Merefleksikan Nilai/Sikap*)
+  2. **Baru Berkembang / Perlu Bimbingan (Skor 1)** — deskriptor konkret perilaku/hasil kerja siswa yang masih keliru atau sekadar menghafal permukaan
+  3. **Layak / Cukup (Skor 2)** — deskriptor konkret siswa yang mampu menjelaskan konsep dasar namun belum konsisten mengaplikasikan secara mandiri
+  4. **Cakap / Baik (Skor 3)** — deskriptor konkret siswa yang mampu memahami esensi, menerapkan pada kasus nyata dengan tepat, dan merefleksikan maknanya (Batas Tuntas)
+  5. **Mahir / Sangat Baik (Skor 4)** — deskriptor konkret siswa yang mampu menganalisis masalah kompleks, mencipta solusi orisinal, serta menjadi tutor sebaya
+- Di bawah setiap tabel TP, tuliskan **Rumus Konversi Nilai & Kriteria Ketuntasan** (peserta didik tuntas jika minimal mencapai level *Cakap* pada seluruh aspek).`;
         }
 
-        prompt = `Anda adalah pakar asesmen Kurikulum Merdeka (Panduan Pembelajaran dan Asesmen Kemendikdasmen). Susun dokumen **KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)** yang SANGAT MENDALAM, SPESIFIK MATERI (TIDAK GENERIK), dan AKURAT sesuai pendekatan yang dipilih guru dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
+        prompt = `Anda adalah pakar asesmen Kurikulum Merdeka dan Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun dokumen **KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)** yang SANGAT MENDALAM, SPESIFIK MATERI (TIDAK GENERIK), dan RAPI.
 ${baseContext}
+${deepLearningCoreFramework}
 DAFTAR TUJUAN PEMBELAJARAN (TP) YANG DINILAI:
 ${daftarTpTeks}
 ${konteksAtpSebelumnya ? `
-KONTEKS ALUR MATERI DARI ATP:
+KONTEKS ALUR MATERI & PENGALAMAN BELAJAR DARI ATP:
 ${konteksAtpSebelumnya}
 ` : ""}
 
+1. **Header & Identitas Dokumen**:
+   Judul tengah <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<br/><small>Pendekatan: ${identitas.pendekatanKktp} (Kurikulum Pembelajaran Mendalam)</small></h2> dilengkapi tabel identitas lengkap.
+
+2. **Penjabaran KKTP per Tujuan Pembelajaran**:
 ${instruksiFormatKktp}
 
-WAJIB DIPERHATIKAN:
-- Jangan pernah menggunakan kalimat rubrik umum yang berulang seperti "Siswa memahami materi dengan baik" — tuliskan **perilaku/produk nyata sesuai topik mata pelajaran** pada setiap sel!
-- Sertakan **Lembar Pengesahan** (Kepala Sekolah & Guru Mata Pelajaran) di bagian akhir.
-${kerangkaKktp?.text ? `- Sinkronkan juga dengan kerangka baku KKTP sekolah berikut:
+3. **Program Tindak Lanjut Asesmen (Remedial & Pengayaan Berdiferensiasi)** dan **Lembar Pengesahan** (Kepala Sekolah & Guru Mata Pelajaran).
+${kerangkaKktp?.text ? `4. Sinkronkan juga dengan kerangka baku KKTP sekolah berikut:
 ${kerangkaKktp.text}` : ""}`;
       } else if (tabType === "rpm") {
         const targetTp =
           tpList[selectedTpForRpm] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
-        const dimensiTerpilih =
-          (identitas.dimensiProfilLulusan || []).join(", ") ||
-          "Penalaran Kritis, Kolaborasi, Komunikasi";
         const komp = identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
         const daftarLampiranDiminta = [
           komp.lkpd
-            ? "- **LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) LENGKAP PER PERTEMUAN** — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst. sesuai jumlah pertemuan). Setiap LKPD wajib memuat: (A) Judul aktivitas menarik, kolom Nama Kelompok/Anggota/Kelas, dan Petunjuk Kerja jelas; (B) Peta konsep / isian pemantik; (C) Tabel kerja analisis/permainan dengan 5–6 baris kasus/benda nyata yang sudah terisi item soal/kasus siap dikerjakan siswa (bukan titik-titik kosong belaka); dan (D) Tugas pengamatan/jurnal pembiasaan 7 hari di rumah dengan kolom paraf orang tua."
+            ? "- **LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) LENGKAP PER PERTEMUAN** — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst. sesuai jumlah pertemuan). Setiap LKPD wajib memuat: (A) Judul aktivitas menarik, kolom Nama Kelompok/Anggota/Kelas, dan Petunjuk Kerja jelas; (B) Peta konsep / isian pemantik tahap *Memahami*; (C) Tabel kerja analisis/permainan/proyek tahap *Mengaplikasikan* dengan 5–6 baris kasus/benda/fenomena nyata yang sudah terisi item soal siap dikerjakan siswa (bukan titik-titik kosong belaka); dan (D) Lembar refleksi diri (*Merefleksikan*) + jurnal pembiasaan 7 hari di rumah dengan kolom paraf orang tua."
             : null,
           komp.rubrikPenilaian || komp.lembarObservasi
-            ? "- **LAMPIRAN 2: RUBRIK PENILAIAN LENGKAP** — (A) Tabel Rubrik Unjuk Kerja skala 4 (4 = Sangat Baik, 3 = Baik, 2 = Cukup, 1 = Perlu Bimbingan) dengan 4 aspek penilaian spesifik sesuai materi, deskriptor perilaku konkret di setiap sel, rumus skor akhir, dan batas ketuntasan; serta (B) Tabel Rubrik Observasi Sikap selama pembelajaran (Berkesadaran, Bermakna, Menggembirakan) skala 1–3."
+            ? "- **LAMPIRAN 2: RUBRIK PENILAIAN & LEMBAR OBSERVASI DEEP LEARNING** — (A) Tabel Rubrik Unjuk Kerja skala 4 (4 = Mahir/Sangat Baik, 3 = Cakap/Baik, 2 = Layak/Cukup, 1 = Baru Berkembang/Perlu Bimbingan) dengan 4 aspek penilaian spesifik sesuai materi, deskriptor perilaku konkret di setiap sel, rumus skor akhir, dan batas ketuntasan; serta (B) Tabel Lembar Observasi Prinsip Pembelajaran Mendalam (*Berkesadaran*, *Bermakna*, *Menggembirakan*) skala 1–4."
             : null,
           komp.instrumenAsesmen
-            ? "- **LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF SIAP UJI** — Susun soal evaluasi utuh (bukan kerangka soal!) terdiri dari: Bagian A (5 soal Pilihan Ganda opsi a, b, c, d berbasis studi kasus nyata), Bagian B (3 soal Isian Singkat), dan Bagian C (2 soal Uraian HOTS), diikuti **Kunci Jawaban Lengkap** dan **Pedoman Penskoran & Rumus Nilai Akhir**."
+            ? "- **LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF HOTS SIAP UJI** — Susun soal evaluasi utuh (bukan kerangka soal!) terdiri dari: Bagian A (5 soal Pilihan Ganda opsi a, b, c, d berbasis studi kasus nyata), Bagian B (3 soal Isian Singkat), dan Bagian C (2 soal Uraian HOTS), diikuti **Kunci Jawaban Lengkap**, **Pembahasan Singkat**, dan **Pedoman Penskoran & Rumus Nilai Akhir**."
             : null,
           komp.ringkasanMateri || komp.glosariumDaftarPustaka
-            ? "- **LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK** — (1) Dalil/Teks Rujukan Utama (jika mapel agama wajib menulis teks ayat/hadis Arab lengkap berharakat beserta terjemahannya; jika mapel umum tulis konsep/dalil/teori/regulasi kunci beserta penjelasannya), (2) Ringkasan Materi mendalam dan terstruktur per sub-topik, serta (3) Daftar Sumber Belajar & Media."
+            ? "- **LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK SERTA GLOSARIUM** — (1) Dalil/Teks Rujukan Utama (jika mapel agama wajib menulis teks ayat/hadis Arab lengkap berharakat beserta terjemahannya; jika mapel umum tulis konsep/dalil/teori/regulasi kunci beserta penjelasannya), (2) Ringkasan Materi mendalam dan terstruktur per sub-topik, (3) Glosarium istilah penting, serta (4) Daftar Pustaka & Sumber Belajar."
             : null,
         ]
           .filter(Boolean)
           .join("\n");
 
-        prompt = `Anda adalah master teacher dan perancang kurikulum terbaik di Indonesia. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SANGAT MENDALAM, KONKRET, OPERASIONAL, KREATIF, dan SIAP LANGSUNG DIPRAKTIKKAN DI KELAS.
+        prompt = `Anda adalah master teacher dan perancang utama Kurikulum Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SANGAT MENDALAM, KONKRET, OPERASIONAL, KREATIF, dan RAPI TERTATA.
 DILARANG KERAS menulis kalimat normatif/umum yang dangkal seperti "Guru menjelaskan materi" atau "Siswa berdiskusi dalam kelompok" tanpa merinci APA materinya, APA nama permainannya, APA isi kartu/kasusnya secara nyata, dan BAGAIMANA langkah pelaksanaannya secara detail!
 
-Keluarkan hasil dalam format HTML bersih (gunakan tag <h2>, <h3>, <p>, <ul>, <ol>, dan <table border="1" cellpadding="8" cellspacing="0" style="width:100%; border-collapse:collapse; margin-bottom:14px;">) tanpa blok markdown \`\`\`.
 ${baseContext}
+${deepLearningCoreFramework}
+${konteksTpSebelumnya ? `KONTEKS ANALISIS TP DARI TAHAP 1:
+${konteksTpSebelumnya}
+` : ""}
 ${konteksAtpSebelumnya ? `KONTEKS ALUR MATERI & JP DARI ATP:
 ${konteksAtpSebelumnya}
 ` : ""}
@@ -811,43 +901,40 @@ SPESIFIKASI MODUL AJAR / RPM:
 - Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}** (WAJIB dijabarkan secara utuh dan rinci untuk SEMUA pertemuan dari Pertemuan 1 hingga selesai, jangan diringkas atau digabung!)
 - Dimensi Profil Lulusan yang Dikuatkan: **${dimensiTerpilih}**
 
-STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM):
+STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM) (GUNAKAN TABEL TERPISAH PER BAGIAN AGAR RAPI & TIDAK BERANTAKAN):
 
-1. **HEADER DOKUMEN (Judul Tengah: RENCANA PEMBELAJARAN MENDALAM)**:
-   Tabel identitas rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase/Kelas (${identitas.fase} / ${identitas.kelas}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
+1. **HEADER DOKUMEN (<h2>RENCANA PEMBELAJARAN MENDALAM (RPM)</h2>)**:
+   Tabel identitas 2 kolom yang rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase / Kelas / Semester (${identitas.fase} / ${identitas.kelas} / ${identitas.semester}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
 
-2. **TABEL UTAMA RPM (4 PILAR UTAMA)**:
-   - **BAGIAN I. IDENTIFIKASI**:
-     * **Identifikasi Murid**: Jabarkan usia psikologis peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan nyata siswa sehari-hari terkait topik ini, keberagaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta catatan penyesuaian asesmen diagnostik awal.
-     * **Dimensi Profil Lulusan**: Tuliskan setiap dimensi terpilih (**${dimensiTerpilih}**) beserta deskripsi nyata bagaimana sikap tersebut dilatih pada topik ini.
-     * **Tujuan Pembelajaran**: Tuliskan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan per Pertemuan** yang operasional (mengandung Audiens, Behavior/KKO, Condition/aktivitas spesifik, dan Degree) untuk setiap pertemuan dari **${identitas.jumlahPertemuanRpm}**.
+2. **BAGIAN I. IDENTIFIKASI (<h3>I. IDENTIFIKASI</h3> — Tabel 2 Kolom: Komponen | Uraian Mendalam)**:
+   - **Identifikasi Murid**: Jabarkan usia psikologis peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan nyata siswa sehari-hari terkait topik ini, keberagaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta strategi asesmen diagnostik awal.
+   - **Karakteristik Materi Pelajaran**: Jenis pengetahuan (faktual, konseptual, prosedural, metakognitif), relevansi dengan kehidupan nyata siswa, tingkat kesulitan, serta integrasi nilai karakter (Olah Pikir, Olah Hati, Olah Rasa, Olah Raga).
+   - **Dimensi Profil Lulusan**: Tuliskan setiap dimensi terpilih (**${dimensiTerpilih}**) beserta deskripsi nyata bagaimana sikap tersebut dilatih pada topik ini.
+   - **Tujuan Pembelajaran & Indikator per Pertemuan**: Tuliskan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan & Indikator Operasional per Pertemuan** (mengandung ABCD) untuk setiap pertemuan dari **${identitas.jumlahPertemuanRpm}**.
 
-   - **BAGIAN II. DESAIN PEMBELAJARAN**:
-     * **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif spesifik (nama permainan edukatif, pembelajaran stasiun, detektif kasus, bermain peran, dll.), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Penerapan Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
-     * **Mitra Pembelajaran**: Kolaborasi guru lintas mapel, peran orang tua/wali di rumah, serta pihak sekolah/masyarakat terkait.
-     * **Lingkungan Pembelajaran**: Pengaturan tempat duduk/sudut belajar kontekstual di kelas, pemanfaatan lingkungan sekitar sekolah, dan budaya kelas.
-     * **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif beserta **alternatif konkret tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
+3. **BAGIAN II. DESAIN PEMBELAJARAN (<h3>II. DESAIN PEMBELAJARAN</h3> — Tabel 2 Kolom: Kerangka | Rancangan Operasional)**:
+   - **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif spesifik (nama permainan edukatif, pembelajaran stasiun, detektif kasus, simulasi/roleplay), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Integrasi 3 Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
+   - **Kemitraan Pembelajaran**: Kolaborasi guru lintas mapel, peran orang tua/wali di rumah, serta pihak sekolah/komunitas terkait.
+   - **Lingkungan Pembelajaran**: Pengaturan ruang kelas/sudut belajar kontekstual, pemanfaatan lingkungan sekitar sekolah, dan budaya kelas yang aman serta suportif.
+   - **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif beserta **alternatif konkret tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
 
-   - **BAGIAN III. PENGALAMAN BELAJAR (Prinsip: Berkesadaran, Bermakna, Menggembirakan)**:
-     Jabarkan skenario pembelajaran langkah demi langkah yang hidup dan aplikatif untuk **SETIAP PERTEMUAN** dalam **${identitas.jumlahPertemuanRpm}**. Setiap pertemuan wajib memiliki pembagian alokasi menit dan 3 bagian:
-     * **Pendahuluan**: Salam, doa, aktivitas kesadaran diri/mindful activity yang relevan dengan materi [Berkesadaran], cerita/pertanyaan pemantik nyata [Bermakna], asesmen diagnostik cepat, dan penyampaian tantangan belajar/yel penyemangat [Menggembirakan].
-     * **Kegiatan Inti** (Wajib mengikuti siklus 3 tahap Pembelajaran Mendalam dan sintaks **${identitas.modelPembelajaran}**):
-       1. **MEMAHAMI**: Eksplorasi konsep konkret, tanya jawab kritis, pembacaan dalil/teks sumber (sebutkan nomor ayat/sumbernya), dan pengisian peta konsep di LKPD.
-       2. **MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang seru dan terstruktur (sebutkan nama permainannya, isi kartu/stasiunnya secara spesifik, aturan mainnya, pembagian peran anggota kelompok, hingga presentasi/gallery walk dan apresiasi) [Menggembirakan].
-       3. **MEREFLEKSIKAN**: Penulisan kalimat refleksi spesifik (berikan contoh kalimat rumpang refleksinya), berbagi pengalaman siswa, dan penguatan nilai/makna oleh guru [Berkesadaran] [Bermakna].
-     * **Penutup**: Kesimpulan bersama, kuis formatif kilat (tuliskan contoh 3 pertanyaannya), tugas observasi/pembiasaan di rumah bersama orang tua, doa penutup, dan salam.
+4. **BAGIAN III. PENGALAMAN BELAJAR (<h3>III. PENGALAMAN BELAJAR (Berkesadaran, Bermakna, Menggembirakan)</h3>)**:
+   Buat sub-judul <h4>Pertemuan ke-1</h4>, <h4>Pertemuan ke-2</h4>, dst. untuk **SEMUA PERTEMUAN** dalam **${identitas.jumlahPertemuanRpm}**. Untuk setiap pertemuan, buat tabel 3 kolom (**Tahap & Alokasi Waktu | Langkah-Langkah Pembelajaran Mendalam (Aktivitas Guru & Murid) | Prinsip Deep Learning & Keterangan**) yang memuat:
+   - **1. Pendahuluan**: Salam, doa, aktivitas kesadaran diri (*mindful check-in* / latihan napas / fokus) yang relevan dengan materi **[Berkesadaran]**, pertanyaan pemantik kontekstual dari masalah sehari-hari **[Bermakna]**, asesmen awal singkat, dan penyampaian tujuan serta tantangan belajar **[Menggembirakan]**.
+   - **2. Kegiatan Inti** (Wajib mengikuti siklus 3 Pengalaman Belajar Deep Learning dan sintaks **${identitas.modelPembelajaran}**):
+     * **Tahap A — MEMAHAMI**: Eksplorasi konsep konkret, tanya jawab kritis (tuliskan contoh pertanyaan pemantik HOTS-nya), pembacaan teks/dalil/sumber belajar (sebutkan rinciannya), dan pengisian peta konsep di LKPD.
+     * **Tahap B — MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang seru dan terstruktur (sebutkan nama permainannya, isi kartu/stasiunnya secara spesifik, aturan mainnya, pembagian peran anggota kelompok, hingga presentasi/gallery walk dan umpan balik) **[Menggembirakan]** **[Bermakna]**.
+     * **Tahap C — MEREFLEKSIKAN**: Penulisan refleksi diri (berikan 3 contoh pertanyaan/kalimat rumpang refleksinya), berbagi pengalaman belajar antar-murid, dan penguatan makna/nilai oleh guru **[Berkesadaran]**.
+   - **3. Penutup**: Kesimpulan bersama murid, kuis formatif kilat (tuliskan contoh 3 soal beserta jawabannya), tugas observasi/pembiasaan di rumah bersama orang tua, doa penutup, dan salam.
 
-   - **BAGIAN IV. ASESMEN PEMBELAJARAN**:
-     Buat tabel 3 kolom (**KRITERIA | MEMENUHI (☐) | BELUM MEMENUHI (☐)**) berisi:
-     * **Asesmen Formatif** (kriteria ketercapaian LKPD & observasi tiap pertemuan),
-     * **Asesmen Sumatif** (kriteria tes tertulis 10 soal skor ≥ 75 dan unjuk kerja rata-rata rubrik ≥ 3),
-     * **Rencana Tindak Lanjut** (program pembiasaan 7 hari, langkah konkret remedial kelompok kecil, dan tantangan pengayaan).
+5. **BAGIAN IV. ASESMEN PEMBELAJARAN (<h3>IV. ASESMEN PEMBELAJARAN</h3>)**:
+   Buat tabel 4 kolom (**Jenis Asesmen | Teknik & Instrumen | Kriteria Ketercapaian | Tindak Lanjut (Remedial & Pengayaan)**) yang mencakup Asesmen Awal (Diagnostik), Asesmen Proses (Formatif LKPD & Observasi), dan Asesmen Akhir (Sumatif Tes & Unjuk Kerja).
 
-3. **LAMPIRAN LENGKAP (SESUAI CEKLIS GURU)**:
+6. **LAMPIRAN LENGKAP (<h3>LAMPIRAN PERANGKAT PEMBELAJARAN</h3> — SESUAI CEKLIS GURU)**:
 ${daftarLampiranDiminta}
 
-4. **LEMBAR PENGESAHAN**:
-   Kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+7. **LEMBAR PENGESAHAN**:
+   Tabel 2 kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
 ${kerangkaRpm?.text ? `
 PENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:
 ${kerangkaRpm.text}` : ""}`;
@@ -1797,7 +1884,7 @@ ${kerangkaRpm.text}` : ""}`;
 
                   <div>
                     <span className="block text-[11px] font-extrabold text-amber-950 mb-1.5">
-                      8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila):
+                      8 Dimensi Profil Lulusan (Pengganti Profil Lulusan):
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {DIMENSI_PROFIL_LULUSAN.map((dim, idx) => {
@@ -1895,7 +1982,7 @@ ${kerangkaRpm.text}` : ""}`;
                   ) : (
                     <Sparkles className="w-4 h-4" />
                   )}
-                  {isGenerating ? "AI Sedang Menyusun..." : `Susun ${activeTab.toUpperCase()} dengan AI`}
+                  {isGenerating ? "AI Sedang Merancang Mendalam (Mohon Tunggu ±30–90 dtk)..." : `Susun ${activeTab.toUpperCase()} Mendalam (Deep Learning)`}
                 </button>
 
                 {activeProject.docs[activeTab] && (
@@ -1930,7 +2017,7 @@ ${kerangkaRpm.text}` : ""}`;
                       suppressContentEditableWarning
                       onBlur={handleEditorBlur}
                       dangerouslySetInnerHTML={{ __html: activeProject.docs[activeTab] }}
-                      className="prose prose-sm max-w-none focus:outline-none leading-relaxed text-slate-800"
+                      className="prose prose-sm max-w-none focus:outline-none leading-relaxed text-slate-800 [&_h2]:text-lg [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-indigo-900 [&_h3]:mt-5 [&_h3]:mb-2 [&_h4]:text-xs [&_h4]:font-extrabold [&_h4]:text-amber-800 [&_h4]:mt-4 [&_h4]:mb-1.5 [&_table]:w-full [&_table]:border-collapse [&_table]:my-3 [&_th]:border [&_th]:border-slate-400 [&_th]:bg-slate-100 [&_th]:p-2 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-slate-300 [&_td]:p-2 [&_td]:text-xs [&_td]:align-top [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
                     />
                   ) : (
                     <div className="h-[480px] flex flex-col items-center justify-center text-center text-slate-400">
