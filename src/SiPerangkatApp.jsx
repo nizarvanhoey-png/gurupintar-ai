@@ -38,21 +38,36 @@ import {
   FileText,
   Box,
   Upload,
+  Package,
+  RefreshCw,
+  Wifi,
 } from "lucide-react";
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "",
 };
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
+const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+let app = null;
+let auth = null;
+let db = null;
+let googleProvider = null;
+
+if (hasFirebaseConfig) {
+  try {
+    app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    googleProvider = new GoogleAuthProvider();
+  } catch (err) {
+    console.error("Firebase init warning:", err);
+  }
+}
 
 const DIMENSI_PROFIL_LULUSAN = [
   "Keimanan dan Ketakwaan terhadap Tuhan YME",
@@ -110,6 +125,56 @@ const DOC_TABS = [
 const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || "Terjadi kesalahan tampilan pada aplikasi.",
+    };
+  }
+
+  handleResetStorage = () => {
+    try {
+      localStorage.removeItem("siperangkat_v4_draft");
+      localStorage.removeItem("siperangkat_v5_draft");
+    } catch {
+      // Abaikan
+    }
+    this.setState({ hasError: false, errorMessage: "" });
+    window.location.reload();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
+          <div className="bg-white border border-rose-200 rounded-2xl max-w-md w-full p-6 shadow-lg space-y-3 text-center">
+            <h2 className="text-base font-extrabold text-rose-800">
+              Terjadi Gangguan Saat Memuat Halaman
+            </h2>
+            <p className="text-xs text-slate-600">
+              {this.state.errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={this.handleResetStorage}
+              className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-900 text-white hover:bg-blue-800"
+            >
+              Pulihkan &amp; Muat Ulang Aplikasi
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function cleanHtmlOutput(rawText) {
   if (!rawText) return "";
   let cleaned = rawText
@@ -122,6 +187,14 @@ function cleanHtmlOutput(rawText) {
     cleaned = cleaned.slice(firstTagIdx);
   }
   return cleaned;
+}
+
+function stripHeavyBase64ForStorage(htmlString) {
+  if (!htmlString) return "";
+  return htmlString.replace(
+    /<img[^>]+src=["']data:image\/[^"']+["'][^>]*>/gi,
+    '<div style="padding:10px;border:1px dashed #93c5fd;border-radius:8px;color:#1e3a8a;font-size:11px;">[Ilustrasi 3D AI — Susun ulang tab LKPD bila ingin merender gambar baru]</div>'
+  );
 }
 
 function extractTpListFromHtml(htmlString) {
@@ -154,22 +227,31 @@ function summarizeHtmlText(htmlString, maxChars = 2800) {
   return (doc.body.innerText || "").replace(/\s+/g, " ").trim().slice(0, maxChars);
 }
 
-async function loadMammothLibrary() {
-  if (window.mammoth) return window.mammoth;
+async function loadExternalScript(src, globalCheck) {
+  if (globalCheck()) return globalCheck();
   await new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing) {
+      existing.addEventListener("load", resolve);
+      existing.addEventListener("error", () => reject(new Error(`Gagal memuat pustaka: ${src}`)));
+      return;
+    }
     const script = document.createElement("script");
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js";
+    script.src = src;
     script.onload = resolve;
-    script.onerror = () => reject(new Error("Gagal memuat pembaca file Word (.docx)."));
+    script.onerror = () => reject(new Error(`Gagal memuat pustaka: ${src}`));
     document.head.appendChild(script);
   });
-  return window.mammoth;
+  return globalCheck();
 }
 
 async function extractTextFromUploadedFile(file) {
   const name = (file.name || "").toLowerCase();
   if (name.endsWith(".docx")) {
-    const mammoth = await loadMammothLibrary();
+    const mammoth = await loadExternalScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js",
+      () => window.mammoth
+    );
     const arrayBuffer = await file.arrayBuffer();
     const result = await mammoth.extractRawText({ arrayBuffer });
     return (result.value || "").trim();
@@ -234,6 +316,28 @@ function buildFallbackIso3DSvg(captionText = "Diagram Isometrik 3D") {
   `;
 }
 
+async function compressDataUrlImage(dataUrl, maxWidth = 760, quality = 0.82) {
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    const ratio = img.width > maxWidth ? maxWidth / img.width : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * ratio);
+    canvas.height = Math.round(img.height * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } catch {
+    return dataUrl;
+  }
+}
+
 async function generate3DImageBase64(sceneDescription, geminiApiKey) {
   const key = (geminiApiKey || "").trim();
   if (!key) return null;
@@ -263,7 +367,8 @@ async function generate3DImageBase64(sceneDescription, geminiApiKey) {
         const imgPart = parts.find((p) => p.inlineData && p.inlineData.data);
         if (imgPart) {
           const mime = imgPart.inlineData.mimeType || "image/png";
-          return `data:${mime};base64,${imgPart.inlineData.data}`;
+          const rawUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
+          return await compressDataUrlImage(rawUrl);
         }
       }
     } catch {
@@ -286,7 +391,9 @@ async function generate3DImageBase64(sceneDescription, geminiApiKey) {
     if (resp.ok) {
       const data = await resp.json();
       const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
-      if (b64) return `data:image/png;base64,${b64}`;
+      if (b64) {
+        return await compressDataUrlImage(`data:image/png;base64,${b64}`);
+      }
     }
   } catch {
     // Gunakan fallback isometrik 3D
@@ -365,6 +472,59 @@ async function convertSvgIllustrationsToPng(htmlString) {
   }
 
   return doc.body.innerHTML;
+}
+
+async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
+  const fullHtml = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.45; color: #0f172a; }
+  h2 { text-align: center; font-size: 14pt; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 12px; }
+  h3 { font-size: 12pt; background: #eff6ff; padding: 4px 8px; margin-top: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
+  th { background: #e2e8f0; }
+  .lkpd-illustration-box { text-align: center; border: 1px solid #cbd5e1; padding: 8px; margin: 8px 0; }
+  .lkpd-img-caption { font-size: 10.5pt; font-weight: bold; margin-top: 4px; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>${preparedHtml}</body>
+</html>`;
+
+  try {
+    const htmlDocx = await loadExternalScript(
+      "https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.min.js",
+      () => window.htmlDocx
+    );
+    if (htmlDocx && typeof htmlDocx.asBlob === "function") {
+      const docxBlob = htmlDocx.asBlob(fullHtml, {
+        orientation: "portrait",
+        margins: { top: 900, right: 900, bottom: 900, left: 900 },
+      });
+      const url = URL.createObjectURL(docxBlob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${fileBaseName}.docx`;
+      link.click();
+      URL.revokeObjectURL(url);
+      return `${fileBaseName}.docx`;
+    }
+  } catch {
+    // Fallback ke .doc kompatibel Word bila CDN tidak terjangkau
+  }
+
+  const wordLegacy = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">${fullHtml.replace(/^<!DOCTYPE html>\s*<html>/i, "")}`;
+  const blob = new Blob(["\ufeff", wordLegacy], { type: "application/msword" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${fileBaseName}.doc`;
+  link.click();
+  URL.revokeObjectURL(url);
+  return `${fileBaseName}.doc`;
 }
 
 async function callGeminiText(prompt, apiKey) {
@@ -489,15 +649,16 @@ async function callAIWithFallback(prompt, config) {
   throw new Error(lastErr?.message || "Semua mesin AI gagal merespons.");
 }
 
-export default function SiPerangkatApp() {
+function SiPerangkatWorkspace() {
   const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
 
   const [aiOrder, setAiOrder] = useState(() => localStorage.getItem("ai_order") || "auto");
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
   const [openaiKey, setOpenaiKey] = useState(() => localStorage.getItem("openai_api_key") || "");
   const [claudeKey, setClaudeKey] = useState(() => localStorage.getItem("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
   const [namaSekolah, setNamaSekolah] = useState("");
   const [namaGuru, setNamaGuru] = useState("");
@@ -561,6 +722,10 @@ export default function SiPerangkatApp() {
     currentDocMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
 
   useEffect(() => {
+    if (!hasFirebaseConfig || !auth) {
+      setAuthLoading(false);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthLoading(false);
@@ -575,7 +740,9 @@ export default function SiPerangkatApp() {
 
   useEffect(() => {
     try {
-      const savedDraft = localStorage.getItem("siperangkat_v4_draft");
+      const savedDraft =
+        localStorage.getItem("siperangkat_v5_draft") ||
+        localStorage.getItem("siperangkat_v4_draft");
       if (savedDraft) {
         const parsed = JSON.parse(savedDraft);
         if (parsed.namaSekolah !== undefined) setNamaSekolah(parsed.namaSekolah);
@@ -621,8 +788,17 @@ export default function SiPerangkatApp() {
 
   useEffect(() => {
     try {
+      const lightweightSupervisi = {
+        ...supervisiDocs,
+        lkpd: stripHeavyBase64ForStorage(supervisiDocs.lkpd),
+      };
+      const lightweightTemplate = {
+        ...templateDocs,
+        lkpd: stripHeavyBase64ForStorage(templateDocs.lkpd),
+      };
+
       localStorage.setItem(
-        "siperangkat_v4_draft",
+        "siperangkat_v5_draft",
         JSON.stringify({
           namaSekolah,
           namaGuru,
@@ -640,8 +816,8 @@ export default function SiPerangkatApp() {
           jumlahTp,
           tingkatKko,
           dimensiTerpilih,
-          supervisiDocs,
-          templateDocs,
+          supervisiDocs: lightweightSupervisi,
+          templateDocs: lightweightTemplate,
           activeDocModeByTab,
           schoolTemplates,
           templateFileNames,
@@ -656,7 +832,7 @@ export default function SiPerangkatApp() {
         })
       );
     } catch {
-      // Abaikan quota storage penuh
+      // Abaikan bila quota penuh
     }
   }, [
     namaSekolah,
@@ -701,6 +877,10 @@ export default function SiPerangkatApp() {
   }
 
   async function handleLoginGoogle() {
+    if (!hasFirebaseConfig || !auth || !googleProvider) {
+      notify("error", "Konfigurasi Firebase belum aktif di lingkungan aplikasi ini.");
+      return;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
       notify("success", "Berhasil masuk dengan akun Google.");
@@ -710,6 +890,7 @@ export default function SiPerangkatApp() {
   }
 
   async function handleLogout() {
+    if (!auth) return;
     try {
       await signOut(auth);
       notify("success", "Anda telah keluar dari akun.");
@@ -724,8 +905,48 @@ export default function SiPerangkatApp() {
     localStorage.setItem("gemini_api_key", geminiKey.trim());
     localStorage.setItem("openai_api_key", openaiKey.trim());
     localStorage.setItem("claude_api_key", claudeKey.trim());
+    setTestingKeyStatus(null);
     setShowKeyModal(false);
     notify("success", "Pengaturan API Key AI berhasil disimpan.");
+  }
+
+  async function handleTestApiConnection() {
+    setTestingKeyStatus({ type: "loading", text: "Menguji koneksi ke mesin AI..." });
+    try {
+      const res = await callAIWithFallback(
+        "Balas hanya dengan satu kalimat singkat: Koneksi API AI berhasil.",
+        { aiOrder, geminiKey, openaiKey, claudeKey }
+      );
+      setTestingKeyStatus({
+        type: "success",
+        text: `Berhasil terhubung ke ${res.providerName}!`,
+      });
+    } catch (err) {
+      setTestingKeyStatus({
+        type: "error",
+        text: `Koneksi gagal: ${err.message}`,
+      });
+    }
+  }
+
+  function handleResetWorkspace() {
+    const confirmed = window.confirm(
+      "Bersihkan isian CP, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Templat baku sekolah & API Key tetap tersimpan)"
+    );
+    if (!confirmed) return;
+    setMataPelajaran("");
+    setCp("");
+    setRuangLingkup1("");
+    setRuangLingkup2("");
+    setRuangLingkup3("");
+    setRuangLingkup4("");
+    setTpSebelumnya("");
+    setTpList([]);
+    setSelectedTpIndex(0);
+    setSupervisiDocs(EMPTY_DOCS());
+    setTemplateDocs(EMPTY_DOCS());
+    setFeedbackRevisi("");
+    notify("info", "Lembar kerja baru siap digunakan. Templat sekolah & API Key tetap aman.");
   }
 
   function toggleDimensi(dim) {
@@ -1066,7 +1287,7 @@ ${rawTemplate.slice(0, 12000)}
 
       if (isRevision) setFeedbackRevisi("");
 
-      if (user) {
+      if (user && db) {
         try {
           await addDoc(collection(db, "perangkat_pembelajaran"), {
             uid: user.uid,
@@ -1081,7 +1302,7 @@ ${rawTemplate.slice(0, 12000)}
             kelas,
             semester,
             mataPelajaran,
-            htmlContent: html,
+            htmlContent: stripHeavyBase64ForStorage(html),
             createdAt: serverTimestamp(),
           });
           await fetchHistory(user.uid);
@@ -1104,6 +1325,7 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   async function fetchHistory(uid) {
+    if (!db) return;
     setLoadingHistory(true);
     try {
       const q = query(
@@ -1123,7 +1345,10 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   function handleLoadHistoryItem(item) {
-    const tab = item.docType && Object.prototype.hasOwnProperty.call(EMPTY_DOCS(), item.docType) ? item.docType : "tp";
+    const tab =
+      item.docType && Object.prototype.hasOwnProperty.call(EMPTY_DOCS(), item.docType)
+        ? item.docType
+        : "tp";
     const mode = item.docMode === "template" ? "template" : "supervisi";
     setActiveTab(tab);
     setActiveDocModeByTab((prev) => ({ ...prev, [tab]: mode }));
@@ -1147,6 +1372,7 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   async function handleDeleteHistoryItem(id) {
+    if (!db) return;
     try {
       await deleteDoc(doc(db, "perangkat_pembelajaran", id));
       setHistoryList((prev) => prev.filter((item) => item.id !== id));
@@ -1156,43 +1382,54 @@ ${rawTemplate.slice(0, 12000)}
     }
   }
 
-  async function handleDownloadWord() {
+  async function handleDownloadCurrentWord() {
     const rawHtml = editorRef.current?.innerHTML || currentDocHtml;
     if (!rawHtml || !rawHtml.trim()) {
-      notify("error", "Belum ada dokumen untuk diunduh ke Word.");
+      notify("error", "Belum ada dokumen di tab aktif untuk diunduh.");
       return;
     }
 
+    notify("info", "Menyiapkan file Word (.docx)...");
     const preparedHtml = await convertSvgIllustrationsToPng(rawHtml);
     const modeSuffix = currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_BSKAP";
-    const wordHtml = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office"
-            xmlns:w="urn:schemas-microsoft-com:office:word"
-            xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta charset="utf-8" />
-        <style>
-          body { font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.45; }
-          h2 { text-align: center; font-size: 14pt; border-bottom: 2px solid #0f172a; padding-bottom: 6px; }
-          h3 { font-size: 12pt; background: #eff6ff; padding: 4px 8px; }
-          table { border-collapse: collapse; width: 100%; margin: 8px 0; }
-          th, td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
-          th { background: #e2e8f0; }
-          .lkpd-illustration-box { text-align: center; border: 1px solid #cbd5e1; padding: 8px; margin: 8px 0; }
-          .lkpd-img-caption { font-size: 10.5pt; font-weight: bold; margin-top: 4px; }
-        </style>
-      </head>
-      <body>${preparedHtml}</body>
-      </html>
-    `;
-    const blob = new Blob(["\ufeff", wordHtml], { type: "application/msword" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}.doc`;
-    link.click();
-    URL.revokeObjectURL(url);
-    notify("success", `File Word (${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}.doc) berhasil diunduh!`);
+    const savedName = await exportHtmlToRealDocxOrFallback(
+      preparedHtml,
+      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`
+    );
+    notify("success", `File Word (${savedName}) berhasil diunduh!`);
+  }
+
+  async function handleDownloadBundleWord() {
+    const sections = [];
+    DOC_TABS.forEach((t) => {
+      const htmlContent =
+        t.id === activeTab
+          ? editorRef.current?.innerHTML || currentDocHtml
+          : activeDocModeByTab[t.id] === "template"
+          ? templateDocs[t.id] || supervisiDocs[t.id]
+          : supervisiDocs[t.id] || templateDocs[t.id];
+
+      if (htmlContent && htmlContent.trim()) {
+        sections.push(htmlContent);
+      }
+    });
+
+    if (sections.length === 0) {
+      notify("error", "Belum ada dokumen yang disusun untuk digabungkan ke dalam paket lengkap.");
+      return;
+    }
+
+    notify("info", `Menggabungkan ${sections.length} dokumen ke dalam 1 file Word (.docx)...`);
+    const combinedRaw = sections.join(
+      '<br clear="all" style="page-break-before:always" /><hr style="margin:24px 0;border:1px dashed #94a3b8;" />'
+    );
+    const preparedHtml = await convertSvgIllustrationsToPng(combinedRaw);
+    const safeMapel = (mataPelajaran || fase || "Perangkat").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const savedName = await exportHtmlToRealDocxOrFallback(
+      preparedHtml,
+      `Paket_Lengkap_${safeMapel}_SiPerangkat`
+    );
+    notify("success", `Paket lengkap (${sections.length} dokumen) berhasil diunduh: ${savedName}`);
   }
 
   function handlePrintPdf() {
@@ -1232,6 +1469,9 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   const activeKeyCount = [geminiKey, openaiKey, claudeKey].filter((k) => k.trim()).length;
+  const completedCount = DOC_TABS.filter((t) =>
+    Boolean(supervisiDocs[t.id] || templateDocs[t.id])
+  ).length;
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
@@ -1263,6 +1503,16 @@ ${rawTemplate.slice(0, 12000)}
 
             <button
               type="button"
+              onClick={handleResetWorkspace}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
+              title="Mulai perangkat mata pelajaran baru"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Lembar Baru
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowHistoryDrawer(true)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
             >
@@ -1272,11 +1522,21 @@ ${rawTemplate.slice(0, 12000)}
 
             <button
               type="button"
-              onClick={handleDownloadWord}
+              onClick={handleDownloadCurrentWord}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              Unduh Word (.doc)
+              Word Tab Ini (.docx)
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadBundleWord}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 flex items-center gap-1.5"
+              title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
+            >
+              <Package className="w-3.5 h-3.5" />
+              Paket Lengkap ({completedCount}/5)
             </button>
 
             <button
@@ -1298,7 +1558,7 @@ ${rawTemplate.slice(0, 12000)}
                 <LogOut className="w-3.5 h-3.5" />
                 Keluar
               </button>
-            ) : (
+            ) : hasFirebaseConfig ? (
               <button
                 type="button"
                 onClick={handleLoginGoogle}
@@ -1306,7 +1566,7 @@ ${rawTemplate.slice(0, 12000)}
               >
                 Masuk Google
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </header>
@@ -2031,20 +2291,45 @@ ${rawTemplate.slice(0, 12000)}
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            {testingKeyStatus && (
+              <div
+                className={`p-2 rounded-lg text-[11px] font-medium ${
+                  testingKeyStatus.type === "error"
+                    ? "bg-rose-50 text-rose-800 border border-rose-200"
+                    : testingKeyStatus.type === "success"
+                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    : "bg-blue-50 text-blue-800 border border-blue-200"
+                }`}
+              >
+                {testingKeyStatus.text}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowKeyModal(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                onClick={handleTestApiConnection}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 flex items-center gap-1"
               >
-                Batal
+                <Wifi className="w-3.5 h-3.5" />
+                Tes Koneksi
               </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white"
-              >
-                Simpan API Key
-              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowKeyModal(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white"
+                >
+                  Simpan API Key
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -2073,13 +2358,15 @@ ${rawTemplate.slice(0, 12000)}
               {!user ? (
                 <div className="text-center py-12 text-xs text-slate-500 space-y-2">
                   <p>Masuk dengan akun Google untuk menyinkronkan riwayat ke cloud.</p>
-                  <button
-                    type="button"
-                    onClick={handleLoginGoogle}
-                    className="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold"
-                  >
-                    Masuk Google
-                  </button>
+                  {hasFirebaseConfig && (
+                    <button
+                      type="button"
+                      onClick={handleLoginGoogle}
+                      className="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold"
+                    >
+                      Masuk Google
+                    </button>
+                  )}
                 </div>
               ) : loadingHistory ? (
                 <div className="text-center py-12 text-xs text-slate-500">
@@ -2123,5 +2410,13 @@ ${rawTemplate.slice(0, 12000)}
         </div>
       )}
     </div>
+  );
+}
+
+export default function SiPerangkatApp() {
+  return (
+    <AppErrorBoundary>
+      <SiPerangkatWorkspace />
+    </AppErrorBoundary>
   );
 }
