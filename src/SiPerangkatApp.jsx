@@ -142,6 +142,7 @@ class AppErrorBoundary extends React.Component {
     try {
       localStorage.removeItem("siperangkat_v4_draft");
       localStorage.removeItem("siperangkat_v5_draft");
+      localStorage.removeItem("siperangkat_v6_draft");
     } catch {
       // Abaikan
     }
@@ -662,6 +663,10 @@ function SiPerangkatWorkspace() {
 
   const [namaSekolah, setNamaSekolah] = useState("");
   const [namaGuru, setNamaGuru] = useState("");
+  const [nipGuru, setNipGuru] = useState("");
+  const [namaKepsek, setNamaKepsek] = useState("");
+  const [nipKepsek, setNipKepsek] = useState("");
+  const [tahunPelajaran, setTahunPelajaran] = useState("2026/2027");
   const [fase, setFase] = useState("Fase B (Kelas 3–4)");
   const [kelas, setKelas] = useState("Kelas 4");
   const [semester, setSemester] = useState("Semester 1 (Ganjil)");
@@ -741,12 +746,17 @@ function SiPerangkatWorkspace() {
   useEffect(() => {
     try {
       const savedDraft =
+        localStorage.getItem("siperangkat_v6_draft") ||
         localStorage.getItem("siperangkat_v5_draft") ||
         localStorage.getItem("siperangkat_v4_draft");
       if (savedDraft) {
         const parsed = JSON.parse(savedDraft);
         if (parsed.namaSekolah !== undefined) setNamaSekolah(parsed.namaSekolah);
         if (parsed.namaGuru !== undefined) setNamaGuru(parsed.namaGuru);
+        if (parsed.nipGuru !== undefined) setNipGuru(parsed.nipGuru);
+        if (parsed.namaKepsek !== undefined) setNamaKepsek(parsed.namaKepsek);
+        if (parsed.nipKepsek !== undefined) setNipKepsek(parsed.nipKepsek);
+        if (parsed.tahunPelajaran) setTahunPelajaran(parsed.tahunPelajaran);
         if (parsed.fase) setFase(parsed.fase);
         if (parsed.kelas) setKelas(parsed.kelas);
         if (parsed.semester) setSemester(parsed.semester);
@@ -798,10 +808,14 @@ function SiPerangkatWorkspace() {
       };
 
       localStorage.setItem(
-        "siperangkat_v5_draft",
+        "siperangkat_v6_draft",
         JSON.stringify({
           namaSekolah,
           namaGuru,
+          nipGuru,
+          namaKepsek,
+          nipKepsek,
+          tahunPelajaran,
           fase,
           kelas,
           semester,
@@ -837,6 +851,10 @@ function SiPerangkatWorkspace() {
   }, [
     namaSekolah,
     namaGuru,
+    nipGuru,
+    namaKepsek,
+    nipKepsek,
+    tahunPelajaran,
     fase,
     kelas,
     semester,
@@ -931,7 +949,7 @@ function SiPerangkatWorkspace() {
 
   function handleResetWorkspace() {
     const confirmed = window.confirm(
-      "Bersihkan isian CP, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Templat baku sekolah & API Key tetap tersimpan)"
+      "Bersihkan isian CP, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Identitas sekolah, templat baku & API Key tetap tersimpan)"
     );
     if (!confirmed) return;
     setMataPelajaran("");
@@ -946,7 +964,7 @@ function SiPerangkatWorkspace() {
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
     setFeedbackRevisi("");
-    notify("info", "Lembar kerja baru siap digunakan. Templat sekolah & API Key tetap aman.");
+    notify("info", "Lembar kerja baru siap digunakan. Identitas sekolah, templat & API Key tetap aman.");
   }
 
   function toggleDimensi(dim) {
@@ -1014,10 +1032,16 @@ function SiPerangkatWorkspace() {
         ? dimensiTerpilih.join(", ")
         : "Penalaran Kritis, Kolaborasi, Komunikasi";
 
+    const nipGuruText = nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................";
+    const kepsekNamaText = namaKepsek.trim() || "......................................................";
+    const nipKepsekText = nipKepsek.trim() ? `NIP/NUPTK. ${nipKepsek.trim()}` : "NIP/NUPTK. ........................................";
+
     return `
-IDENTITAS DOKUMEN & KURIKULUM:
+IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Satuan Pendidikan: ${namaSekolah || "Satuan Pendidikan"}
-- Guru Penyusun: ${namaGuru || "Guru Mata Pelajaran"}
+- Tahun Pelajaran: ${tahunPelajaran || "2026/2027"}
+- Guru Penyusun: ${namaGuru || "Guru Mata Pelajaran"} (${nipGuruText})
+- Kepala Satuan Pendidikan: ${kepsekNamaText} (${nipKepsekText})
 - Mata Pelajaran: ${mataPelajaran || "Mata Pelajaran"}
 - Fase / Kelas / Semester: ${fase} / ${kelas} / ${semester}
 - Alokasi Waktu: ${alokasiWaktu}
@@ -1029,26 +1053,44 @@ IDENTITAS DOKUMEN & KURIKULUM:
 `.trim();
   }
 
+  function buildSignatureBlock() {
+    const kepsekName = namaKepsek.trim() || "......................................................";
+    const kepsekNip = nipKepsek.trim() ? `NIP/NUPTK. ${nipKepsek.trim()}` : "NIP/NUPTK. ........................................";
+    const guruName = namaGuru.trim() || "......................................................";
+    const guruNip = nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................";
+
+    return `
+BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal pada bagian paling akhir dokumen):
+- Kolom Kiri: Mengetahui,<br/>Kepala ${namaSekolah || "Satuan Pendidikan"}<br/><br/><br/><br/><strong><u>${kepsekName}</u></strong><br/>${kepsekNip}
+- Kolom Kanan: ...................., .................... 2026<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruName}</u></strong><br/>${guruNip}`;
+  }
+
   function buildSupervisiPrompt(tabId, commonCtx) {
     const personaInstruksi = `
-PERAN & STANDAR KUALITAS PENYUSUNAN:
-Anda bertindak sebagai Ahli Kurikulum dan Pengamat/Pengawas Pendidikan Senior yang menyusun perangkat pembelajaran sesuai standar resmi BSKAP Kemendikdasmen (Panduan Pembelajaran dan Asesmen & Naskah Akademik Pembelajaran Mendalam / Deep Learning).
-- Gaya Bahasa: Gunakan bahasa pendidikan profesional yang lugas, runtut, komunikatif, dan sangat familiar dibaca oleh pengawas sekolah maupun penilai akreditasi.
-- Format Tata Letak: Wajib disajikan dalam struktur HTML yang bersih, tertata rapi berbasis tabel terstruktur dengan lebar kolom proporsional, heading bagian yang tegas, serta rincian indikator yang informatif.
-- Terminologi Wajib: Gunakan istilah resmi Dimensi Profil Lulusan (bukan Profil Pelajar Pancasila), siklus pengalaman belajar Memahami - Mengaplikasikan - Merefleksikan, serta 3 prinsip Pembelajaran Mendalam (Berkesadaran, Bermakna, Menggembirakan).
-- Keluarkan HANYA kode HTML murni tanpa blok markdown \`\`\`html atau pengantar di luar dokumen.
+PERAN & STANDAR REGULASI PEMERINTAH (KEMENDIKDASMEN / BSKAP):
+Anda bertindak sebagai Ahli Kurikulum dan Pengawas Pendidikan Senior yang menyusun perangkat pembelajaran sesuai regulasi resmi pemerintah:
+1. Permendikbudristek No. 16 Tahun 2022 (Standar Proses Pendidikan)
+2. Permendikbudristek No. 21 Tahun 2022 (Standar Penilaian Pendidikan)
+3. Permendikbudristek No. 12 Tahun 2024 (Kurikulum Merdeka)
+4. Keputusan Kepala BSKAP tentang Capaian Pembelajaran terbaru & Panduan Pembelajaran dan Asesmen (PPA) serta Naskah Akademik Pembelajaran Mendalam (Deep Learning).
+- Gaya Bahasa: Bahasa pendidikan formal yang lugas, sistematis, dan siap diperiksa pengawas sekolah maupun penilai akreditasi.
+- Format Tata Letak: HTML bersih berbasis tabel terstruktur, heading tegas, dan informasi lengkap.
+- Terminologi Wajib: Gunakan istilah resmi **Dimensi Profil Lulusan**, siklus pengalaman belajar **Memahami – Mengaplikasikan – Merefleksikan**, serta 3 prinsip Pembelajaran Mendalam (**Berkesadaran, Bermakna, Menggembirakan**).
+- Keluarkan HANYA kode HTML murni tanpa blok markdown \`\`\`html atau teks pengantar di luar dokumen.
 
 ${commonCtx}
 `.trim();
+
+    const sigBlock = buildSignatureBlock();
 
     if (tabId === "tp") {
       return `${personaInstruksi}
 
 SUSUN DOKUMEN: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)
 Struktur Wajib:
-1. Judul Utama <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Standar Supervisi Akademik BSKAP — Pendekatan Pembelajaran Mendalam</small></h2>
-2. Tabel Identitas Dokumen (2 kolom berpasangan: Satuan Pendidikan, Mata Pelajaran, Guru Penyusun, Fase/Kelas, Semester, Alokasi Waktu).
-3. <h3>A. Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>: Tabel 2 kolom (Elemen CP | Deskripsi Capaian Pembelajaran).
+1. Judul Utama <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP &amp; Pembelajaran Mendalam</small></h2>
+2. Tabel Identitas Dokumen (Kode Dokumen: TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Mata Pelajaran, Tahun Pelajaran, Guru Penyusun & NIP, Fase/Kelas, Semester, Alokasi Waktu).
+3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>: Cantumkan rujukan regulasi (Permendikbudristek No. 12/2024 & Keputusan Kepala BSKAP tentang CP) diikuti tabel 2 kolom (Elemen CP | Deskripsi Capaian Pembelajaran).
 4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>: Rumuskan TEPAT ${jumlahTp} butir TP (tingkat kognitif: ${tingkatKko}) dalam tabel 5 kolom:
    - Kode TP (TP.1, TP.2, dst.)
    - Lingkup Materi / Topik Esensial
@@ -1056,7 +1098,7 @@ Struktur Wajib:
    - Rumusan Tujuan Pembelajaran (Memuat Unsur ABCD: Audience, Behavior, Condition, Degree)
    - Dimensi Profil Lulusan & Fokus Pengalaman Belajar
 5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>: Tabel 3 kolom (Kode TP | Prinsip Berkesadaran & Bermakna | Prinsip Menggembirakan).
-6. Lembar Pengesahan (Kepala Satuan Pendidikan & Guru Mata Pelajaran).`;
+6. ${sigBlock}`;
     }
 
     if (tabId === "atp") {
@@ -1071,17 +1113,17 @@ ${tpRef}
 
 SUSUN DOKUMEN: ALUR TUJUAN PEMBELAJARAN (ATP)
 Struktur Wajib:
-1. Judul Utama <h2>ALUR TUJUAN PEMBELAJARAN (ATP)<small>Berbasis Pembelajaran Mendalam (Deep Learning) — Standar Supervisi BSKAP</small></h2>
-2. Tabel Identitas ATP.
-3. <h3>A. Rasional Pengurutan Alur Pembelajaran</h3>: Paragraf ringkas dan tajam yang menjelaskan logika pengurutan TP dari konkret/dasar menuju kompleks/aplikatif.
+1. Judul Utama <h2>ALUR TUJUAN PEMBELAJARAN (ATP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP &amp; Pembelajaran Mendalam</small></h2>
+2. Tabel Identitas ATP (Kode Dokumen: ATP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester, Total Alokasi Waktu).
+3. <h3>A. Rasional Pengurutan Alur &amp; Acuan Regulasi</h3>: Jelaskan logika pengurutan TP dari konkret/dasar menuju kompleks/aplikatif mengacu pada Panduan Pembelajaran dan Asesmen (PPA) BSKAP & Permendikbudristek No. 16 Tahun 2022.
 4. <h3>B. Matriks Alur Tujuan Pembelajaran (ATP)</h3>: Tabel 6 kolom rapi:
    - Alur & Kode TP
    - Rumusan Tujuan Pembelajaran (TP)
    - Materi Pokok & Konteks Kehidupan Nyata
    - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
-   - Rencana Asesmen & Dimensi Profil Lulusan
+   - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
    - Alokasi Waktu (JP) (distribusikan total ${alokasiWaktu} secara proporsional hingga genap pada baris Total JP di bawah tabel).
-5. Lembar Pengesahan (Kepala Satuan Pendidikan & Guru Mata Pelajaran).`;
+5. ${sigBlock}`;
     }
 
     if (tabId === "kktp") {
@@ -1095,16 +1137,17 @@ DAFTAR TP YANG DINILAI:
 ${tpRef}
 
 SUSUN DOKUMEN: KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)
-Pendekatan Resmi Terpilih: ${pendekatanKktp} (Sesuai Panduan Pembelajaran dan Asesmen / PPA BSKAP — bukan KKM angka tunggal).
+Pendekatan Resmi Terpilih: ${pendekatanKktp} (Mengacu Permendikbudristek No. 21 Tahun 2022 tentang Standar Penilaian & Panduan Pembelajaran dan Asesmen / PPA BSKAP — bukan KKM angka tunggal).
 Struktur Wajib:
-1. Judul Utama <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<small>Pendekatan: ${pendekatanKktp} (Standar Panduan Pembelajaran &amp; Asesmen BSKAP)</small></h2>
-2. Tabel Identitas KKTP.
+1. Judul Utama <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA BSKAP)</small></h2>
+2. Tabel Identitas KKTP (Kode Dokumen, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester).
 3. <h3>A. Penjabaran Kriteria Ketercapaian per Tujuan Pembelajaran</h3>:
    - Jika Rubrik Penilaian: Tabel 5 kolom untuk setiap TP (Aspek Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
    - Jika Deskripsi Kriteria: Tabel 4 kolom untuk setiap TP (Dimensi Belajar | Kriteria / Indikator Ketercapaian Konkret | Memadai (✓) | Tidak Memadai (✓)).
    - Jika Interval Nilai: Tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor per TP.
 4. <h3>B. Tabel Konversi Ketuntasan &amp; Program Tindak Lanjut Pedagogik</h3>: Tabel 4 kolom (Rentang Nilai / Kategori | Status Ketuntasan | Strategi Remedial & Pengayaan Berdiferensiasi | Bentuk Bukti Belajar).
-5. Lembar Pengesahan (Kepala Satuan Pendidikan & Guru Mata Pelajaran).`;
+5. <h3>C. Instrumen Penilaian Diri (Self-Assessment) &amp; Penilaian Antarteman (Asesmen as Learning)</h3>: Tabel checklist sederhana bagi peserta didik untuk merefleksikan ketercapaian belajarnya sendiri sesuai Permendikbudristek No. 21/2022.
+6. ${sigBlock}`;
     }
 
     if (tabId === "rpm") {
@@ -1116,15 +1159,24 @@ MODEL PEMBELAJARAN: ${modelPembelajaran}
 JUMLAH PERTEMUAN: ${jumlahPertemuan}
 
 SUSUN DOKUMEN: RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR
-Struktur Wajib:
-1. Judul Utama <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>Kurikulum Merdeka Berbasis Pembelajaran Mendalam — Standar Supervisi BSKAP</small></h2>
-2. <h3>A. Informasi Umum Modul</h3>: Tabel identitas lengkap (Penyusun, Satuan Pendidikan, Mata Pelajaran, Fase/Kelas/Semester, Materi Pokok, Alokasi Waktu, Model Pembelajaran, dan Dimensi Profil Lulusan).
-3. <h3>B. Komponen I: Identifikasi Pembelajaran Mendalam</h3>: Tabel 2 kolom (1. Kesiapan & Karakteristik Peserta Didik + Diagnostik Awal, 2. Karakteristik Materi Pelajaran, 3. Tujuan Pembelajaran Harian per Pertemuan dari ${jumlahPertemuan}).
-4. <h3>C. Komponen II: Desain Pembelajaran (4 Kerangka)</h3>: Tabel 2 kolom (1. Praktik Pedagogis & Strategi Berdiferensiasi, 2. Kemitraan Pembelajaran, 3. Lingkungan Pembelajaran, 4. Pemanfaatan Digital & Media Konkret).
+Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendikbudristek No. 21/2022 (Standar Penilaian), & PPA BSKAP:
+1. Judul Utama <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP Kemendikdasmen</small></h2>
+2. <h3>A. Informasi Umum Modul</h3>: Tabel identitas lengkap (Kode Modul, Penyusun & NIP, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Fase/Kelas/Semester, Materi Pokok, Alokasi Waktu, Model Pembelajaran, Sarana & Prasarana, serta Dimensi Profil Lulusan).
+3. <h3>B. Komponen I: Identifikasi &amp; Asesmen Awal (Diagnostik Kognitif &amp; Non-Kognitif)</h3>:
+   - Sub-tabel 1: Karakteristik Peserta Didik, Kompetensi Prasyarat, dan **Instrumen Asesmen Awal (Diagnostik)** (2–3 pertanyaan/tugas pemantik awal).
+   - Sub-tabel 2: **Pemetaan Hasil Asesmen Awal & Strategi Pembelajaran Berdiferensiasi** (3 baris wajib: Kelompok **Perlu Bimbingan**, Kelompok **Reguler / Cakap**, dan Kelompok **Mahir / Pengayaan**, masing-masing dijabarkan diferensiasi **Konten, Proses, dan Produk**-nya).
+   - Tujuan Pembelajaran Harian per Pertemuan dari ${jumlahPertemuan}.
+4. <h3>C. Komponen II: Desain Pembelajaran (4 Kerangka Deep Learning)</h3>: Tabel 2 kolom (1. Praktik Pedagogis & Strategi Berdiferensiasi, 2. Kemitraan Pembelajaran, 3. Lingkungan Pembelajaran, 4. Pemanfaatan Digital & Media Konkret).
 5. <h3>D. Komponen III: Pengalaman Belajar (Langkah Pembelajaran per Pertemuan)</h3>:
-   Jabarkan lengkap untuk SEMUA pertemuan (${jumlahPertemuan}) dalam tabel 3 kolom (Tahap & Alokasi Waktu | Rincian Kegiatan Guru & Peserta Didik | Prinsip Deep Learning & Karakter) dengan alur Pendahuluan, Inti (Memahami, Mengaplikasikan, Merefleksikan), dan Penutup.
-6. <h3>E. Komponen IV: Asesmen Pembelajaran &amp; Lampiran Ringkas</h3>: Tabel Rencana Asesmen (Awal, Proses, Akhir) + Instrumen Singkat & Rubrik Skala 4.
-7. Lembar Pengesahan (Kepala Satuan Pendidikan & Guru Mata Pelajaran).`;
+   Jabarkan lengkap untuk SEMUA pertemuan (${jumlahPertemuan}) dalam tabel 3 kolom (Tahap & Alokasi Waktu | Rincian Kegiatan Guru & Peserta Didik | Prinsip Deep Learning & Diferensiasi) dengan alur:
+   - Pendahuluan (Orientasi, Apersepsi, Motivasi, Penyampaian Tujuan & Asesmen Awal).
+   - Inti (**Memahami**, **Mengaplikasikan**, **Merefleksikan** — tampilkan secara eksplisit perlakuan diferensiasi bagi murid perlu bimbingan, reguler, dan mahir).
+   - Penutup (Kesimpulan, Umpan Balik Konstruktif, Refleksi Murid, Rencana Tindak Lanjut).
+6. <h3>E. Komponen IV: Asesmen Pembelajaran (Formatif &amp; Sumatif)</h3>:
+   - Tabel Rencana Asesmen lengkap meliputi **Asesmen Awal (Diagnostik)**, **Asesmen Formatif (*Assessment for & as Learning* — Observasi, Penilaian Diri, Penilaian Antarteman)**, dan **Asesmen Sumatif (*Assessment of Learning*)**, beserta instrumen singkat & rubrik skala 4.
+7. <h3>F. Refleksi Guru (Evaluasi Pelaksanaan Pembelajaran)</h3>:
+   - Tabel daftar 4 pertanyaan reflektif wajib bagi guru sesuai PPA BSKAP (ketercapaian tujuan, efektivitas diferensiasi, keterlibatan aktif murid, dan rencana perbaikan pertemuan berikutnya) dengan kolom catatan hasil refleksi.
+8. ${sigBlock}`;
     }
 
     const tpTarget = tpList[selectedTpIndex] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
@@ -1172,9 +1224,9 @@ ${jenisInstruksi}
 SUSUN DOKUMEN: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
 Struktur Wajib:
 1. Kop Lembar Kerja Siswa:
-   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${semester})</small></h2>
+   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${semester} — TP ${tahunPelajaran})</small></h2>
 2. **Tabel Identitas Pengerjaan Siswa** (2 kolom berpasangan rapi dengan garis isian: Nama Lengkap / Kelompok, Kelas / No. Absen, Hari / Tanggal, Topik / Materi Pokok, Tujuan Pembelajaran, serta Petunjuk Belajar Siswa).
-3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak.
+3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
 4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
    - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
    - Kunci jawaban / contoh produk yang diharapkan.
@@ -1253,7 +1305,7 @@ ${rawTemplate.slice(0, 12000)}
       notify(
         "info",
         `Menyusun ${activeTab.toUpperCase()} (${
-          targetMode === "template" ? "Sesuai Templat Baku" : "Standar Supervisi BSKAP"
+          targetMode === "template" ? "Sesuai Templat Baku" : "Standar Pemerintah / BSKAP"
         })...`
       );
 
@@ -1298,6 +1350,10 @@ ${rawTemplate.slice(0, 12000)}
             }) — ${mataPelajaran || fase}`,
             namaSekolah,
             namaGuru,
+            nipGuru,
+            namaKepsek,
+            nipKepsek,
+            tahunPelajaran,
             fase,
             kelas,
             semester,
@@ -1314,7 +1370,7 @@ ${rawTemplate.slice(0, 12000)}
       notify(
         "success",
         `Dokumen ${activeTab.toUpperCase()} (${
-          targetMode === "template" ? "Templat Baku" : "Standar Supervisi"
+          targetMode === "template" ? "Templat Baku" : "Standar Pemerintah / BSKAP"
         }) selesai disusun oleh ${providerName}${extra3dInfo}!`
       );
     } catch (err) {
@@ -1363,6 +1419,10 @@ ${rawTemplate.slice(0, 12000)}
     }
     if (item.namaSekolah) setNamaSekolah(item.namaSekolah);
     if (item.namaGuru) setNamaGuru(item.namaGuru);
+    if (item.nipGuru) setNipGuru(item.nipGuru);
+    if (item.namaKepsek) setNamaKepsek(item.namaKepsek);
+    if (item.nipKepsek) setNipKepsek(item.nipKepsek);
+    if (item.tahunPelajaran) setTahunPelajaran(item.tahunPelajaran);
     if (item.fase) setFase(item.fase);
     if (item.kelas) setKelas(item.kelas);
     if (item.semester) setSemester(item.semester);
@@ -1486,7 +1546,7 @@ ${rawTemplate.slice(0, 12000)}
                 SiPerangkat AI — Standar Supervisi BSKAP, Templat Baku &amp; LKPD 3D
               </h1>
               <p className="text-[11px] text-slate-200">
-                TP • ATP • KKTP • Modul Ajar / RPM • LKPD Terintegrasi (Ilustrasi 3D / Soal / Projek)
+                Sesuai Permendikbudristek No. 16 &amp; 21/2022, No. 12/2024, PPA BSKAP &amp; Deep Learning
               </p>
             </div>
           </div>
@@ -1603,32 +1663,89 @@ ${rawTemplate.slice(0, 12000)}
         <aside className="bg-white border-r border-slate-200 p-4 space-y-4 overflow-y-auto">
           <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-blue-900">
-              1. Identitas Satuan Pendidikan &amp; Guru
+              1. Identitas Satuan Pendidikan &amp; Pengesahan
             </h2>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Nama Sekolah / Madrasah
-              </label>
-              <input
-                type="text"
-                value={namaSekolah}
-                onChange={(e) => setNamaSekolah(e.target.value)}
-                placeholder="Contoh: SDIT Tangerang"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Sekolah / Madrasah
+                </label>
+                <input
+                  type="text"
+                  value={namaSekolah}
+                  onChange={(e) => setNamaSekolah(e.target.value)}
+                  placeholder="Contoh: SDIT Tangerang"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Tahun Pelajaran
+                </label>
+                <input
+                  type="text"
+                  value={tahunPelajaran}
+                  onChange={(e) => setTahunPelajaran(e.target.value)}
+                  placeholder="2026/2027"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Nama Guru &amp; Gelar
-              </label>
-              <input
-                type="text"
-                value={namaGuru}
-                onChange={(e) => setNamaGuru(e.target.value)}
-                placeholder="Nama lengkap beserta gelar"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Guru &amp; Gelar
+                </label>
+                <input
+                  type="text"
+                  value={namaGuru}
+                  onChange={(e) => setNamaGuru(e.target.value)}
+                  placeholder="Nama lengkap guru"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  NIP / NUPTK Guru
+                </label>
+                <input
+                  type="text"
+                  value={nipGuru}
+                  onChange={(e) => setNipGuru(e.target.value)}
+                  placeholder="Opsional"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
             </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Kepala Sekolah
+                </label>
+                <input
+                  type="text"
+                  value={namaKepsek}
+                  onChange={(e) => setNamaKepsek(e.target.value)}
+                  placeholder="Untuk pengesahan"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  NIP / NUPTK Kepsek
+                </label>
+                <input
+                  type="text"
+                  value={nipKepsek}
+                  onChange={(e) => setNipKepsek(e.target.value)}
+                  placeholder="Opsional"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">Fase</label>
@@ -1860,21 +1977,21 @@ ${rawTemplate.slice(0, 12000)}
           <div className="bg-blue-50/80 border-b border-blue-200 p-4 space-y-3">
             {activeTab === "tp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Standar Telaah TP: </span>
-                Memuat Analisis CP Fase, Kaidah ABCD (<em>Audience–Behavior–Condition–Degree</em>), KKO Terukur, Pemetaan Deep Learning, &amp; Lembar Pengesahan.
+                <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP): </span>
+                Memuat Rujukan Regulasi, Pemetaan CP Fase, Kaidah ABCD, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah.
               </div>
             )}
 
             {activeTab === "atp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Standar Telaah ATP: </span>
-                Terhubung otomatis ke daftar TP Anda. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Asesmen, Dimensi Profil Lulusan, &amp; Alokasi JP.
+                <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
+                Terhubung otomatis ke daftar TP Anda. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Alokasi JP.
               </div>
             )}
 
             {activeTab === "kktp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-bold text-blue-900">Pendekatan Resmi KKTP (PPA):</span>
+                <span className="font-bold text-blue-900">Pendekatan Resmi KKTP (Permendikbudristek No. 21/2022):</span>
                 <select
                   value={pendekatanKktp}
                   onChange={(e) => setPendekatanKktp(e.target.value)}
@@ -2101,7 +2218,7 @@ ${rawTemplate.slice(0, 12000)}
                   )}
                   {activeTab === "lkpd"
                     ? "1. Susun LKPD Siswa Siap Cetak"
-                    : "1. Susun Standar Supervisi BSKAP"}
+                    : "1. Susun Standar Pemerintah / BSKAP"}
                 </button>
 
                 <button
@@ -2152,7 +2269,7 @@ ${rawTemplate.slice(0, 12000)}
                     : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                 }`}
               >
-                Standar Supervisi {supervisiDocs[activeTab] ? "✓" : ""}
+                Standar Pemerintah / BSKAP {supervisiDocs[activeTab] ? "✓" : ""}
               </button>
               <button
                 type="button"
@@ -2195,12 +2312,11 @@ ${rawTemplate.slice(0, 12000)}
                     Pratinjau Dokumen Perangkat Pembelajaran &amp; LKPD Ilustrasi 3D
                   </p>
                   <p className="text-xs max-w-lg mx-auto leading-relaxed">
-                    Lengkapi identitas dan Capaian Pembelajaran (CP) di panel kiri, masukkan API Key AI di pojok kanan atas, lalu susun dokumen secara berurutan dari{" "}
+                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) di panel kiri, lalu susun dokumen secara berurutan dari{" "}
                     <strong>1. TP → 2. ATP → 3. KKTP → 4. Modul Ajar / RPM → 5. LKPD Siswa</strong>.
                     <br />
                     <br />
-                    Pada <strong>Tab 5 (LKPD Siswa)</strong>, pilih{" "}
-                    <strong>🧊 LKPD Gambar Ilustrasi 3D</strong> untuk menghasilkan lembar kerja bergambar 3D yang langsung menyambung dengan TP, RPM, dan KKTP Anda!
+                    Seluruh dokumen telah diselaraskan dengan <strong>Permendikbudristek No. 16 &amp; 21 Tahun 2022, No. 12 Tahun 2024, serta PPA BSKAP Kemendikdasmen</strong>.
                   </p>
                 </div>
               )}
