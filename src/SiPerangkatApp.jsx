@@ -278,8 +278,9 @@ function parseManualTpLines(rawText) {
 function toDirectKkoSentence(tpSentence) {
   const cleaned = (tpSentence || "")
     .trim()
+    .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
     .replace(
-      /^(melalui\s+[^,]+,\s*)?(peserta\s+didik|siswa|murid)\s+(diharapkan\s+)?(mampu|dapat|bisa)\s+/i,
+      /^(setelah\s+[^,]+,\s*|melalui\s+[^,]+,\s*|dengan\s+[^,]+,\s*)?(peserta\s+didik|siswa|murid)\s+(diharapkan\s+)?(mampu|dapat|bisa|akan)\s+(untuk\s+)?/i,
       ""
     )
     .trim();
@@ -310,39 +311,60 @@ function extractTpListFromHtml(htmlString) {
   const results = [];
 
   for (const table of tables) {
-    const headerCells = Array.from(
-      table.querySelectorAll("thead th, thead td, tr:first-child th")
-    ).map((el) =>
-      (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
-    );
-
-    const directKkoColIdx = headerCells.findIndex(
-      (h) => h === "tujuan pembelajaran"
-    );
-    const rumusanColIdx = headerCells.findIndex(
-      (h) =>
-        h.includes("rumusan tujuan pembelajaran") ||
-        h.includes("tujuan pembelajaran (tp)")
-    );
-    const tpColIdx = directKkoColIdx !== -1 ? directKkoColIdx : rumusanColIdx;
-    const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+    const firstRow =
+      table.querySelector("thead tr") || table.querySelector("tr:first-child");
+    const headerCells = firstRow
+      ? Array.from(firstRow.querySelectorAll("th, td")).map((el) =>
+          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+        )
+      : [];
 
     const isPrinsipTable = headerCells.some(
       (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
     );
     if (isPrinsipTable) continue;
 
+    // Prioritas 1: Kolom ke-5 khusus "Tujuan Pembelajaran" (langsung KKO)
+    const directKkoColIdx = headerCells.findIndex(
+      (h) =>
+        h === "tujuan pembelajaran" ||
+        h.startsWith("tujuan pembelajaran (kko") ||
+        h.startsWith("tujuan pembelajaran (operasional") ||
+        (h.includes("tujuan pembelajaran") &&
+          !h.includes("rumusan") &&
+          !h.includes("(tp)"))
+    );
+    // Prioritas 2: Kolom "Rumusan Tujuan Pembelajaran (TP)"
+    const rumusanColIdx = headerCells.findIndex(
+      (h) =>
+        h.includes("rumusan tujuan pembelajaran") ||
+        h.includes("tujuan pembelajaran (tp)")
+    );
+    const tpColIdx =
+      directKkoColIdx !== -1
+        ? directKkoColIdx
+        : headerCells.length === 6 && rumusanColIdx === 3
+        ? 4
+        : rumusanColIdx;
+    const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+
     if (tpColIdx !== -1 || kodeColIdx !== -1) {
       const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
-      const bodyRows = Array.from(table.querySelectorAll("tbody tr"));
+      const bodyRows =
+        table.querySelectorAll("tbody tr").length > 0
+          ? Array.from(table.querySelectorAll("tbody tr"))
+          : Array.from(table.querySelectorAll("tr")).slice(1);
+
       bodyRows.forEach((tr) => {
         if (tr.querySelectorAll("th").length > 0 && tr.querySelectorAll("td").length === 0) return;
         const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
           (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
         );
-        const rawCandidate = (cells[targetCol] || "")
-          .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
-          .trim();
+        const rawCandidate = toDirectKkoSentence(
+          (cells[targetCol] || "")
+            .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
+            .trim()
+        );
 
         if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
           results.push(rawCandidate);
@@ -366,7 +388,9 @@ function extractTpListFromHtml(htmlString) {
           .sort((a, b) => b.length - a.length)[0];
 
         if (bestCell) {
-          const cleanTp = bestCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim();
+          const cleanTp = toDirectKkoSentence(
+            bestCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
+          );
           if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
             results.push(cleanTp);
           }
@@ -915,8 +939,21 @@ function SiPerangkatWorkspace() {
   const currentDocHtml =
     currentDocMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
 
+  const activeTpDropdownList = React.useMemo(() => {
+    const activeTpHtml =
+      activeDocModeByTab.tp === "template"
+        ? templateDocs.tp || supervisiDocs.tp
+        : supervisiDocs.tp || templateDocs.tp;
+    const fromHtml = extractTpListFromHtml(activeTpHtml);
+    if (fromHtml.length > 0) return fromHtml;
+    if (tpList.length > 0) return tpList.map((t) => toDirectKkoSentence(t));
+    return [];
+  }, [supervisiDocs.tp, templateDocs.tp, activeDocModeByTab.tp, tpList]);
+
   const safeSelectedTpIndex =
-    tpList.length > 0 && selectedTpIndex >= 0 && selectedTpIndex < tpList.length
+    activeTpDropdownList.length > 0 &&
+    selectedTpIndex >= 0 &&
+    selectedTpIndex < activeTpDropdownList.length
       ? selectedTpIndex
       : 0;
 
@@ -1011,9 +1048,13 @@ function SiPerangkatWorkspace() {
             : extractTpListFromHtml(restoredTemplateTp);
 
         if (reExtracted.length > 0) {
-          setTpList(reExtracted);
+          setTpList(reExtracted.map((item) => toDirectKkoSentence(item)));
         } else if (Array.isArray(parsed.tpList)) {
-          setTpList(parsed.tpList.filter((item) => isValidTpText(item)));
+          setTpList(
+            parsed.tpList
+              .filter((item) => isValidTpText(item))
+              .map((item) => toDirectKkoSentence(item))
+          );
         }
 
         if (typeof parsed.selectedTpIndex === "number") setSelectedTpIndex(parsed.selectedTpIndex);
@@ -1430,10 +1471,14 @@ function SiPerangkatWorkspace() {
   }
 
   function getResolvedTpList() {
-    if (tpList.length > 0) return tpList;
-    const fromHtml = extractTpListFromHtml(supervisiDocs.tp || templateDocs.tp);
+    const activeTpHtml =
+      activeDocModeByTab.tp === "template"
+        ? templateDocs.tp || supervisiDocs.tp
+        : supervisiDocs.tp || templateDocs.tp;
+    const fromHtml = extractTpListFromHtml(activeTpHtml);
     if (fromHtml.length > 0) return fromHtml;
-    return parseManualTpLines(manualTpInput);
+    if (tpList.length > 0) return tpList.map((t) => toDirectKkoSentence(t));
+    return parseManualTpLines(manualTpInput).map((t) => toDirectKkoSentence(t));
   }
 
   function buildCommonContext(forTabId = activeTab) {
@@ -1566,7 +1611,7 @@ Struktur Wajib:
     if (tabId === "atp") {
       const tpRef =
         effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
           : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
       return `${personaInstruksi}
 
@@ -1594,7 +1639,7 @@ Struktur Wajib:
     if (tabId === "kktp") {
       const tpRef =
         effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
           : supervisiDocs.tp || "Turunkan dari CP di atas";
       return `${personaInstruksi}
 
@@ -1628,7 +1673,7 @@ Struktur Wajib:
 
       return `${personaInstruksi}
 
-TP FOKUS RPM: ${tpTarget}
+TP FOKUS RPM (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
 MODEL PEMBELAJARAN: ${modelPembelajaran}
 JUMLAH PERTEMUAN WAJIB: ${jumlahPertemuan} (Pertemuan 1 sampai dengan Pertemuan ${totalPertemuanNum})
 KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan alokasi waktu dan tahapan belajar"}
@@ -1695,7 +1740,7 @@ JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
     return `${personaInstruksi}
 
 KONTEKS KETERHUBUNGAN PERANGKAT SEBELUMNYA (WAJIB SELARAS):
-- Tujuan Pembelajaran (TP) Acuan: ${tpTarget}
+- Tujuan Pembelajaran (TP) Acuan (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
 - Tingkat Diferensiasi LKPD: ${levelLkpd}
 - Ringkasan Skenario RPM Sebelumnya (Jika Ada): ${rpmContext || "Selaraskan dengan pendekatan Pembelajaran Mendalam"}
 - Ringkasan Indikator KKTP Sebelumnya (Jika Ada): ${kktpContext || "Gunakan rubrik skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
@@ -2448,9 +2493,9 @@ ${rawTemplate.slice(0, 12000)}
                 <label className="block text-[11px] font-bold text-blue-950">
                   Input / Tempel TP Manual (1 Baris = 1 TP)
                 </label>
-                {tpList.length > 0 && (
+                {activeTpDropdownList.length > 0 && (
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    {tpList.length} TP Aktif
+                    {activeTpDropdownList.length} TP Aktif
                   </span>
                 )}
               </div>
@@ -2713,13 +2758,13 @@ ${rawTemplate.slice(0, 12000)}
                       onChange={(e) => setSelectedTpIndex(Number(e.target.value) || 0)}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
-                      {tpList.length === 0 ? (
+                      {activeTpDropdownList.length === 0 ? (
                         <option value={0}>Susun TP atau masukkan TP Manual di panel kiri</option>
                       ) : (
-                        tpList.map((tpItem, idx) => (
+                        activeTpDropdownList.map((tpItem, idx) => (
                           <option key={idx} value={idx}>
-                            TP.{idx + 1}: {tpItem.slice(0, 70)}
-                            {tpItem.length > 70 ? "..." : ""}
+                            TP.{idx + 1}: {tpItem.slice(0, 75)}
+                            {tpItem.length > 75 ? "..." : ""}
                           </option>
                         ))
                       )}
