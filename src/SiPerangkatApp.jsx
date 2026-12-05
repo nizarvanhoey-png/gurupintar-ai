@@ -413,120 +413,119 @@ export default function SiPerangkatApp() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const discoverAvailableModels = async (cleanKey) => {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${cleanKey}`
-      );
-      if (!res.ok) return [];
-      const data = await res.json();
-      const models = (data.models || [])
-        .filter(
-          (m) =>
-            Array.isArray(m.supportedGenerationMethods) &&
-            m.supportedGenerationMethods.includes("generateContent") &&
-            /gemini/i.test(m.name) &&
-            !/embedding|imagen|veo|tts|audio|robotics|computer-use/i.test(m.name)
-        )
-        .map((m) => m.name.replace(/^models\//, ""));
+  const streamGeminiResponse = async (modelName, cleanKey, promptText, onChunk) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${cleanKey}`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 16384,
+        },
+      }),
+    });
 
-      // Prioritaskan model flash terbaru dulu, lalu pro terbaru
-      models.sort((a, b) => {
-        const score = (name) => {
-          let s = 0;
-          if (/gemini-3/i.test(name)) s += 300;
-          else if (/gemini-2\.5/i.test(name)) s += 200;
-          else if (/gemini-2/i.test(name)) s += 100;
-          if (/flash/i.test(name)) s += 50;
-          if (/lite/i.test(name)) s -= 10;
-          if (/exp|preview/i.test(name)) s -= 5;
-          return s;
-        };
-        return score(b) - score(a);
-      });
-      return models;
-    } catch {
-      return [];
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      const errMsg = errData?.error?.message || `HTTP ${response.status}`;
+      const err = new Error(errMsg);
+      err.status = response.status;
+      throw err;
     }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let accumulated = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const events = buffer.split("\n\n");
+      buffer = events.pop() || "";
+
+      for (const evt of events) {
+        const lines = evt.split("\n");
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const payload = line.slice(6).trim();
+          if (!payload || payload === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(payload);
+            const partText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            if (partText) {
+              accumulated += partText;
+              const cleanedLive = accumulated
+                .replace(/^```html\s*/i, "")
+                .replace(/```\s*$/i, "");
+              onChunk(cleanedLive);
+            }
+          } catch {
+            // Abaikan potongan JSON parsial antar-chunk
+          }
+        }
+      }
+    }
+
+    return accumulated
+      .replace(/^```html\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
   };
 
-  const callGeminiAI = async (promptText) => {
+  const callGeminiAI = async (promptText, onChunk) => {
     const cleanKey = apiKey.trim();
     if (!cleanKey) {
       setShowApiModal(true);
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
 
-    // 1. Deteksi otomatis semua model aktif yang diizinkan untuk API Key ini
-    const discovered = await discoverAvailableModels(cleanKey);
+    // Jalur langsung tanpa ListModels overhead: prioritaskan model tercepat
+    const preferred =
+      geminiModel && geminiModel !== "auto" && geminiModel !== "gemini-2.5-pro"
+        ? geminiModel
+        : null;
 
-    const preferred = geminiModel === "gemini-2.5-pro" ? "gemini-3.8-flash" : geminiModel;
-    const fallbackPool = [
-      preferred,
-      ...discovered,
-      "gemini-3.8-flash",
-      "gemini-3.5-flash",
-      "gemini-3.0-flash",
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-    ];
-
-    const candidateModels = Array.from(new Set(fallbackPool)).filter(Boolean).slice(0, 6);
+    const fastChain = Array.from(
+      new Set([
+        preferred,
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-2.0-flash",
+      ])
+    ).filter(Boolean);
 
     let lastError = null;
 
-    // 2. Coba hingga 2 putaran dengan jeda otomatis jika server sedang high demand
-    for (let round = 0; round < 2; round++) {
-      if (round > 0) {
-        await sleep(3000);
-      }
-
-      for (let i = 0; i < candidateModels.length; i++) {
-        const modelToTry = candidateModels[i];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelToTry}:generateContent?key=${cleanKey}`;
-
-        try {
-          const response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptText }] }],
-              generationConfig: {
-                temperature: 0.65,
-                maxOutputTokens: 16384,
-              },
-            }),
-          });
-
-          if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            const errMsg = errData?.error?.message || `HTTP ${response.status}`;
-            lastError = new Error(errMsg);
-
-            // Jika API Key salah/tidak valid, langsung hentikan tanpa retry
-            if (response.status === 400 && /API key not valid/i.test(errMsg)) {
-              throw lastError;
-            }
-            continue;
-          }
-
-          const data = await response.json();
-          let rawOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          rawOutput = rawOutput.replace(/^```html\s*/i, "").replace(/```\s*$/i, "").trim();
-          if (rawOutput) {
-            return rawOutput;
-          }
-        } catch (err) {
-          lastError = err;
-          if (/API key not valid/i.test(err.message || "")) {
-            throw err;
-          }
+    for (let i = 0; i < fastChain.length; i++) {
+      const modelToTry = fastChain[i];
+      try {
+        const finalHtml = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk);
+        if (finalHtml) return finalHtml;
+      } catch (err) {
+        lastError = err;
+        if (err.status === 400 && /API key not valid/i.test(err.message || "")) {
+          throw err;
         }
       }
     }
 
+    // Jika semua jalur sibuk sekali, tunggu 1.5 detik lalu coba model utama sekali lagi
+    await sleep(1500);
+    try {
+      const retryHtml = await streamGeminiResponse("gemini-2.5-flash", cleanKey, promptText, onChunk);
+      if (retryHtml) return retryHtml;
+    } catch (err) {
+      lastError = err;
+    }
+
     throw new Error(
-      `Server Google Gemini sedang sangat padat di semua jalur (${lastError?.message || "High Demand"}). Tunggu 10–15 detik lalu klik tombol Susun lagi.`
+      `Server Google Gemini sedang padat (${lastError?.message || "High Demand"}). Coba klik Susun lagi.`
     );
   };
 
@@ -697,7 +696,19 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
         prompt += `\n\nINSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:\nDraf sebelumnya:\n${docs[tabType]}\n\nPermintaan perbaikan guru: "${feedbackPrompt.trim()}"\nPerbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
       }
 
-      const resultHtml = await callGeminiAI(prompt);
+      const resultHtml = await callGeminiAI(prompt, (liveHtml) => {
+        setActiveProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                docs: {
+                  ...prev.docs,
+                  [tabType]: liveHtml,
+                },
+              }
+            : prev
+        );
+      });
       let updatedTpList = tpList;
       if (tabType === "tp") {
         const parsed = extractTpListFromHtml(resultHtml);
@@ -809,11 +820,68 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
     showToast("success", "Pengaturan Gemini API Key tersimpan.");
   };
 
+  // Palet warna dinamis untuk setiap tab dokumen & kartu proyek
+  const TAB_THEMES = {
+    tp: {
+      badge: "bg-sky-100 text-sky-700 border-sky-200",
+      activeTab: "border-sky-500 text-sky-700 bg-gradient-to-t from-sky-50 to-white shadow-xs",
+      iconColor: "text-sky-600",
+      btnGradient: "from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:via-blue-700 hover:to-indigo-700",
+      panelBg: "bg-gradient-to-r from-sky-50/70 via-blue-50/40 to-white border-sky-100",
+    },
+    atp: {
+      badge: "bg-violet-100 text-violet-700 border-violet-200",
+      activeTab: "border-violet-500 text-violet-700 bg-gradient-to-t from-violet-50 to-white shadow-xs",
+      iconColor: "text-violet-600",
+      btnGradient: "from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-700 hover:via-purple-700 hover:to-fuchsia-700",
+      panelBg: "bg-gradient-to-r from-violet-50/70 via-purple-50/40 to-white border-violet-100",
+    },
+    kktp: {
+      badge: "bg-emerald-100 text-emerald-700 border-emerald-200",
+      activeTab: "border-emerald-500 text-emerald-700 bg-gradient-to-t from-emerald-50 to-white shadow-xs",
+      iconColor: "text-emerald-600",
+      btnGradient: "from-emerald-500 via-teal-600 to-cyan-600 hover:from-emerald-600 hover:via-teal-700 hover:to-cyan-700",
+      panelBg: "bg-gradient-to-r from-emerald-50/70 via-teal-50/40 to-white border-emerald-100",
+    },
+    rpm: {
+      badge: "bg-amber-100 text-amber-800 border-amber-200",
+      activeTab: "border-amber-500 text-amber-800 bg-gradient-to-t from-amber-50 to-white shadow-xs",
+      iconColor: "text-amber-600",
+      btnGradient: "from-amber-500 via-orange-500 to-rose-500 hover:from-amber-600 hover:via-orange-600 hover:to-rose-600",
+      panelBg: "bg-gradient-to-r from-amber-50/80 via-orange-50/40 to-rose-50/30 border-amber-200/70",
+    },
+  };
+
+  const CARD_ACCENTS = [
+    {
+      bar: "from-sky-400 via-blue-500 to-indigo-500",
+      badge: "bg-sky-100 text-sky-700 border-sky-200",
+      ring: "hover:border-sky-400 hover:shadow-sky-100/80",
+    },
+    {
+      bar: "from-violet-500 via-purple-500 to-fuchsia-500",
+      badge: "bg-violet-100 text-violet-700 border-violet-200",
+      ring: "hover:border-violet-400 hover:shadow-violet-100/80",
+    },
+    {
+      bar: "from-emerald-400 via-teal-500 to-cyan-500",
+      badge: "bg-emerald-100 text-emerald-700 border-emerald-200",
+      ring: "hover:border-emerald-400 hover:shadow-emerald-100/80",
+    },
+    {
+      bar: "from-amber-400 via-orange-500 to-rose-500",
+      badge: "bg-amber-100 text-amber-800 border-amber-200",
+      ring: "hover:border-amber-400 hover:shadow-amber-100/80",
+    },
+  ];
+
+  const currentTheme = TAB_THEMES[activeTab] || TAB_THEMES.tp;
+
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 text-indigo-600 font-medium">
-          <RefreshCw className="w-5 h-5 animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-purple-50 to-amber-50">
+        <div className="flex items-center gap-3 bg-white px-6 py-4 rounded-2xl shadow-lg border border-indigo-100 text-indigo-600 font-semibold">
+          <RefreshCw className="w-5 h-5 animate-spin text-fuchsia-500" />
           Memuat SiPerangkat AI...
         </div>
       </div>
@@ -822,20 +890,53 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-sky-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
-          <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-5 shadow-md">
-            <Sparkles className="w-6 h-6" />
+      <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-fuchsia-50 to-amber-100 flex items-center justify-center p-4 relative overflow-hidden">
+        {/* Dekorasi lingkaran warna-warni latar belakang */}
+        <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-sky-300/30 blur-3xl pointer-events-none" />
+        <div className="absolute top-1/3 -right-24 w-96 h-96 rounded-full bg-fuchsia-300/30 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 left-1/3 w-80 h-80 rounded-full bg-amber-300/30 blur-3xl pointer-events-none" />
+
+        <div className="max-w-lg w-full bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border border-white p-8 relative z-10">
+          <div className="h-2 w-full rounded-full bg-gradient-to-r from-sky-400 via-violet-500 to-amber-400 mb-6" />
+
+          <div className="flex items-center gap-3.5 mb-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-fuchsia-500 text-white flex items-center justify-center shadow-lg shadow-indigo-200">
+              <Sparkles className="w-7 h-7" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                Kurikulum Merdeka & Deep Learning
+              </span>
+              <h1 className="text-2xl font-extrabold bg-gradient-to-r from-indigo-700 via-violet-700 to-fuchsia-600 bg-clip-text text-transparent mt-1">
+                SiPerangkat AI
+              </h1>
+            </div>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">SiPerangkat AI</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Asisten Cerdas Penyusun TP, ATP, KKTP, dan Modul Ajar / RPM Terintegrasi Kurikulum Terbaru.
+
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Asisten cerdas dan penuh warna untuk menyusun <strong>TP, ATP, KKTP, dan Modul Ajar / RPM</strong> siap cetak dalam hitungan detik.
           </p>
+
+          {/* Pills Fitur Berwarna */}
+          <div className="flex flex-wrap gap-1.5 mt-4">
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+              1. Pemetaan TP & KKO
+            </span>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 border border-violet-200">
+              2. Alur TP (ATP)
+            </span>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              3. Rubrik KKTP
+            </span>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              4. RPM & LKPD Lengkap
+            </span>
+          </div>
 
           <div className="mt-6 space-y-3">
             <button
               onClick={handleGoogleLogin}
-              className="w-full flex items-center justify-center gap-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-xl transition shadow-sm"
+              className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-700 hover:via-violet-700 hover:to-fuchsia-700 text-white font-bold py-3.5 px-4 rounded-2xl transition shadow-lg shadow-indigo-200 cursor-pointer"
             >
               <UserCheck className="w-5 h-5" />
               Masuk dengan Akun Google (Gmail)
@@ -843,22 +944,31 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
 
             <button
               onClick={handleEnterDemoMode}
-              className="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2.5 px-4 rounded-xl transition text-sm"
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-slate-100 to-indigo-50/70 hover:from-slate-200 hover:to-indigo-100 text-slate-700 font-semibold py-2.5 px-4 rounded-2xl transition text-sm border border-slate-200 cursor-pointer"
             >
               Masuk Mode Lokal (Tanpa Login Cloud)
             </button>
           </div>
 
           {authError && (
-            <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 leading-relaxed">
+            <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 leading-relaxed">
               {authError}
             </div>
           )}
 
-          <div className="mt-6 pt-5 border-t border-slate-100 text-xs text-slate-400 space-y-1">
-            <p>• Data setiap guru tersimpan privat berdasarkan akun Gmail.</p>
-            <p>• Mendukung upload kerangka baku sekolah (.docx / .pdf).</p>
-            <p>• Mendukung 8 Dimensi Profil Lulusan & ekspor Word/PDF.</p>
+          <div className="mt-6 pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-center text-[11px] text-slate-500">
+            <div className="bg-sky-50/60 rounded-xl p-2">
+              <strong className="text-sky-700 block">Privat</strong>
+              Simpan per Akun
+            </div>
+            <div className="bg-emerald-50/60 rounded-xl p-2">
+              <strong className="text-emerald-700 block">Fleksibel</strong>
+              Upload Format Sekolah
+            </div>
+            <div className="bg-amber-50/60 rounded-xl p-2">
+              <strong className="text-amber-700 block">Siap Cetak</strong>
+              Ekspor Word & PDF
+            </div>
           </div>
         </div>
       </div>
@@ -866,71 +976,78 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setView("dashboard")}
-            className="flex items-center gap-2.5 text-left group"
-          >
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-slate-900 text-base block leading-tight group-hover:text-indigo-600 transition">
-                SiPerangkat AI
-              </span>
-              <span className="text-[11px] text-slate-500">Guru Pintar Workspace</span>
-            </div>
-          </button>
-
-          {view === "editor" && activeProject && (
-            <div className="hidden md:flex items-center gap-2 ml-4 pl-4 border-l border-slate-200">
-              <button
-                onClick={() => setView("dashboard")}
-                className="text-xs text-slate-500 hover:text-indigo-600 font-medium"
-              >
-                Proyek Saya
-              </button>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={activeProject.title}
-                onChange={(e) => saveProjectToStorage({ ...activeProject, title: e.target.value })}
-                className="text-sm font-semibold text-slate-800 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none px-1"
-              />
-              <span className="text-[11px] text-slate-400 ml-2">
-                {isSaving ? "Menyimpan..." : "Tersimpan otomatis"}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setShowApiModal(true)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-              apiKey
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100 animate-pulse"
-            }`}
-          >
-            <Key className="w-3.5 h-3.5" />
-            {apiKey ? "API Key Aktif" : "Atur API Key"}
-          </button>
-
-          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
-            <div className="text-right">
-              <div className="text-xs font-semibold text-slate-800">{user.displayName || "Guru"}</div>
-              <div className="text-[10px] text-slate-400">{user.email}</div>
-            </div>
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-50 via-indigo-50/30 to-amber-50/20 text-slate-800">
+      {/* Header Berwarna dengan Garis Pelangi Atas */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
+        <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-violet-500 via-fuchsia-500 to-amber-400" />
+        <div className="px-4 lg:px-6 py-2.5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
             <button
-              onClick={handleLogout}
-              title="Keluar"
-              className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100 transition"
+              onClick={() => setView("dashboard")}
+              className="flex items-center gap-2.5 text-left group cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-violet-600 to-fuchsia-500 text-white flex items-center justify-center shadow-md shadow-indigo-200 group-hover:scale-105 transition">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-extrabold bg-gradient-to-r from-indigo-700 via-violet-700 to-fuchsia-600 bg-clip-text text-transparent text-base block leading-tight">
+                  SiPerangkat AI
+                </span>
+                <span className="text-[11px] font-medium text-slate-500">Guru Pintar Workspace</span>
+              </div>
             </button>
+
+            {view === "editor" && activeProject && (
+              <div className="hidden md:flex items-center gap-2 ml-4 pl-4 border-l border-slate-200">
+                <button
+                  onClick={() => setView("dashboard")}
+                  className="text-xs px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold transition cursor-pointer"
+                >
+                  ← Proyek Saya
+                </button>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={activeProject.title}
+                  onChange={(e) => saveProjectToStorage({ ...activeProject, title: e.target.value })}
+                  className="text-sm font-bold text-slate-800 bg-transparent border-b-2 border-transparent hover:border-indigo-300 focus:border-violet-500 focus:outline-none px-1"
+                />
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-medium ml-1">
+                  {isSaving ? "Menyimpan..." : "✓ Tersimpan"}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setShowApiModal(true)}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition shadow-2xs cursor-pointer ${
+                apiKey
+                  ? "bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-700 border-emerald-300 hover:from-emerald-100 hover:to-teal-100"
+                  : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-800 border-amber-300 hover:from-amber-100 hover:to-orange-100 animate-pulse"
+              }`}
+            >
+              <Key className="w-3.5 h-3.5" />
+              {apiKey ? "API Key Aktif" : "Atur API Key"}
+            </button>
+
+            <div className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-slate-200">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                {(user.displayName || "G").charAt(0).toUpperCase()}
+              </div>
+              <div className="text-left">
+                <div className="text-xs font-bold text-slate-800">{user.displayName || "Guru"}</div>
+                <div className="text-[10px] text-slate-400">{user.email}</div>
+              </div>
+              <button
+                onClick={handleLogout}
+                title="Keluar"
+                className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -938,16 +1055,16 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
       {statusMsg.text && (
         <div className="fixed bottom-5 right-5 z-50 max-w-md">
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium ${
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-sm font-semibold ${
               statusMsg.type === "error"
-                ? "bg-rose-50 text-rose-800 border-rose-200"
-                : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                ? "bg-gradient-to-r from-rose-50 to-red-50 text-rose-800 border-rose-300"
+                : "bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 border-emerald-300"
             }`}
           >
             {statusMsg.type === "error" ? (
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             )}
             <span>{statusMsg.text}</span>
           </div>
@@ -955,88 +1072,149 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
       )}
 
       {view === "dashboard" && (
-        <main className="max-w-5xl w-full mx-auto p-6 flex-1">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">Ruang Kerja Perangkat Ajar</h1>
-              <p className="text-sm text-slate-500">
-                Kelola dan edit kembali dokumen TP, ATP, KKTP, dan Modul Ajar / RPM Anda kapan saja.
-              </p>
+        <main className="max-w-5xl w-full mx-auto p-6 flex-1 space-y-6">
+          {/* Hero Banner Warna-warni di Dashboard */}
+          <div className="rounded-3xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 p-6 sm:p-8 text-white shadow-xl shadow-indigo-200/70 relative overflow-hidden">
+            <div className="absolute right-0 top-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/4 pointer-events-none" />
+            <div className="absolute right-24 bottom-0 w-40 h-40 bg-amber-300/20 rounded-full translate-y-1/2 pointer-events-none" />
+
+            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div>
+                <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-amber-200 mb-2">
+                  Selamat Datang, {user.displayName || "Bapak/Ibu Guru"}!
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  Ruang Kerja Perangkat Ajar
+                </h1>
+                <p className="text-sm text-indigo-100 mt-1 max-w-xl">
+                  Susun TP, ATP, KKTP, dan Modul Ajar Pembelajaran Mendalam (RPM) dengan tampilan rapi dan siap cetak.
+                </p>
+              </div>
+
+              <button
+                onClick={handleCreateNewProject}
+                className="flex items-center justify-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-extrabold px-5 py-3.5 rounded-2xl shadow-lg transition transform hover:-translate-y-0.5 text-sm shrink-0 cursor-pointer"
+              >
+                <Plus className="w-5 h-5" />
+                Buat Perangkat Ajar Baru
+              </button>
             </div>
-            <button
-              onClick={handleCreateNewProject}
-              className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm transition text-sm"
-            >
-              <Plus className="w-4 h-4" />
-              Buat Perangkat Ajar Baru
-            </button>
+
+            {/* Ringkasan Statistik Cepat */}
+            <div className="relative z-10 grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/15 text-xs">
+              <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-4 py-2.5">
+                <span className="text-indigo-100 block">Total Proyek</span>
+                <strong className="text-lg font-extrabold text-white">{projects.length} Perangkat</strong>
+              </div>
+              <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-4 py-2.5">
+                <span className="text-indigo-100 block">Dokumen RPM Siap</span>
+                <strong className="text-lg font-extrabold text-amber-200">
+                  {projects.filter((p) => p.docs?.rpm).length} Modul
+                </strong>
+              </div>
+              <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-4 py-2.5">
+                <span className="text-indigo-100 block">Status Mesin AI</span>
+                <strong className="text-lg font-extrabold text-emerald-200">
+                  {apiKey ? "Siap Kilat ⚡" : "Perlu API Key"}
+                </strong>
+              </div>
+            </div>
           </div>
 
           {projects.length === 0 ? (
-            <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
-              <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="font-semibold text-slate-800">Belum Ada Perangkat Ajar</h3>
+            <div className="bg-white border-2 border-dashed border-indigo-200 rounded-3xl p-12 text-center shadow-xs">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-sky-100 via-violet-100 to-amber-100 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+                <FolderOpen className="w-8 h-8" />
+              </div>
+              <h3 className="font-bold text-slate-800 text-base">Belum Ada Perangkat Ajar</h3>
               <p className="text-sm text-slate-500 max-w-md mx-auto mt-1 mb-5">
                 Mulai susun perangkat ajar pertama Anda hanya dengan memasukkan CP dan identitas kelas.
               </p>
               <button
                 onClick={handleCreateNewProject}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-xl text-sm"
+                className="inline-flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm shadow-md cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Mulai Sekarang
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {projects.map((proj) => (
-                <div
-                  key={proj.id}
-                  onClick={() => {
-                    setActiveProject(proj);
-                    setView("editor");
-                  }}
-                  className="bg-white border border-slate-200 hover:border-indigo-400 rounded-xl p-5 cursor-pointer transition shadow-sm hover:shadow group flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
-                        {proj.identitas?.fase || "Fase"} • {proj.identitas?.kelas || "Kelas"}
-                      </span>
-                      <button
-                        onClick={(e) => handleDeleteProject(proj.id, e)}
-                        className="text-slate-400 hover:text-rose-600 p-1 rounded opacity-0 group-hover:opacity-100 transition"
-                        title="Hapus"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <h3 className="font-bold text-slate-900 mt-3 line-clamp-1">
-                      {proj.title || "Perangkat Ajar Tanpa Judul"}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {proj.identitas?.mataPelajaran || "Mata pelajaran belum diisi"} •{" "}
-                      {proj.identitas?.semester || ""}
-                    </p>
-                  </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {projects.map((proj, index) => {
+                const accent = CARD_ACCENTS[index % CARD_ACCENTS.length];
+                const docBadges = [
+                  { label: "TP", done: Boolean(proj.docs?.tp), cls: "bg-sky-100 text-sky-700" },
+                  { label: "ATP", done: Boolean(proj.docs?.atp), cls: "bg-violet-100 text-violet-700" },
+                  { label: "KKTP", done: Boolean(proj.docs?.kktp), cls: "bg-emerald-100 text-emerald-700" },
+                  { label: "RPM", done: Boolean(proj.docs?.rpm), cls: "bg-amber-100 text-amber-800" },
+                ];
+                return (
+                  <div
+                    key={proj.id}
+                    onClick={() => {
+                      setActiveProject(proj);
+                      setView("editor");
+                    }}
+                    className={`bg-white border border-slate-200 ${accent.ring} rounded-2xl overflow-hidden cursor-pointer transition shadow-sm hover:shadow-lg group flex flex-col justify-between`}
+                  >
+                    <div>
+                      <div className={`h-2 w-full bg-gradient-to-r ${accent.bar}`} />
+                      <div className="p-5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${accent.badge}`}>
+                            {proj.identitas?.fase || "Fase"} • {proj.identitas?.kelas || "Kelas"}
+                          </span>
+                          <button
+                            onClick={(e) => handleDeleteProject(proj.id, e)}
+                            className="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <h3 className="font-extrabold text-slate-900 mt-3 line-clamp-1 text-base">
+                          {proj.title || "Perangkat Ajar Tanpa Judul"}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1">
+                          {proj.identitas?.mataPelajaran || "Mata pelajaran belum diisi"} •{" "}
+                          {proj.identitas?.semester || ""}
+                        </p>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>
-                      Diubah:{" "}
-                      {proj.updatedAt
-                        ? new Date(proj.updatedAt).toLocaleDateString("id-ID", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })
-                        : "-"}
-                    </span>
-                    <span className="text-indigo-600 font-semibold group-hover:translate-x-0.5 transition">
-                      Buka Editor →
-                    </span>
+                        {/* Indikator Kelengkapan 4 Dokumen */}
+                        <div className="flex items-center gap-1.5 mt-3.5">
+                          {docBadges.map((b) => (
+                            <span
+                              key={b.label}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                b.done ? b.cls : "bg-slate-100 text-slate-400"
+                              }`}
+                            >
+                              {b.done ? "✓ " : ""}
+                              {b.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>
+                        Diubah:{" "}
+                        {proj.updatedAt
+                          ? new Date(proj.updatedAt).toLocaleDateString("id-ID", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "-"}
+                      </span>
+                      <span className="text-indigo-600 font-bold group-hover:translate-x-1 transition">
+                        Buka Editor →
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </main>
@@ -1045,45 +1223,47 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
       {view === "editor" && activeProject && (
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
           <aside className="w-full lg:w-[390px] xl:w-[420px] bg-white border-r border-slate-200 overflow-y-auto p-5 space-y-5 shrink-0">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-indigo-600" />
+            <div className="bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 p-3.5 rounded-2xl border border-indigo-100">
+              <h2 className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+                <span className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+                  <Sliders className="w-3.5 h-3.5" />
+                </span>
                 1. Identitas & Pemetaan Kurikulum
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-1">
                 Isi data dasar di bawah ini sebagai acuan otomatis AI.
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Sekolah</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Nama Sekolah</label>
                 <input
                   type="text"
                   placeholder="Contoh: SDN 1 Merdeka"
                   value={activeProject.identitas.namaSekolah}
                   onChange={(e) => updateIdentitas("namaSekolah", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                 />
               </div>
 
               <div className="col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Guru</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Nama Guru</label>
                 <input
                   type="text"
                   placeholder="Nama lengkap & gelar"
                   value={activeProject.identitas.namaGuru}
                   onChange={(e) => updateIdentitas("namaGuru", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Fase</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Fase</label>
                 <select
                   value={activeProject.identitas.fase}
                   onChange={(e) => updateIdentitas("fase", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-white focus:border-indigo-500"
                 >
                   <option>Fase Fondasi (PAUD)</option>
                   <option>Fase A (Kelas 1–2)</option>
@@ -1096,22 +1276,22 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Kelas Target</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Kelas Target</label>
                 <input
                   type="text"
                   placeholder="Contoh: Kelas 4"
                   value={activeProject.identitas.kelas}
                   onChange={(e) => updateIdentitas("kelas", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 focus:border-indigo-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Semester</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Semester</label>
                 <select
                   value={activeProject.identitas.semester}
                   onChange={(e) => updateIdentitas("semester", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-white focus:border-indigo-500"
                 >
                   <option>Semester 1 (Ganjil)</option>
                   <option>Semester 2 (Genap)</option>
@@ -1119,30 +1299,30 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Alokasi Waktu</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Alokasi Waktu</label>
                 <input
                   type="text"
                   placeholder="Contoh: 36 JP / Semester"
                   value={activeProject.identitas.alokasiWaktu}
                   onChange={(e) => updateIdentitas("alokasiWaktu", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 focus:border-indigo-500"
                 />
               </div>
 
               <div className="col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Mata Pelajaran</label>
                 <input
                   type="text"
                   placeholder="Contoh: Bahasa Inggris / IPAS / Matematika"
                   value={activeProject.identitas.mataPelajaran}
                   onChange={(e) => updateIdentitas("mataPelajaran", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2"
+                  className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 focus:border-indigo-500"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <div className="bg-sky-50/60 p-3.5 rounded-2xl border border-sky-200/80">
+              <label className="block text-xs font-extrabold text-sky-900 mb-1">
                 Capaian Pembelajaran (CP)
               </label>
               <textarea
@@ -1150,15 +1330,15 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                 placeholder="Tempelkan (paste) teks Capaian Pembelajaran dari regulasi terbaru di sini..."
                 value={activeProject.identitas.cp}
                 onChange={(e) => updateIdentitas("cp", e.target.value)}
-                className="w-full text-xs border border-slate-300 rounded-lg p-3 focus:outline-none focus:border-indigo-500 leading-relaxed"
+                className="w-full text-xs bg-white border border-sky-200 rounded-xl p-3 focus:outline-none focus:border-sky-500 leading-relaxed"
               />
             </div>
 
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-              <div className="text-xs font-bold text-slate-800">
+            <div className="bg-emerald-50/60 p-3.5 rounded-2xl border border-emerald-200/80 space-y-2.5">
+              <div className="text-xs font-extrabold text-emerald-900">
                 Fokus Ruang Lingkup Materi (Hingga 4 Topik)
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-emerald-700/80">
                 Pisahkan pokok bahasan semester ini agar TP terarah dan tidak tumpang tindih.
               </p>
               {[1, 2, 3, 4].map((num) => (
@@ -1168,14 +1348,14 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   placeholder={`Materi / Topik ${num}${num === 1 ? " (Utama)" : " (Opsional)"}`}
                   value={activeProject.identitas[`ruangLingkup${num}`] || ""}
                   onChange={(e) => updateIdentitas(`ruangLingkup${num}`, e.target.value)}
-                  className="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                  className="w-full text-xs bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
                 />
               ))}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 bg-amber-50/50 p-3.5 rounded-2xl border border-amber-200/80">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-extrabold text-amber-900 mb-1">
                   Filter TP Kelas/Semester Sebelumnya (Opsional)
                 </label>
                 <textarea
@@ -1183,19 +1363,19 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   placeholder="Tempel TP yang sudah diajarkan di kelas/semester sebelumnya agar tidak diulang AI..."
                   value={activeProject.identitas.tpSebelumnya}
                   onChange={(e) => updateIdentitas("tpSebelumnya", e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg p-2.5"
+                  className="w-full text-xs bg-white border border-amber-200 rounded-xl p-2.5 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-amber-900 mb-1">
                     Jumlah TP Diinginkan
                   </label>
                   <select
                     value={activeProject.identitas.jumlahTp}
                     onChange={(e) => updateIdentitas("jumlahTp", e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                    className="w-full text-xs border border-amber-200 rounded-xl px-2.5 py-2 bg-white"
                   >
                     {[2, 3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
                       <option key={n} value={String(n)}>
@@ -1206,13 +1386,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-amber-900 mb-1">
                     Tingkat KKO (TP)
                   </label>
                   <select
                     value={activeProject.identitas.tingkatKko}
                     onChange={(e) => updateIdentitas("tingkatKko", e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                    className="w-full text-xs border border-amber-200 rounded-xl px-2.5 py-2 bg-white"
                   >
                     {TINGKAT_KKO_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1224,9 +1404,9 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               </div>
             </div>
 
-            <div className="border border-dashed border-indigo-200 bg-indigo-50/40 rounded-xl p-3.5 space-y-2.5">
+            <div className="border-2 border-dashed border-violet-200 bg-gradient-to-br from-violet-50/60 to-fuchsia-50/40 rounded-2xl p-3.5 space-y-2.5">
               <div>
-                <div className="text-xs font-bold text-indigo-900">
+                <div className="text-xs font-extrabold text-violet-950">
                   Kerangka Baku Sekolah (Terpisah per Dokumen)
                 </div>
                 <p className="text-[11px] text-slate-500">
@@ -1235,13 +1415,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               </div>
 
               {[
-                { key: "kerangkaTp", label: "1. Kerangka Baku TP" },
-                { key: "kerangkaAtp", label: "2. Kerangka Baku ATP" },
-                { key: "kerangkaKktp", label: "3. Kerangka Baku KKTP" },
+                { key: "kerangkaTp", label: "1. Kerangka Baku TP", btnCls: "bg-sky-50 hover:bg-sky-100 text-sky-700" },
+                { key: "kerangkaAtp", label: "2. Kerangka Baku ATP", btnCls: "bg-violet-50 hover:bg-violet-100 text-violet-700" },
+                { key: "kerangkaKktp", label: "3. Kerangka Baku KKTP", btnCls: "bg-emerald-50 hover:bg-emerald-100 text-emerald-700" },
               ].map((item) => (
-                <div key={item.key} className="bg-white p-2 rounded-lg border border-indigo-100">
+                <div key={item.key} className="bg-white p-2.5 rounded-xl border border-violet-100 shadow-2xs">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-semibold text-slate-700">{item.label}</span>
+                    <span className="text-[11px] font-bold text-slate-700">{item.label}</span>
                     {activeProject[item.key]?.name && (
                       <button
                         type="button"
@@ -1251,13 +1431,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                             [item.key]: { name: "", text: "" },
                           })
                         }
-                        className="text-[10px] text-rose-500 hover:underline"
+                        className="text-[10px] font-semibold text-rose-500 hover:underline cursor-pointer"
                       >
                         Hapus
                       </button>
                     )}
                   </div>
-                  <label className="flex items-center justify-center gap-1.5 bg-indigo-50/60 hover:bg-indigo-100 text-indigo-700 text-[11px] font-medium py-1.5 px-2.5 rounded-md cursor-pointer transition truncate">
+                  <label className={`flex items-center justify-center gap-1.5 ${item.btnCls} text-[11px] font-semibold py-1.5 px-2.5 rounded-lg cursor-pointer transition truncate`}>
                     <Upload className="w-3 h-3 shrink-0" />
                     <span className="truncate">
                       {activeProject[item.key]?.name || `Upload ${item.label}`}
@@ -1274,9 +1454,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
             </div>
           </aside>
 
-          <main className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+          <main className="flex-1 flex flex-col overflow-hidden bg-gradient-to-b from-slate-100/70 to-indigo-50/30">
+            {/* Tab Navigasi Warna-Warni per Dokumen */}
             <div className="bg-white border-b border-slate-200 px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 overflow-x-auto">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
                 {[
                   { id: "tp", label: "1. Tujuan Pembelajaran (TP)", icon: FileText },
                   { id: "atp", label: "2. Alur TP (ATP)", icon: Layers },
@@ -1285,18 +1466,23 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
+                  const theme = TAB_THEMES[tab.id];
+                  const hasDoc = Boolean(activeProject.docs?.[tab.id]);
                   return (
                     <button
                       key={tab.id}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition whitespace-nowrap ${
+                      className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold rounded-t-xl border-b-2 transition whitespace-nowrap cursor-pointer ${
                         active
-                          ? "border-indigo-600 text-indigo-700 bg-indigo-50/60"
+                          ? theme.activeTab
                           : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50"
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className={`w-3.5 h-3.5 ${active ? theme.iconColor : "text-slate-400"}`} />
                       {tab.label}
+                      {hasDoc && (
+                        <span className={`w-2 h-2 rounded-full ${active ? "bg-emerald-500" : "bg-slate-300"}`} />
+                      )}
                     </button>
                   );
                 })}
@@ -1305,14 +1491,14 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               <div className="flex items-center gap-2 pb-2">
                 <button
                   onClick={handleDownloadWord}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Word (.doc)
                 </button>
                 <button
                   onClick={handleDownloadPdf}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm transition"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Cetak / PDF
@@ -1320,11 +1506,11 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               </div>
             </div>
 
-            <div className="bg-white border-b border-slate-200 px-5 py-3.5 space-y-3">
+            <div className={`${currentTheme.panelBg} border-b px-5 py-3.5 space-y-3`}>
               {activeTab === "tp" && (
-                <details className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                  <summary className="text-xs font-bold text-slate-700 cursor-pointer flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
+                <details className="bg-white/90 border border-sky-200 rounded-2xl p-3 shadow-2xs">
+                  <summary className="text-xs font-bold text-sky-900 cursor-pointer flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5 text-sky-600" />
                     Input TP Mandiri (Opsional — Jika Anda Sudah Membuat TP Sendiri)
                   </summary>
                   <div className="mt-2.5 space-y-2">
@@ -1335,11 +1521,11 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                       onChange={(e) =>
                         saveProjectToStorage({ ...activeProject, customTpInput: e.target.value })
                       }
-                      className="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white"
+                      className="w-full text-xs border border-sky-200 rounded-xl p-2.5 bg-white"
                     />
                     <button
                       onClick={handleApplyCustomTp}
-                      className="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-semibold text-xs rounded-lg transition"
+                      className="px-3.5 py-1.5 bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs rounded-xl transition cursor-pointer"
                     >
                       Gunakan TP Mandiri Ini untuk ATP, KKTP & RPM
                     </button>
@@ -1348,16 +1534,16 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               )}
 
               {activeTab === "kktp" && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs font-semibold text-slate-700">Pendekatan KKTP:</span>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="text-xs font-bold text-emerald-900">Pendekatan KKTP:</span>
                   {["Rubrik Penilaian", "Deskripsi Kriteria", "Interval Nilai"].map((mode) => (
                     <button
                       key={mode}
                       onClick={() => updateIdentitas("pendekatanKktp", mode)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                         activeProject.identitas.pendekatanKktp === mode
-                          ? "bg-indigo-600 text-white border-indigo-600"
-                          : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
+                          ? "bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-white text-slate-600 border-emerald-200 hover:bg-emerald-50"
                       }`}
                     >
                       {mode}
@@ -1367,10 +1553,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
               )}
 
               {activeTab === "rpm" && (
-                <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div className="space-y-3 bg-white/90 p-4 rounded-2xl border border-amber-200 shadow-2xs">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-extrabold text-amber-950 mb-1">
                         Pilih TP Target RPM ({activeProject.tpList.length} TP tersedia)
                       </label>
                       <select
@@ -1381,7 +1567,7 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                             selectedTpForRpm: Number(e.target.value),
                           })
                         }
-                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                        className="w-full text-xs border border-amber-200 rounded-xl px-2.5 py-2 bg-white"
                       >
                         {activeProject.tpList.length > 0 ? (
                           activeProject.tpList.map((tp, idx) => (
@@ -1396,13 +1582,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-extrabold text-amber-950 mb-1">
                         Model Pembelajaran
                       </label>
                       <select
                         value={activeProject.identitas.modelPembelajaran}
                         onChange={(e) => updateIdentitas("modelPembelajaran", e.target.value)}
-                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                        className="w-full text-xs border border-amber-200 rounded-xl px-2.5 py-2 bg-white"
                       >
                         {MODEL_PEMBELAJARAN_OPTIONS.map((m) => (
                           <option key={m} value={m}>
@@ -1413,13 +1599,13 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-extrabold text-amber-950 mb-1">
                         Jumlah Pertemuan per RPM
                       </label>
                       <select
                         value={activeProject.identitas.jumlahPertemuanRpm}
                         onChange={(e) => updateIdentitas("jumlahPertemuanRpm", e.target.value)}
-                        className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                        className="w-full text-xs border border-amber-200 rounded-xl px-2.5 py-2 bg-white"
                       >
                         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
                           <option key={n} value={`${n} Pertemuan`}>
@@ -1431,21 +1617,29 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                    <span className="block text-[11px] font-extrabold text-amber-950 mb-1.5">
                       8 Dimensi Profil Lulusan (Pengganti Profil Pelajar Pancasila):
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {DIMENSI_PROFIL_LULUSAN.map((dim) => {
+                      {DIMENSI_PROFIL_LULUSAN.map((dim, idx) => {
                         const checked = (activeProject.identitas.dimensiProfilLulusan || []).includes(dim);
+                        const chipGradients = [
+                          "from-sky-500 to-blue-600 border-sky-600",
+                          "from-violet-500 to-purple-600 border-violet-600",
+                          "from-emerald-500 to-teal-600 border-emerald-600",
+                          "from-amber-500 to-orange-500 border-amber-600",
+                          "from-rose-500 to-pink-600 border-rose-600",
+                        ];
+                        const activeChip = chipGradients[idx % chipGradients.length];
                         return (
                           <button
                             key={dim}
                             type="button"
                             onClick={() => toggleDimensiProfil(dim)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
                               checked
-                                ? "bg-indigo-600 text-white border-indigo-600"
-                                : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                                ? `bg-gradient-to-r ${activeChip} text-white shadow-2xs`
+                                : "bg-white text-slate-600 border-slate-300 hover:bg-amber-50"
                             }`}
                           >
                             {checked ? "✓ " : "+ "}
@@ -1457,7 +1651,7 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                    <span className="block text-[11px] font-extrabold text-amber-950 mb-1.5">
                       Ceklis Komponen & Lampiran Wajib di Dalam RPM:
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
@@ -1475,15 +1669,19 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                         return (
                           <label
                             key={item.key}
-                            className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer"
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border cursor-pointer transition ${
+                              isChecked
+                                ? "bg-amber-50/90 border-amber-300 text-amber-950"
+                                : "bg-white border-slate-200 text-slate-600"
+                            }`}
                           >
                             <input
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => toggleKomponenRpm(item.key)}
-                              className="accent-indigo-600"
+                              className="accent-amber-600"
                             />
-                            <span className="text-slate-700 font-medium">{item.label}</span>
+                            <span className="font-semibold">{item.label}</span>
                           </label>
                         );
                       })}
@@ -1491,7 +1689,7 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <label className="inline-flex items-center gap-2 text-xs text-indigo-700 font-semibold cursor-pointer hover:underline">
+                    <label className="inline-flex items-center gap-2 text-xs text-orange-700 font-bold cursor-pointer hover:underline">
                       <Upload className="w-3.5 h-3.5" />
                       {activeProject.kerangkaRpm?.name
                         ? `Kerangka RPM: ${activeProject.kerangkaRpm.name}`
@@ -1511,7 +1709,7 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                 <button
                   onClick={() => handleGenerateDocument(activeTab, false)}
                   disabled={isGenerating}
-                  className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold px-4 py-2 rounded-xl text-xs shadow-sm transition shrink-0"
+                  className={`flex items-center justify-center gap-2 bg-gradient-to-r ${currentTheme.btnGradient} disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-md transition shrink-0 cursor-pointer`}
                 >
                   {isGenerating ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1528,12 +1726,12 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                       placeholder="Instruksi revisi AI (misal: Tambahkan ice breaking di awal / buat bahasa lebih sederhana)..."
                       value={feedbackPrompt}
                       onChange={(e) => setFeedbackPrompt(e.target.value)}
-                      className="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500"
+                      className="flex-1 text-xs bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-indigo-500 shadow-2xs"
                     />
                     <button
                       onClick={() => handleGenerateDocument(activeTab, true)}
                       disabled={isGenerating || !feedbackPrompt.trim()}
-                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-semibold text-xs transition shrink-0"
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition shrink-0 cursor-pointer"
                     >
                       Revisi AI
                     </button>
@@ -1543,29 +1741,34 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-8">
-              <div className="max-w-4xl mx-auto bg-white shadow-sm border border-slate-200 rounded-xl min-h-[650px] p-6 sm:p-10">
-                {activeProject.docs[activeTab] ? (
-                  <div
-                    ref={editorRef}
-                    contentEditable
-                    suppressContentEditableWarning
-                    onBlur={handleEditorBlur}
-                    dangerouslySetInnerHTML={{ __html: activeProject.docs[activeTab] }}
-                    className="prose prose-sm max-w-none focus:outline-none leading-relaxed text-slate-800"
-                  />
-                ) : (
-                  <div className="h-[480px] flex flex-col items-center justify-center text-center text-slate-400">
-                    <FileText className="w-12 h-12 text-slate-200 mb-3" />
-                    <p className="text-sm font-medium text-slate-600">
-                      Dokumen {activeTab.toUpperCase()} Belum Disusun
-                    </p>
-                    <p className="text-xs max-w-md mt-1">
-                      Lengkapi identitas di panel kiri, lalu klik tombol{" "}
-                      <strong className="text-indigo-600">Susun {activeTab.toUpperCase()} dengan AI</strong>{" "}
-                      di atas. Setelah muncul, Anda tetap bisa mengetik edit langsung di kertas ini.
-                    </p>
-                  </div>
-                )}
+              <div className="max-w-4xl mx-auto bg-white shadow-md border border-slate-200/90 rounded-2xl overflow-hidden min-h-[650px]">
+                <div className={`h-1.5 w-full bg-gradient-to-r ${currentTheme.btnGradient}`} />
+                <div className="p-6 sm:p-10">
+                  {activeProject.docs[activeTab] ? (
+                    <div
+                      ref={editorRef}
+                      contentEditable
+                      suppressContentEditableWarning
+                      onBlur={handleEditorBlur}
+                      dangerouslySetInnerHTML={{ __html: activeProject.docs[activeTab] }}
+                      className="prose prose-sm max-w-none focus:outline-none leading-relaxed text-slate-800"
+                    />
+                  ) : (
+                    <div className="h-[480px] flex flex-col items-center justify-center text-center text-slate-400">
+                      <div className={`w-16 h-16 rounded-2xl ${currentTheme.badge} border flex items-center justify-center mb-4`}>
+                        <FileText className="w-8 h-8" />
+                      </div>
+                      <p className="text-base font-bold text-slate-700">
+                        Dokumen {activeTab.toUpperCase()} Belum Disusun
+                      </p>
+                      <p className="text-xs max-w-md mt-1.5 text-slate-500 leading-relaxed">
+                        Lengkapi identitas di panel kiri, lalu klik tombol{" "}
+                        <strong className="text-indigo-600">Susun {activeTab.toUpperCase()} dengan AI</strong>{" "}
+                        di atas. Setelah muncul, Anda tetap bisa mengetik edit langsung di kertas ini.
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </main>
@@ -1574,73 +1777,78 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
 
       {showApiModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-indigo-600" />
-                Pengaturan Mesin Gemini AI
-              </h3>
-              <button
-                onClick={() => setShowApiModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Gemini API Key
-                </label>
-                <input
-                  type="password"
-                  placeholder="AIzaSy..."
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2.5 focus:outline-none focus:border-indigo-500"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Dapatkan gratis di{" "}
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-indigo-600 underline"
-                  >
-                    Google AI Studio
-                  </a>
-                  . Tersimpan lokal di browser Anda.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Model AI</label>
-                <select
-                  value={geminiModel}
-                  onChange={(e) => setGeminiModel(e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                >
-                  <option value="auto">Otomatis — Deteksi Model Aktif & Anti-Sibuk (Direkomendasikan)</option>
-                  <option value="gemini-3.8-flash">Gemini 3.8 Flash (Terbaru)</option>
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Stabil)</option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+            <div className="h-2 w-full bg-gradient-to-r from-sky-400 via-violet-500 to-amber-400" />
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-extrabold text-slate-900 flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                    <Settings className="w-4 h-4" />
+                  </span>
+                  Pengaturan Mesin Gemini AI
+                </h3>
                 <button
                   onClick={() => setShowApiModal(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="text-slate-400 hover:text-slate-600 text-sm cursor-pointer"
                 >
-                  Batal
+                  ✕
                 </button>
-                <button
-                  onClick={saveApiSettings}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  Simpan Pengaturan
-                </button>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Gemini API Key
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="AIzaSy..."
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-indigo-500"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Dapatkan gratis di{" "}
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-indigo-600 font-semibold underline"
+                    >
+                      Google AI Studio
+                    </a>
+                    . Tersimpan lokal di browser Anda.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Model AI</label>
+                  <select
+                    value={geminiModel}
+                    onChange={(e) => setGeminiModel(e.target.value)}
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
+                  >
+                    <option value="auto">Otomatis — Jalur Kilat Streaming (Direkomendasikan)</option>
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Stabil)</option>
+                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Ultra Cepat)</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setShowApiModal(false)}
+                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    onClick={saveApiSettings}
+                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-xl shadow-sm cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    Simpan Pengaturan
+                  </button>
+                </div>
               </div>
             </div>
           </div>
