@@ -149,8 +149,13 @@ export default function SiPerangkatApp() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState("");
 
+  const [aiProvider, setAiProvider] = useState(() => localStorage.getItem("ai_provider") || "auto");
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
   const [geminiModel, setGeminiModel] = useState(() => localStorage.getItem("gemini_model") || "auto");
+  const [openaiApiKey, setOpenaiApiKey] = useState(() => localStorage.getItem("openai_api_key") || "");
+  const [openaiModel, setOpenaiModel] = useState(() => localStorage.getItem("openai_model") || "gpt-4o-mini");
+  const [claudeApiKey, setClaudeApiKey] = useState(() => localStorage.getItem("claude_api_key") || "");
+  const [claudeModel, setClaudeModel] = useState(() => localStorage.getItem("claude_model") || "claude-sonnet-4-6");
   const [showApiModal, setShowApiModal] = useState(false);
 
   const [projects, setProjects] = useState([]);
@@ -542,20 +547,85 @@ export default function SiPerangkatApp() {
     }
   };
 
-  const callGeminiAI = async (promptText) => {
-    const cleanKey = apiKey.trim();
-    if (!cleanKey) {
-      setShowApiModal(true);
-      throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
+  const generateOpenAIContent = async (cleanOpenAiKey, promptText) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 240000);
+    try {
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${cleanOpenAiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: openaiModel || "gpt-4o-mini",
+          messages: [{ role: "user", content: promptText }],
+          temperature: 0.65,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errMsg = data?.error?.message || `OpenAI HTTP ${response.status}`;
+        const err = new Error(errMsg);
+        err.status = response.status;
+        throw err;
+      }
+      const rawText = data?.choices?.[0]?.message?.content || "";
+      const formattedHtml = sanitizeAndFormatHtml(rawText);
+      if (!formattedHtml) throw new Error("Respons ChatGPT kosong.");
+      return formattedHtml;
+    } finally {
+      clearTimeout(timeoutId);
     }
+  };
 
+  const generateClaudeContent = async (cleanClaudeKey, promptText) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 240000);
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": cleanClaudeKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: claudeModel || "claude-sonnet-4-6",
+          max_tokens: 16384,
+          temperature: 0.65,
+          messages: [{ role: "user", content: promptText }],
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errMsg = data?.error?.message || `Claude HTTP ${response.status}`;
+        const err = new Error(errMsg);
+        err.status = response.status;
+        throw err;
+      }
+      const rawText = (data?.content || [])
+        .filter((b) => b.type === "text")
+        .map((b) => b.text || "")
+        .join("");
+      const formattedHtml = sanitizeAndFormatHtml(rawText);
+      if (!formattedHtml) throw new Error("Respons Claude kosong.");
+      return formattedHtml;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  const tryRunGeminiProvider = async (cleanKey, promptText) => {
     const legacyModels = ["auto", "gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-3.1-pro"];
     const preferred =
       geminiModel && !legacyModels.includes(geminiModel)
         ? geminiModel
         : null;
 
-    // Utamakan model dengan kemampuan penalaran mendalam tertinggi di jalur gratis
     const deepQualityChain = Array.from(
       new Set([
         preferred,
@@ -575,7 +645,7 @@ export default function SiPerangkatApp() {
       } catch (err) {
         lastError = err;
         if (err.status === 400 && /API key not valid/i.test(err.message || "")) {
-          throw new Error("API Key tidak valid. Periksa kembali kode API Key Anda di Google AI Studio.");
+          throw new Error("Gemini API Key tidak valid. Periksa kembali kode API Key Anda di Google AI Studio.");
         }
         if (err.status === 400 && /thinking/i.test(err.message || "")) {
           try {
@@ -585,7 +655,7 @@ export default function SiPerangkatApp() {
             lastError = err2;
           }
         }
-        await sleep(700);
+        await sleep(600);
       }
     }
 
@@ -600,8 +670,80 @@ export default function SiPerangkatApp() {
       }
     }
 
+    throw lastError || new Error("Kuota harian Gemini habis atau server sedang sibuk.");
+  };
+
+  const callGeminiAI = async (promptText) => {
+    const cleanGemini = apiKey.trim();
+    const cleanOpenAI = openaiApiKey.trim();
+    const cleanClaude = claudeApiKey.trim();
+
+    if (!cleanGemini && !cleanOpenAI && !cleanClaude) {
+      setShowApiModal(true);
+      throw new Error("Silakan masukkan minimal satu API Key (Gemini, ChatGPT, atau Claude) terlebih dahulu.");
+    }
+
+    // Susun urutan mesin AI berdasarkan pilihan guru di Pengaturan
+    let providerOrder = [];
+    if (aiProvider === "gemini") {
+      if (!cleanGemini) {
+        setShowApiModal(true);
+        throw new Error("Gemini API Key belum diisi.");
+      }
+      providerOrder = ["gemini"];
+    } else if (aiProvider === "openai") {
+      if (!cleanOpenAI) {
+        setShowApiModal(true);
+        throw new Error("ChatGPT (OpenAI) API Key belum diisi.");
+      }
+      providerOrder = ["openai"];
+    } else if (aiProvider === "claude") {
+      if (!cleanClaude) {
+        setShowApiModal(true);
+        throw new Error("Claude (Anthropic) API Key belum diisi.");
+      }
+      providerOrder = ["claude"];
+    } else {
+      // Mode Otomatis: Gemini -> ChatGPT -> Claude
+      if (cleanGemini) providerOrder.push("gemini");
+      if (cleanOpenAI) providerOrder.push("openai");
+      if (cleanClaude) providerOrder.push("claude");
+    }
+
+    let lastError = null;
+
+    for (let idx = 0; idx < providerOrder.length; idx++) {
+      const provider = providerOrder[idx];
+      try {
+        if (idx > 0) {
+          const label =
+            provider === "openai"
+              ? "ChatGPT (OpenAI)"
+              : provider === "claude"
+              ? "Claude (Anthropic)"
+              : "Google Gemini";
+          showToast("success", `Kuota mesin sebelumnya penuh/sibuk, otomatis beralih ke ${label}...`);
+        }
+
+        if (provider === "gemini") {
+          const html = await tryRunGeminiProvider(cleanGemini, promptText);
+          return { html, usedProvider: "Google Gemini" };
+        }
+        if (provider === "openai") {
+          const html = await generateOpenAIContent(cleanOpenAI, promptText);
+          return { html, usedProvider: `ChatGPT (${openaiModel})` };
+        }
+        if (provider === "claude") {
+          const html = await generateClaudeContent(cleanClaude, promptText);
+          return { html, usedProvider: `Claude (${claudeModel})` };
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
     throw new Error(
-      `Gagal memproses dokumen (${lastError?.message || "Server sedang sibuk"}). Silakan klik tombol Susun kembali.`
+      `Gagal memproses dokumen (${lastError?.message || "Kuota habis / server sibuk"}). Periksa API Key atau coba lagi.`
     );
   };
 
@@ -866,23 +1008,26 @@ ${kerangkaKktp.text}` : ""}`;
         const komp = identitas.komponenRpm || KOMPONEN_RPM_DEFAULT;
         const daftarLampiranDiminta = [
           komp.lkpd
-            ? "- **LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) LENGKAP PER PERTEMUAN** — Susun LKPD terpisah untuk setiap pertemuan (LKPD 1, LKPD 2, dst. sesuai jumlah pertemuan). Setiap LKPD wajib memuat: (A) Judul aktivitas menarik, kolom Nama Kelompok/Anggota/Kelas, dan Petunjuk Kerja jelas; (B) Peta konsep / isian pemantik tahap *Memahami*; (C) Tabel kerja analisis/permainan/proyek tahap *Mengaplikasikan* dengan 5–6 baris kasus/benda/fenomena nyata yang sudah terisi item soal siap dikerjakan siswa (bukan titik-titik kosong belaka); dan (D) Lembar refleksi diri (*Merefleksikan*) + jurnal pembiasaan 7 hari di rumah dengan kolom paraf orang tua."
+            ? "- **LAMPIRAN 1: LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK PER PERTEMUAN** — Buat sub-judul <h4> untuk setiap pertemuan (LKPD Pertemuan 1, LKPD Pertemuan 2, dst.). Setiap LKPD WAJIB berisi: (1) **Kotak Identitas LKPD** (Judul Aktivitas Kreatif, Nama Kelompok, Anggota, Kelas/Tanggal) dan **Tujuan & Petunjuk Kerja Langkah demi Langkah**; (2) **Aktivitas 1 — Eksplorasi Pemahaman (Memahami)**: peta konsep / tabel identifikasi awal dengan 4–5 item pemantik terisi; (3) **Aktivitas 2 — Tantangan Aplikasi Nyata (Mengaplikasikan)**: tabel kerja studi kasus/permainan/proyek dengan 5–6 baris skenario atau soal konkret siap dikerjakan murid beserta kolom jawaban/analisis; dan (4) **Aktivitas 3 — Refleksi Diri & Jurnal Pembiasaan 7 Hari (Merefleksikan)**: 3 pertanyaan refleksi mendalam + tabel ceklis pembiasaan di rumah selama 7 hari dengan kolom paraf orang tua."
             : null,
           komp.rubrikPenilaian || komp.lembarObservasi
-            ? "- **LAMPIRAN 2: RUBRIK PENILAIAN & LEMBAR OBSERVASI DEEP LEARNING** — (A) Tabel Rubrik Unjuk Kerja skala 4 (4 = Mahir/Sangat Baik, 3 = Cakap/Baik, 2 = Layak/Cukup, 1 = Baru Berkembang/Perlu Bimbingan) dengan 4 aspek penilaian spesifik sesuai materi, deskriptor perilaku konkret di setiap sel, rumus skor akhir, dan batas ketuntasan; serta (B) Tabel Lembar Observasi Prinsip Pembelajaran Mendalam (*Berkesadaran*, *Bermakna*, *Menggembirakan*) skala 1–4."
+            ? "- **LAMPIRAN 2: RUBRIK PENILAIAN OTENTIK & LEMBAR OBSERVASI DEEP LEARNING** — Susun dalam dua tabel terpisah yang bersih: (A) **Tabel Rubrik Penilaian Unjuk Kerja & Produk** skala 4 (4 = Mahir / Sangat Baik, 3 = Cakap / Baik, 2 = Layak / Cukup, 1 = Baru Berkembang / Perlu Bimbingan) memuat 5 aspek penilaian spesifik sesuai materi dan deskriptor perilaku teramati di setiap sel, dilengkapi rumus nilai akhir dan batas ketuntasan; (B) **Tabel Lembar Observasi Sikap & 3 Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*) lengkap dengan indikator pengamatan, skala skor 1–4, dan catatan anekdotal guru."
             : null,
           komp.instrumenAsesmen
-            ? "- **LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF HOTS SIAP UJI** — Susun soal evaluasi utuh (bukan kerangka soal!) terdiri dari: Bagian A (5 soal Pilihan Ganda opsi a, b, c, d berbasis studi kasus nyata), Bagian B (3 soal Isian Singkat), dan Bagian C (2 soal Uraian HOTS), diikuti **Kunci Jawaban Lengkap**, **Pembahasan Singkat**, dan **Pedoman Penskoran & Rumus Nilai Akhir**."
+            ? "- **LAMPIRAN 3: INSTRUMEN ASESMEN SUMATIF HOTS SIAP UJI & KUNCI JAWABAN** — Susun naskah soal evaluasi utuh yang langsung bisa dicetak untuk siswa: (A) **5 Soal Pilihan Ganda Berbasis Stimulus/Studi Kasus Nyata** (opsi a, b, c, d lengkap tanpa jawaban tertera di naskah soal), (B) **3 Soal Isian Singkat**, dan (C) **2 Soal Uraian Pemecahan Masalah (HOTS)**; diikuti bagian terpisah **Kunci Jawaban, Pembahasan Singkat per Nomor, Pedoman Penskoran, dan Rumus Nilai Akhir**."
+            : null,
+          komp.pengayaanRemedial
+            ? "- **LAMPIRAN 4: PROGRAM PENGAYAAN & REMEDIAL BERDIFERENSIASI** — Buat tabel terstruktur yang merinci skenario **Remedial** (untuk murid yang belum mencapai KKTP: bimbingan kelompok kecil, media konkret ulang, dan soal latihan bertahap) serta **Pengayaan** (untuk murid mahir: proyek tantangan lanjutan dan peran tutor sebaya)."
             : null,
           komp.ringkasanMateri || komp.glosariumDaftarPustaka
-            ? "- **LAMPIRAN 4: BAHAN BACAAN GURU DAN PESERTA DIDIK SERTA GLOSARIUM** — (1) Dalil/Teks Rujukan Utama (jika mapel agama wajib menulis teks ayat/hadis Arab lengkap berharakat beserta terjemahannya; jika mapel umum tulis konsep/dalil/teori/regulasi kunci beserta penjelasannya), (2) Ringkasan Materi mendalam dan terstruktur per sub-topik, (3) Glosarium istilah penting, serta (4) Daftar Pustaka & Sumber Belajar."
+            ? "- **LAMPIRAN 5: BAHAN BACAAN GURU & PESERTA DIDIK, GLOSARIUM, SERTA DAFTAR PUSTAKA** — (1) **Teks Rujukan / Dalil / Konsep Utama** (jika mapel agama wajib menuliskan ayat/hadis Arab berharakat lengkap beserta terjemahannya; jika mapel umum tuliskan konsep inti, rumus/kaidah/teori, dan contoh penerapannya secara sistematis); (2) **Uraian Materi Mendalam per Sub-Topik** yang mudah dipahami guru maupun murid; (3) **Tabel Glosarium** (minimal 6 istilah kunci beserta definisi operasionalnya); dan (4) **Daftar Pustaka & Sumber Belajar**."
             : null,
         ]
           .filter(Boolean)
           .join("\n");
 
-        prompt = `Anda adalah master teacher dan perancang utama Kurikulum Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SANGAT MENDALAM, KONKRET, OPERASIONAL, KREATIF, dan RAPI TERTATA.
-DILARANG KERAS menulis kalimat normatif/umum yang dangkal seperti "Guru menjelaskan materi" atau "Siswa berdiskusi dalam kelompok" tanpa merinci APA materinya, APA nama permainannya, APA isi kartu/kasusnya secara nyata, dan BAGAIMANA langkah pelaksanaannya secara detail!
+        prompt = `Anda adalah master teacher dan perancang utama Kurikulum Pembelajaran Mendalam (Deep Learning) Kemendikdasmen. Susun **RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR** yang SANGAT MENDALAM, KONKRET, OPERASIONAL, KREATIF, dan TERTATA SUPER RAPIH.
+DILARANG KERAS menulis kalimat normatif/umum yang dangkal seperti "Guru menjelaskan materi" atau "Siswa berdiskusi dalam kelompok" tanpa merinci APA isi materinya secara nyata, APA pertanyaan pemantiknya, APA nama dan aturan permainannya, APA isi kartu/kasusnya secara spesifik, serta BAGAIMANA langkah pelaksanaannya dari menit ke menit!
 
 ${baseContext}
 ${deepLearningCoreFramework}
@@ -898,43 +1043,65 @@ ${konteksKktpSebelumnya}
 SPESIFIKASI MODUL AJAR / RPM:
 - Tujuan Pembelajaran (TP) Fokus: **${targetTp}**
 - Model Pembelajaran Pilihan Guru: **${identitas.modelPembelajaran}**
-- Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}** (WAJIB dijabarkan secara utuh dan rinci untuk SEMUA pertemuan dari Pertemuan 1 hingga selesai, jangan diringkas atau digabung!)
+- Jumlah Pertemuan dalam RPM Ini: **${identitas.jumlahPertemuanRpm}** (WAJIB dijabarkan secara utuh, terpisah, dan mendalam untuk SEMUA pertemuan dari Pertemuan 1 hingga selesai — DILARANG meringkas atau menggabungkan pertemuan!)
 - Dimensi Profil Lulusan yang Dikuatkan: **${dimensiTerpilih}**
 
-STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM) (GUNAKAN TABEL TERPISAH PER BAGIAN AGAR RAPI & TIDAK BERANTAKAN):
+ATURAN KERAPIAN TATA LETAK KHUSUS RPM (AGAR SANGAT ENAK DIBACA & RAPI SAAT DICETAK WORD/PDF):
+- Pisahkan setiap bagian utama dengan heading <h3> yang jelas dan beri jarak antar-bagian.
+- Gunakan tabel mandiri pada setiap bagian dengan lebar kolom proporsional (`style="width:28%;"` untuk kolom label/tahap dan `style="width:72%;"` untuk kolom uraian).
+- Di dalam sel tabel yang panjang, pecah teks menjadi sub-poin bernomor (`<ol>`) atau berbutir (`<ul>`) dengan kata kunci dicetak tebal (`<strong>`) agar tidak menjadi satu paragraf padat yang melelahkan mata.
+- Gunakan istilah resmi **Dimensi Profil Lulusan** di seluruh dokumen (jangan pernah menulis *Profil Pelajar Pancasila*).
 
-1. **HEADER DOKUMEN (<h2>RENCANA PEMBELAJARAN MENDALAM (RPM)</h2>)**:
-   Tabel identitas 2 kolom yang rapi: Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase / Kelas / Semester (${identitas.fase} / ${identitas.kelas} / ${identitas.semester}), Materi Pokok, dan Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}).
+STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM):
 
-2. **BAGIAN I. IDENTIFIKASI (<h3>I. IDENTIFIKASI</h3> — Tabel 2 Kolom: Komponen | Uraian Mendalam)**:
-   - **Identifikasi Murid**: Jabarkan usia psikologis peserta didik pada fase tersebut, kesiapan belajar awal, kebiasaan nyata siswa sehari-hari terkait topik ini, keberagaman gaya belajar (visual, auditori, kinestetik), kebutuhan pendampingan khusus, serta strategi asesmen diagnostik awal.
-   - **Karakteristik Materi Pelajaran**: Jenis pengetahuan (faktual, konseptual, prosedural, metakognitif), relevansi dengan kehidupan nyata siswa, tingkat kesulitan, serta integrasi nilai karakter (Olah Pikir, Olah Hati, Olah Rasa, Olah Raga).
-   - **Dimensi Profil Lulusan**: Tuliskan setiap dimensi terpilih (**${dimensiTerpilih}**) beserta deskripsi nyata bagaimana sikap tersebut dilatih pada topik ini.
-   - **Tujuan Pembelajaran & Indikator per Pertemuan**: Tuliskan **Tujuan Pembelajaran (TP) Utama**, lalu pecah menjadi **Tujuan & Indikator Operasional per Pertemuan** (mengandung ABCD) untuk setiap pertemuan dari **${identitas.jumlahPertemuanRpm}**.
+1. **HEADER & INFORMASI UMUM MODUL**:
+   Judul tengah <h2>RENCANA PEMBELAJARAN MENDALAM (RPM)<br/><small>Kurikulum Merdeka Berbasis Pembelajaran Mendalam (Deep Learning)</small></h2>
+   Diikuti **Tabel Informasi Umum** 2 kolom (lebar kolom kiri 30%, kanan 70%): Nama Penyusun (${identitas.namaGuru || "………………………………, S.Pd."}), Satuan Pendidikan (${identitas.namaSekolah || "………………………………"}), Tahun Penyusunan, Mata Pelajaran (${identitas.mataPelajaran || "-"}), Fase / Kelas / Semester (${identitas.fase} / ${identitas.kelas} / ${identitas.semester}), Topik / Materi Pokok, Alokasi Waktu (${identitas.alokasiWaktu} / ${identitas.jumlahPertemuanRpm}), dan Model Pembelajaran (${identitas.modelPembelajaran}).
 
-3. **BAGIAN II. DESAIN PEMBELAJARAN (<h3>II. DESAIN PEMBELAJARAN</h3> — Tabel 2 Kolom: Kerangka | Rancangan Operasional)**:
-   - **Praktik Pedagogik**: Model pembelajaran (**${identitas.modelPembelajaran}**), metode interaktif spesifik (nama permainan edukatif, pembelajaran stasiun, detektif kasus, simulasi/roleplay), **Pembelajaran Berdiferensiasi** (diferensiasi konten, proses, dan produk), serta **Integrasi 3 Prinsip Pembelajaran Mendalam** (*Berkesadaran*, *Bermakna*, *Menggembirakan*).
-   - **Kemitraan Pembelajaran**: Kolaborasi guru lintas mapel, peran orang tua/wali di rumah, serta pihak sekolah/komunitas terkait.
-   - **Lingkungan Pembelajaran**: Pengaturan ruang kelas/sudut belajar kontekstual, pemanfaatan lingkungan sekitar sekolah, dan budaya kelas yang aman serta suportif.
-   - **Pemanfaatan Digital**: Pemanfaatan proyektor/video/kuis interaktif beserta **alternatif konkret tanpa perangkat digital** (kartu bergambar, benda nyata, poster cetak).
+2. **BAGIAN I. IDENTIFIKASI (<h3>I. IDENTIFIKASI</h3> — Tabel 2 Kolom: Aspek Identifikasi | Analisis Mendalam)**:
+   - **1. Kesiapan & Karakteristik Murid**: Analisis perkembangan kognitif dan sosial-emosional usia murid pada ${identitas.fase} (${identitas.kelas}), pengetahuan awal/prasyarat, kebiasaan nyata murid dalam kehidupan sehari-hari terkait topik ini, pemetaan gaya belajar (Visual, Auditori, Kinestetik), kebutuhan murid yang memerlukan bimbingan khusus, serta instrumen asesmen diagnostik awal singkat (tuliskan 3 contoh pertanyaan diagnostiknya).
+   - **2. Karakteristik Materi Pelajaran**: Penjabaran jenis pengetahuan (Faktual, Konseptual, Prosedural, dan Metakognitif), keterkaitan materi dengan fenomena/masalah nyata sehari-hari, tingkat kompleksitas materi, serta integrasi 4 olah pendidikan karakter (**Olah Pikir, Olah Hati, Olah Rasa, Olah Raga**).
+   - **3. Dimensi Profil Lulusan**: Uraikan setiap dimensi terpilih (**${dimensiTerpilih}**) secara terpisah dalam daftar poin tentang indikator perilaku nyata yang dilatihkan selama pembelajaran.
+   - **4. Capaian Pembelajaran (CP), Tujuan Pembelajaran (TP), & Indikator Ketercapaian per Pertemuan**: Tuliskan kutipan CP relevan, rumusan TP utama, lalu pecah menjadi **Tujuan Pembelajaran Harian & Indikator Operasional (unsur ABCD)** secara spesifik untuk **Pertemuan 1, Pertemuan 2, dst.** hingga seluruh **${identitas.jumlahPertemuanRpm}**.
 
-4. **BAGIAN III. PENGALAMAN BELAJAR (<h3>III. PENGALAMAN BELAJAR (Berkesadaran, Bermakna, Menggembirakan)</h3>)**:
-   Buat sub-judul <h4>Pertemuan ke-1</h4>, <h4>Pertemuan ke-2</h4>, dst. untuk **SEMUA PERTEMUAN** dalam **${identitas.jumlahPertemuanRpm}**. Untuk setiap pertemuan, buat tabel 3 kolom (**Tahap & Alokasi Waktu | Langkah-Langkah Pembelajaran Mendalam (Aktivitas Guru & Murid) | Prinsip Deep Learning & Keterangan**) yang memuat:
-   - **1. Pendahuluan**: Salam, doa, aktivitas kesadaran diri (*mindful check-in* / latihan napas / fokus) yang relevan dengan materi **[Berkesadaran]**, pertanyaan pemantik kontekstual dari masalah sehari-hari **[Bermakna]**, asesmen awal singkat, dan penyampaian tujuan serta tantangan belajar **[Menggembirakan]**.
-   - **2. Kegiatan Inti** (Wajib mengikuti siklus 3 Pengalaman Belajar Deep Learning dan sintaks **${identitas.modelPembelajaran}**):
-     * **Tahap A — MEMAHAMI**: Eksplorasi konsep konkret, tanya jawab kritis (tuliskan contoh pertanyaan pemantik HOTS-nya), pembacaan teks/dalil/sumber belajar (sebutkan rinciannya), dan pengisian peta konsep di LKPD.
-     * **Tahap B — MENGAPLIKASIKAN**: Aktivitas kelompok interaktif yang seru dan terstruktur (sebutkan nama permainannya, isi kartu/stasiunnya secara spesifik, aturan mainnya, pembagian peran anggota kelompok, hingga presentasi/gallery walk dan umpan balik) **[Menggembirakan]** **[Bermakna]**.
-     * **Tahap C — MEREFLEKSIKAN**: Penulisan refleksi diri (berikan 3 contoh pertanyaan/kalimat rumpang refleksinya), berbagi pengalaman belajar antar-murid, dan penguatan makna/nilai oleh guru **[Berkesadaran]**.
-   - **3. Penutup**: Kesimpulan bersama murid, kuis formatif kilat (tuliskan contoh 3 soal beserta jawabannya), tugas observasi/pembiasaan di rumah bersama orang tua, doa penutup, dan salam.
+3. **BAGIAN II. DESAIN PEMBELAJARAN (<h3>II. DESAIN PEMBELAJARAN</h3> — Tabel 2 Kolom: Kerangka Pembelajaran | Rancangan Operasional)**:
+   - **1. Praktik Pedagogik & Strategi Berdiferensiasi**: Penjelasan penerapan sintaks **${identitas.modelPembelajaran}**, nama dan mekanisme metode pembelajaran aktif/permainan edukatif, strategi **Diferensiasi Konten, Proses, dan Produk**, serta bagaimana **3 Prinsip Pembelajaran Mendalam** (*Berkesadaran / Mindful*, *Bermakna / Meaningful*, *Menggembirakan / Joyful*) diwujudkan secara nyata.
+   - **2. Kemitraan Pembelajaran**: Bentuk kolaborasi konkret dengan guru mata pelajaran lain (lintas disiplin), keterlibatan orang tua/wali melalui aktivitas pembiasaan/observasi di rumah, dan pemanfaatan narasumber/lingkungan sekolah.
+   - **3. Lingkungan Pembelajaran**: Tata letak tempat duduk/stasiun belajar di kelas, iklim psikologis kelas yang aman, inklusif, dan mendorong murid berani bertanya/berpendapat, serta pemanfaatan ruang luar kelas jika relevan.
+   - **4. Pemanfaatan Digital & Media Konkret**: Media digital interaktif yang digunakan (video pemantik, kuis digital, slide visual) beserta **rencana cadangan media konkret non-digital** (kartu soal/gambar, benda nyata, papan kartu) agar pembelajaran tetap optimal dalam segala kondisi sarana.
+
+4. **BAGIAN III. PENGALAMAN BELAJAR (<h3>III. PENGALAMAN BELAJAR (Siklus Memahami, Mengaplikasikan, Merefleksikan)</h3>)**:
+   Buat sub-judul <h4>PERTEMUAN KE-1</h4>, <h4>PERTEMUAN KE-2</h4>, dst. secara lengkap untuk **SEMUA PERTEMUAN** dalam **${identitas.jumlahPertemuanRpm}**.
+   Untuk **SETIAP PERTEMUAN**, sajikan **Tabel Skenario Pembelajaran Mendalam** berisi 3 kolom dengan lebar proporsional (**Tahap & Estimasi Waktu [18%] | Rincian Aktivitas Guru & Murid [62%] | Prinsip Deep Learning & Fokus Karakter [20%]**):
+   - **A. Kegiatan Pendahuluan (15% JP)**:
+     1. *Pembukaan & Kesadaran Diri*: Salam, doa, pengecekan kehadiran & emosi murid, serta aktivitas **Mindful Check-in** (latihan fokus/pernapasan/kesadaran penuh yang dikaitkan dengan topik) **[Berkesadaran]**.
+     2. *Apersepsi Kontekstual & Pertanyaan Pemantik*: Menghubungkan pengalaman nyata murid dengan materi melalui **3 contoh pertanyaan pemantik HOTS** tertulis secara eksplisit **[Bermakna]**.
+     3. *Asesmen Awal & Motivasi*: Kuis pemanasan singkat/tebak gambar, penyampaian tujuan pembelajaran, manfaat nyata mempelajari materi, dan gambaran tantangan seru hari ini **[Menggembirakan]**.
+   - **B. Kegiatan Inti (70% JP)** — Wajib mengikuti sintaks **${identitas.modelPembelajaran}** dan siklus 3 Pengalaman Belajar:
+     1. **Tahap 1 — MEMAHAMI (Konstruksi Konsep Mendalam)**:
+        - Eksplorasi sumber belajar/teks/dalil/demonstrasi (tuliskan rincian konsep atau teks yang dibahas, bukan sekadar "guru menjelaskan").
+        - Tanya jawab kritis terpandu (tuliskan contoh pertanyaan panduan guru dan respons yang diharapkan dari murid).
+        - Pengisian peta konsep/tabel identifikasi pada Aktivitas 1 LKPD dengan bimbingan terstruktur.
+     2. **Tahap 2 — MENGAPLIKASIKAN (Pendalaman & Kontekstualisasi Nyata)**:
+        - Pembagian kelompok heterogen dengan peran jelas (Ketua, Pencatat, Penyaji, Pengatur Waktu).
+        - Pelaksanaan aktivitas interaktif/permainan edukatif/studi kasus/proyek nyata (tuliskan **nama permainan/kegiatannya**, **isi spesifik 4–5 kartu/kasus/stasiunnya**, **aturan main langkah demi langkah**, dan **cara murid memecahkan masalah**).
+        - Presentasi hasil kerja kelompok / *Gallery Walk* / simulasi di depan kelas disertai umpan balik konstruktif antar-kelompok dan penguatan guru **[Menggembirakan & Bermakna]**.
+     3. **Tahap 3 — MEREFLEKSIKAN (Metakognisi & Internalisasi Nilai)**:
+        - Murid menuliskan refleksi pengalaman belajar dan perubahan pemahaman/sikapnya (tuliskan **3 contoh pertanyaan refleksi spesifik materi**).
+        - Beberapa murid berbagi refleksi secara sukarela, dilanjutkan penguatan makna nilai karakter oleh guru **[Berkesadaran]**.
+   - **C. Kegiatan Penutup (15% JP)**:
+     1. *Penyimpulan Bersama*: Guru memandu murid merangkum inti pembelajaran hari ini dengan bahasa mereka sendiri.
+     2. *Asesmen Formatif Kilat (Exit Ticket)*: Tuliskan **3 soal cek pemahaman singkat beserta kunci jawabannya**.
+     3. *Tindak Lanjut & Penutup*: Penjelasan tugas pembiasaan/observasi di rumah bersama orang tua, informasi pertemuan berikutnya, doa penutup, dan salam.
 
 5. **BAGIAN IV. ASESMEN PEMBELAJARAN (<h3>IV. ASESMEN PEMBELAJARAN</h3>)**:
-   Buat tabel 4 kolom (**Jenis Asesmen | Teknik & Instrumen | Kriteria Ketercapaian | Tindak Lanjut (Remedial & Pengayaan)**) yang mencakup Asesmen Awal (Diagnostik), Asesmen Proses (Formatif LKPD & Observasi), dan Asesmen Akhir (Sumatif Tes & Unjuk Kerja).
+   Buat tabel 4 kolom (**Jenis & Waktu Asesmen | Teknik & Bentuk Instrumen | Indikator yang Diukur | Rencana Tindak Lanjut**) yang merinci secara konkret: (1) **Asesmen Awal (Diagnostik Kognitif & Non-Kognitif)**, (2) **Asesmen Proses (Formatif LKPD, Diskusi, & Observasi Sikap)**, dan (3) **Asesmen Akhir (Sumatif Tes Tertulis HOTS & Unjuk Kerja/Produk)**.
 
-6. **LAMPIRAN LENGKAP (<h3>LAMPIRAN PERANGKAT PEMBELAJARAN</h3> — SESUAI CEKLIS GURU)**:
+6. **LAMPIRAN LENGKAP PERANGKAT PEMBELAJARAN (<h3>LAMPIRAN PERANGKAT PEMBELAJARAN</h3>)**:
 ${daftarLampiranDiminta}
 
 7. **LEMBAR PENGESAHAN**:
-   Tabel 2 kolom tanda tangan Kepala Sekolah (${identitas.namaSekolah || "Nama Sekolah"}) dan Guru Mata Pelajaran (${identitas.namaGuru || "Nama Guru"}).
+   Tabel tanda tangan 2 kolom (Mengetahui Kepala Sekolah ${identitas.namaSekolah || "………………………………"} dan Guru Mata Pelajaran ${identitas.namaGuru || "………………………………"}) dengan tempat dan tanggal pengesahan.
 ${kerangkaRpm?.text ? `
 PENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DARI SEKOLAH BERIKUT:
 ${kerangkaRpm.text}` : ""}`;
@@ -944,7 +1111,7 @@ ${kerangkaRpm.text}` : ""}`;
         prompt += `\n\nINSTRUKSI REVISI DARI GURU TERHADAP DRAF SEBELUMNYA:\nDraf sebelumnya:\n${docs[tabType]}\n\nPermintaan perbaikan guru: "${feedbackPrompt.trim()}"\nPerbarui dokumen di atas sesuai permintaan guru dengan tetap mempertahankan format HTML yang rapi.`;
       }
 
-      const resultHtml = await callGeminiAI(prompt);
+      const { html: resultHtml, usedProvider } = await callGeminiAI(prompt);
       let updatedTpList = tpList;
       if (tabType === "tp") {
         const parsed = extractTpListFromHtml(resultHtml);
@@ -961,7 +1128,7 @@ ${kerangkaRpm.text}` : ""}`;
       };
       await saveProjectToStorage(updated);
       if (isRevision) setFeedbackPrompt("");
-      showToast("success", `Dokumen ${tabType.toUpperCase()} berhasil disusun oleh AI!`);
+      showToast("success", `Dokumen ${tabType.toUpperCase()} berhasil disusun oleh ${usedProvider}!`);
     } catch (err) {
       showToast("error", err.message || "Terjadi kesalahan saat memproses AI.");
     } finally {
@@ -1050,11 +1217,18 @@ ${kerangkaRpm.text}` : ""}`;
   };
 
   const saveApiSettings = () => {
+    localStorage.setItem("ai_provider", aiProvider);
     localStorage.setItem("gemini_api_key", apiKey.trim());
     localStorage.setItem("gemini_model", geminiModel);
+    localStorage.setItem("openai_api_key", openaiApiKey.trim());
+    localStorage.setItem("openai_model", openaiModel);
+    localStorage.setItem("claude_api_key", claudeApiKey.trim());
+    localStorage.setItem("claude_model", claudeModel);
     setShowApiModal(false);
-    showToast("success", "Pengaturan Gemini API Key tersimpan.");
+    showToast("success", "Pengaturan Multi-AI (Gemini, ChatGPT & Claude) tersimpan.");
   };
+
+  const activeApiCount = [apiKey.trim(), openaiApiKey.trim(), claudeApiKey.trim()].filter(Boolean).length;
 
   // Palet warna dinamis untuk setiap tab dokumen & kartu proyek
   const TAB_THEMES = {
@@ -1259,13 +1433,13 @@ ${kerangkaRpm.text}` : ""}`;
             <button
               onClick={() => setShowApiModal(true)}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition shadow-2xs cursor-pointer ${
-                apiKey
+                activeApiCount > 0
                   ? "bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-700 border-emerald-300 hover:from-emerald-100 hover:to-teal-100"
                   : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-800 border-amber-300 hover:from-amber-100 hover:to-orange-100 animate-pulse"
               }`}
             >
               <Key className="w-3.5 h-3.5" />
-              {apiKey ? "API Key Aktif" : "Atur API Key"}
+              {activeApiCount > 0 ? `${activeApiCount} Mesin AI Aktif` : "Atur API Key"}
             </button>
 
             <div className="hidden sm:flex items-center gap-2.5 pl-3 border-l border-slate-200">
@@ -1351,7 +1525,7 @@ ${kerangkaRpm.text}` : ""}`;
               <div className="bg-white/10 backdrop-blur-xs rounded-2xl px-4 py-2.5">
                 <span className="text-indigo-100 block">Status Mesin AI</span>
                 <strong className="text-lg font-extrabold text-emerald-200">
-                  {apiKey ? "Siap Kilat ⚡" : "Perlu API Key"}
+                  {activeApiCount > 0 ? `${activeApiCount} AI Siap ⚡` : "Perlu API Key"}
                 </strong>
               </div>
             </div>
@@ -2043,7 +2217,7 @@ ${kerangkaRpm.text}` : ""}`;
 
       {showApiModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
             <div className="h-2 w-full bg-gradient-to-r from-sky-400 via-violet-500 to-amber-400" />
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">
@@ -2051,7 +2225,7 @@ ${kerangkaRpm.text}` : ""}`;
                   <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
                     <Settings className="w-4 h-4" />
                   </span>
-                  Pengaturan Mesin Gemini AI
+                  Pengaturan Multi-AI (Gemini, ChatGPT & Claude)
                 </h3>
                 <button
                   onClick={() => setShowApiModal(false)}
@@ -2062,42 +2236,124 @@ ${kerangkaRpm.text}` : ""}`;
               </div>
 
               <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Gemini API Key
+                <div className="bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200">
+                  <label className="block text-xs font-extrabold text-indigo-950 mb-1">
+                    Mode Urutan Mesin AI
                   </label>
+                  <select
+                    value={aiProvider}
+                    onChange={(e) => setAiProvider(e.target.value)}
+                    className="w-full text-xs border border-indigo-200 rounded-xl px-3 py-2 bg-white font-semibold text-slate-800"
+                  >
+                    <option value="auto">
+                      Otomatis Cadangan (Gemini → ChatGPT → Claude saat kuota habis)
+                    </option>
+                    <option value="gemini">Hanya Google Gemini</option>
+                    <option value="openai">Hanya ChatGPT (OpenAI)</option>
+                    <option value="claude">Hanya Claude (Anthropic)</option>
+                  </select>
+                  <p className="text-[11px] text-indigo-800 mt-1.5">
+                    Pada mode <strong>Otomatis Cadangan</strong>, aplikasi memakai Gemini terlebih dahulu dan otomatis pindah ke ChatGPT atau Claude jika kuota harian habis.
+                  </p>
+                </div>
+
+                {/* 1. Google Gemini */}
+                <div className="p-3.5 rounded-2xl border border-sky-200 bg-sky-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-sky-950">
+                      1. Google Gemini (Utama)
+                    </span>
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-sky-700 font-bold underline"
+                    >
+                      Ambil Key Gratis →
+                    </a>
+                  </div>
                   <input
                     type="password"
                     placeholder="AIzaSy..."
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2.5 focus:outline-none focus:border-indigo-500"
+                    className="w-full text-xs bg-white border border-sky-200 rounded-xl px-3 py-2 focus:outline-none focus:border-sky-500"
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Dapatkan gratis di{" "}
-                    <a
-                      href="https://aistudio.google.com/apikey"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-indigo-600 font-semibold underline"
-                    >
-                      Google AI Studio
-                    </a>
-                    . Tersimpan lokal di browser Anda.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Model AI</label>
                   <select
                     value={geminiModel}
                     onChange={(e) => setGeminiModel(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
+                    className="w-full text-xs border border-sky-200 rounded-xl px-3 py-1.5 bg-white"
                   >
-                    <option value="auto">Otomatis — Kualitas Maksimal & Stabil (Direkomendasikan)</option>
+                    <option value="auto">Gemini Otomatis — Kualitas Maksimal & Stabil</option>
                     <option value="gemini-3-flash-preview">Gemini 3 Flash (Cerdas & Lengkap)</option>
                     <option value="gemini-flash-latest">Gemini Flash Latest (Sangat Stabil)</option>
                     <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cadangan Stabil)</option>
+                  </select>
+                </div>
+
+                {/* 2. ChatGPT (OpenAI) */}
+                <div className="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-emerald-950">
+                      2. ChatGPT / OpenAI (Cadangan 1)
+                    </span>
+                    <a
+                      href="https://platform.openai.com/api-keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-emerald-700 font-bold underline"
+                    >
+                      Platform OpenAI →
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    placeholder="sk-proj-... (Opsional)"
+                    value={openaiApiKey}
+                    onChange={(e) => setOpenaiApiKey(e.target.value)}
+                    className="w-full text-xs bg-white border border-emerald-200 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500"
+                  />
+                  <select
+                    value={openaiModel}
+                    onChange={(e) => setOpenaiModel(e.target.value)}
+                    className="w-full text-xs border border-emerald-200 rounded-xl px-3 py-1.5 bg-white"
+                  >
+                    <option value="gpt-4o-mini">GPT-4o Mini (Cepat & Hemat)</option>
+                    <option value="gpt-4o">GPT-4o (Sangat Mendalam)</option>
+                    <option value="gpt-4.1">GPT-4.1 (Terbaru & Akurat)</option>
+                  </select>
+                </div>
+
+                {/* 3. Claude (Anthropic) */}
+                <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/40 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-950">
+                      3. Claude / Anthropic (Cadangan 2)
+                    </span>
+                    <a
+                      href="https://console.anthropic.com/settings/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-amber-800 font-bold underline"
+                    >
+                      Anthropic Console →
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    placeholder="sk-ant-... (Opsional)"
+                    value={claudeApiKey}
+                    onChange={(e) => setClaudeApiKey(e.target.value)}
+                    className="w-full text-xs bg-white border border-amber-200 rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500"
+                  />
+                  <select
+                    value={claudeModel}
+                    onChange={(e) => setClaudeModel(e.target.value)}
+                    className="w-full text-xs border border-amber-200 rounded-xl px-3 py-1.5 bg-white"
+                  >
+                    <option value="claude-sonnet-4-6">Claude Sonnet 4.6 (Seimbang & Mendalam)</option>
+                    <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5 (Cepat & Ringan)</option>
+                    <option value="claude-opus-4-6">Claude Opus 4.6 (Penalaran Tertinggi)</option>
                   </select>
                 </div>
 
