@@ -85,9 +85,18 @@ const MODEL_PEMBELAJARAN_OPTIONS = [
 ];
 
 const PENDEKATAN_KKTP_OPTIONS = [
-  "Rubrik Penilaian",
-  "Deskripsi Kriteria",
-  "Interval Nilai",
+  {
+    value: "Rubrik Penilaian",
+    label: "1. Rubrik Penilaian (4 Tingkat: Baru Berkembang, Layak, Cakap, Mahir)",
+  },
+  {
+    value: "Deskripsi Kriteria",
+    label: "2. Deskripsi Kriteria (Memadai / Tidak Memadai)",
+  },
+  {
+    value: "Interval Nilai",
+    label: "3. Interval Nilai (0–40%, 41–65%, 66–85%, 86–100% + Tindak Lanjut)",
+  },
 ];
 
 const DOC_TABS = [
@@ -95,7 +104,7 @@ const DOC_TABS = [
   { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
   { id: "kktp", label: "3. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
   { id: "rpm", label: "4. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
-  { id: "lkpd", label: "5. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
+  { id: "lkpd", label: "5. LKPD Siswa ✨", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
 ];
 
 const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
@@ -138,7 +147,7 @@ function extractTpListFromHtml(htmlString) {
   return results;
 }
 
-function summarizeHtmlText(htmlString, maxChars = 2600) {
+function summarizeHtmlText(htmlString, maxChars = 2800) {
   if (!htmlString) return "";
   const parser = new DOMParser();
   const doc = parser.parseFromString(htmlString, "text/html");
@@ -229,7 +238,7 @@ async function generate3DImageBase64(sceneDescription, geminiApiKey) {
   const key = (geminiApiKey || "").trim();
   if (!key) return null;
 
-  const imagePrompt = `Create a clean, vibrant, child-friendly 3D clay / 3D educational studio illustration on a bright soft background for a school worksheet. Scene: ${sceneDescription}. High detail, soft studio lighting, clear visual objects for students to observe, no tiny cluttered text.`;
+  const imagePrompt = `Create a clean, vibrant, child-friendly 3D clay / 3D Pixar-style educational illustration on a bright white background for a school worksheet. Scene: ${sceneDescription}. High detail, soft studio lighting, clear visual objects for students to observe, no cluttered tiny text.`;
 
   const nativeImageModels = [
     "gemini-2.5-flash-image",
@@ -424,51 +433,3 @@ async function callOpenAIText(prompt, apiKey) {
 
 async function callClaudeText(prompt, apiKey) {
   const key = (apiKey || "").trim();
-  if (!key) throw new Error("Claude API Key belum diisi.");
-  const response = await fetch("[https://api.anthropic.com/v1/messages](https://api.anthropic.com/v1/messages)", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 16384,
-      temperature: 0.6,
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `Claude HTTP ${response.status}`);
-  }
-  const text = (data?.content || []).map((b) => b.text || "").join("");
-  if (!text.trim()) throw new Error("Respons kosong dari Claude.");
-  return { html: cleanHtmlOutput(text), providerName: "Claude (Anthropic)" };
-}
-
-async function callAIWithFallback(prompt, config) {
-  const { aiOrder, geminiKey, openaiKey, claudeKey } = config;
-  const availableKeys = {
-    gemini: (geminiKey || "").trim(),
-    openai: (openaiKey || "").trim(),
-    claude: (claudeKey || "").trim(),
-  };
-
-  const sequence =
-    aiOrder === "auto"
-      ? ["gemini", "openai", "claude"].filter((p) => availableKeys[p])
-      : [aiOrder];
-
-  if (sequence.length === 0) {
-    throw new Error("Silakan masukkan minimal satu API Key AI terlebih dahulu.");
-  }
-
-  let lastErr = null;
-  for (const provider of sequence) {
-    try {
-      if (provider === "gemini") return await callGeminiText(prompt, availableKeys.gemini);
-      if (provider === "openai") return await callOpenAIText(prompt, availableKeys.openai);
-      if (provider === "claude") return await callClaudeText(prompt, availableKeys.claude
