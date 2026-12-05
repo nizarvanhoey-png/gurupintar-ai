@@ -158,7 +158,7 @@ async function loadMammothLibrary() {
   if (window.mammoth) return window.mammoth;
   await new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "[https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js](https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js)";
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js";
     script.onload = resolve;
     script.onerror = () => reject(new Error("Gagal memuat pembaca file Word (.docx)."));
     document.head.appendChild(script);
@@ -194,7 +194,7 @@ async function extractTextFromUploadedFile(file) {
 
 function buildFallbackIso3DSvg(captionText = "Diagram Isometrik 3D") {
   return `
-    <svg viewBox="0 0 520 220" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" role="img" aria-label="${captionText}">
+    <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${captionText}">
       <defs>
         <linearGradient id="isoTopBlue" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="#93c5fd"/>
@@ -247,7 +247,7 @@ async function generate3DImageBase64(sceneDescription, geminiApiKey) {
   for (const modelName of nativeImageModels) {
     try {
       const resp = await fetch(
-        `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){modelName}:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -273,7 +273,7 @@ async function generate3DImageBase64(sceneDescription, geminiApiKey) {
 
   try {
     const resp = await fetch(
-      `[https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=$](https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=$){encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(key)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -380,7 +380,7 @@ async function callGeminiText(prompt, apiKey) {
   for (const model of candidateModels) {
     try {
       const response = await fetch(
-        `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(key)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -410,7 +410,7 @@ async function callGeminiText(prompt, apiKey) {
 async function callOpenAIText(prompt, apiKey) {
   const key = (apiKey || "").trim();
   if (!key) throw new Error("OpenAI API Key belum diisi.");
-  const response = await fetch("[https://api.openai.com/v1/chat/completions](https://api.openai.com/v1/chat/completions)", {
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -434,7 +434,7 @@ async function callOpenAIText(prompt, apiKey) {
 async function callClaudeText(prompt, apiKey) {
   const key = (apiKey || "").trim();
   if (!key) throw new Error("Claude API Key belum diisi.");
-  const response = await fetch("[https://api.anthropic.com/v1/messages](https://api.anthropic.com/v1/messages)", {
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1168,7 +1168,7 @@ ${rawTemplate.slice(0, 12000)}
     const wordHtml = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office"
             xmlns:w="urn:schemas-microsoft-com:office:word"
-            xmlns="[http://www.w3.org/TR/REC-html40](http://www.w3.org/TR/REC-html40)">
+            xmlns="http://www.w3.org/TR/REC-html40">
       <head>
         <meta charset="utf-8" />
         <style>
@@ -1257,7 +1257,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={() => setShowKeyModal(true)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
             >
-              <KeyRound className="w-3.5 h-3.5"/>
+              <KeyRound className="w-3.5 h-3.5" />
               {activeKeyCount > 0 ? `${activeKeyCount} Mesin AI Aktif` : "Atur API Key AI"}
             </button>
 
@@ -1266,7 +1266,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={() => setShowHistoryDrawer(true)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
             >
-              <History className="w-3.5 h-3.5"/>
+              <History className="w-3.5 h-3.5" />
               Riwayat ({historyList.length})
             </button>
 
@@ -1275,7 +1275,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={handleDownloadWord}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5"/>
+              <Download className="w-3.5 h-3.5" />
               Unduh Word (.doc)
             </button>
 
@@ -1284,7 +1284,7 @@ ${rawTemplate.slice(0, 12000)}
               onClick={handlePrintPdf}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-800 flex items-center gap-1.5"
             >
-              <Printer className="w-3.5 h-3.5"/>
+              <Printer className="w-3.5 h-3.5" />
               Cetak / PDF
             </button>
 
@@ -1295,7 +1295,7 @@ ${rawTemplate.slice(0, 12000)}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 flex items-center gap-1.5"
                 title={user.email || ""}
               >
-                <LogOut className="w-3.5 h-3.5"/>
+                <LogOut className="w-3.5 h-3.5" />
                 Keluar
               </button>
             ) : (
@@ -1323,9 +1323,9 @@ ${rawTemplate.slice(0, 12000)}
         >
           <div className="flex items-center gap-2 max-w-[1440px] mx-auto w-full">
             {statusMsg.type === "error" ? (
-              <AlertCircle className="w-4 h-4 shrink-0"/>
+              <AlertCircle className="w-4 h-4 shrink-0" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0"/>
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
             )}
             <span className="flex-1">{statusMsg.text}</span>
             <button
@@ -1583,7 +1583,7 @@ ${rawTemplate.slice(0, 12000)}
                         : "text-slate-600 hover:bg-slate-100 border-transparent"
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5"/>
+                    <Icon className="w-3.5 h-3.5" />
                     {t.label}
                     {hasAnyDoc && (
                       <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
@@ -1812,7 +1812,7 @@ ${rawTemplate.slice(0, 12000)}
                     onClick={() => templateFileInputRef.current?.click()}
                     className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center gap-1"
                   >
-                    <Upload className="w-3.5 h-3.5"/>
+                    <Upload className="w-3.5 h-3.5" />
                     Unggah Templat (.docx / .pdf / .txt)
                   </button>
                   {schoolTemplates[activeTab] && (
@@ -1835,9 +1835,9 @@ ${rawTemplate.slice(0, 12000)}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                 >
                   {isGenerating && currentDocMode === "supervisi" ? (
-                    <Loader2 className="w-4 h-4 animate-spin"/>
+                    <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Sparkles className="w-4 h-4"/>
+                    <Sparkles className="w-4 h-4" />
                   )}
                   {activeTab === "lkpd"
                     ? "1. Susun LKPD Siswa Siap Cetak"
@@ -1851,9 +1851,9 @@ ${rawTemplate.slice(0, 12000)}
                   className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
                 >
                   {isGenerating && currentDocMode === "template" ? (
-                    <Loader2 className="w-4 h-4 animate-spin"/>
+                    <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <FileText className="w-4 h-4"/>
+                    <FileText className="w-4 h-4" />
                   )}
                   2. Susun Sesuai Templat Baku
                 </button>
@@ -1874,7 +1874,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={() => handleGenerate(currentDocMode, true)}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-40 flex items-center gap-1.5"
               >
-                <RotateCcw className="w-3.5 h-3.5"/>
+                <RotateCcw className="w-3.5 h-3.5" />
                 Revisi AI
               </button>
             </div>
@@ -2055,7 +2055,7 @@ ${rawTemplate.slice(0, 12000)}
           <div className="bg-white w-full max-w-md h-full shadow-2xl p-4 flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-blue-900"/>
+                <FolderOpen className="w-4 h-4 text-blue-900" />
                 <h2 className="text-sm font-extrabold text-slate-900">
                   Riwayat Perangkat Tersimpan
                 </h2>
@@ -2113,7 +2113,7 @@ ${rawTemplate.slice(0, 12000)}
                       className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg"
                       title="Hapus riwayat"
                     >
-                      <Trash2 className="w-3.5 h-3.5"/>
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))
