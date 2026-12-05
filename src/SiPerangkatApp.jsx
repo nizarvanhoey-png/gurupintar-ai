@@ -41,6 +41,9 @@ import {
   Package,
   RefreshCw,
   Wifi,
+  Pencil,
+  Check,
+  ListPlus,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -68,6 +71,11 @@ if (hasFirebaseConfig) {
     console.error("Firebase init warning:", err);
   }
 }
+
+const DEFAULT_APP_BADGE = "BSKAP + LKPD";
+const DEFAULT_APP_TITLE = "SiPerangkat AI — Standar Supervisi BSKAP, Templat Baku & LKPD";
+const DEFAULT_APP_SUBTITLE =
+  "Sesuai Permendikbudristek No. 16 & 21/2022, No. 12/2024, PPA BSKAP & Deep Learning";
 
 const DIMENSI_PROFIL_LULUSAN = [
   "Keimanan dan Ketakwaan terhadap Tuhan YME",
@@ -119,7 +127,7 @@ const DOC_TABS = [
   { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
   { id: "kktp", label: "3. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
   { id: "rpm", label: "4. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
-  { id: "lkpd", label: "5. LKPD Siswa ✨", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
+  { id: "lkpd", label: "5. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
 ];
 
 const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
@@ -143,6 +151,7 @@ class AppErrorBoundary extends React.Component {
       localStorage.removeItem("siperangkat_v4_draft");
       localStorage.removeItem("siperangkat_v5_draft");
       localStorage.removeItem("siperangkat_v6_draft");
+      localStorage.removeItem("siperangkat_v7_draft");
     } catch {
       // Abaikan
     }
@@ -158,9 +167,7 @@ class AppErrorBoundary extends React.Component {
             <h2 className="text-base font-extrabold text-rose-800">
               Terjadi Gangguan Saat Memuat Halaman
             </h2>
-            <p className="text-xs text-slate-600">
-              {this.state.errorMessage}
-            </p>
+            <p className="text-xs text-slate-600">{this.state.errorMessage}</p>
             <button
               type="button"
               onClick={this.handleResetStorage}
@@ -196,6 +203,19 @@ function stripHeavyBase64ForStorage(htmlString) {
     /<img[^>]+src=["']data:image\/[^"']+["'][^>]*>/gi,
     '<div style="padding:10px;border:1px dashed #93c5fd;border-radius:8px;color:#1e3a8a;font-size:11px;">[Ilustrasi 3D AI — Susun ulang tab LKPD bila ingin merender gambar baru]</div>'
   );
+}
+
+function parseManualTpLines(rawText) {
+  if (!rawText || !rawText.trim()) return [];
+  return rawText
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]\s*|\d+[\.\-\)]\s*|[•\-\*]\s*)/i, "")
+        .trim()
+    )
+    .filter((line) => line.length >= 6);
 }
 
 function extractTpListFromHtml(htmlString) {
@@ -654,6 +674,17 @@ function SiPerangkatWorkspace() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
 
+  const [appBadge, setAppBadge] = useState(
+    () => localStorage.getItem("siperangkat_custom_badge") || DEFAULT_APP_BADGE
+  );
+  const [appTitle, setAppTitle] = useState(
+    () => localStorage.getItem("siperangkat_custom_title") || DEFAULT_APP_TITLE
+  );
+  const [appSubtitle, setAppSubtitle] = useState(
+    () => localStorage.getItem("siperangkat_custom_subtitle") || DEFAULT_APP_SUBTITLE
+  );
+  const [isEditingHeader, setIsEditingHeader] = useState(false);
+
   const [aiOrder, setAiOrder] = useState(() => localStorage.getItem("ai_order") || "auto");
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
   const [openaiKey, setOpenaiKey] = useState(() => localStorage.getItem("openai_api_key") || "");
@@ -678,6 +709,7 @@ function SiPerangkatWorkspace() {
   const [ruangLingkup3, setRuangLingkup3] = useState("");
   const [ruangLingkup4, setRuangLingkup4] = useState("");
   const [tpSebelumnya, setTpSebelumnya] = useState("");
+  const [manualTpInput, setManualTpInput] = useState("");
   const [jumlahTp, setJumlahTp] = useState("4");
   const [tingkatKko, setTingkatKko] = useState("Berjenjang (C1–C6: Memahami hingga Mencipta)");
   const [dimensiTerpilih, setDimensiTerpilih] = useState([
@@ -707,7 +739,7 @@ function SiPerangkatWorkspace() {
   const [modelPembelajaran, setModelPembelajaran] = useState("Problem-Based Learning (PBL)");
   const [jumlahPertemuan, setJumlahPertemuan] = useState("2 Pertemuan");
 
-  const [lkpdType, setLkpdType] = useState("ilustrasi3d");
+  const [lkpdType, setLkpdType] = useState("soal");
   const [levelLkpd, setLevelLkpd] = useState("Reguler / Standar Kelas");
   const [modeGambar3d, setModeGambar3d] = useState("hybrid");
 
@@ -725,6 +757,16 @@ function SiPerangkatWorkspace() {
   const currentDocMode = activeDocModeByTab[activeTab] || "supervisi";
   const currentDocHtml =
     currentDocMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("siperangkat_custom_badge", appBadge);
+      localStorage.setItem("siperangkat_custom_title", appTitle);
+      localStorage.setItem("siperangkat_custom_subtitle", appSubtitle);
+    } catch {
+      // Abaikan
+    }
+  }, [appBadge, appTitle, appSubtitle]);
 
   useEffect(() => {
     if (!hasFirebaseConfig || !auth) {
@@ -746,6 +788,7 @@ function SiPerangkatWorkspace() {
   useEffect(() => {
     try {
       const savedDraft =
+        localStorage.getItem("siperangkat_v7_draft") ||
         localStorage.getItem("siperangkat_v6_draft") ||
         localStorage.getItem("siperangkat_v5_draft") ||
         localStorage.getItem("siperangkat_v4_draft");
@@ -768,6 +811,7 @@ function SiPerangkatWorkspace() {
         if (parsed.ruangLingkup3 !== undefined) setRuangLingkup3(parsed.ruangLingkup3);
         if (parsed.ruangLingkup4 !== undefined) setRuangLingkup4(parsed.ruangLingkup4);
         if (parsed.tpSebelumnya !== undefined) setTpSebelumnya(parsed.tpSebelumnya);
+        if (parsed.manualTpInput !== undefined) setManualTpInput(parsed.manualTpInput);
         if (parsed.jumlahTp) setJumlahTp(parsed.jumlahTp);
         if (parsed.tingkatKko) setTingkatKko(parsed.tingkatKko);
         if (Array.isArray(parsed.dimensiTerpilih)) setDimensiTerpilih(parsed.dimensiTerpilih);
@@ -808,7 +852,7 @@ function SiPerangkatWorkspace() {
       };
 
       localStorage.setItem(
-        "siperangkat_v6_draft",
+        "siperangkat_v7_draft",
         JSON.stringify({
           namaSekolah,
           namaGuru,
@@ -827,6 +871,7 @@ function SiPerangkatWorkspace() {
           ruangLingkup3,
           ruangLingkup4,
           tpSebelumnya,
+          manualTpInput,
           jumlahTp,
           tingkatKko,
           dimensiTerpilih,
@@ -866,6 +911,7 @@ function SiPerangkatWorkspace() {
     ruangLingkup3,
     ruangLingkup4,
     tpSebelumnya,
+    manualTpInput,
     jumlahTp,
     tingkatKko,
     dimensiTerpilih,
@@ -949,7 +995,7 @@ function SiPerangkatWorkspace() {
 
   function handleResetWorkspace() {
     const confirmed = window.confirm(
-      "Bersihkan isian CP, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Identitas sekolah, templat baku & API Key tetap tersimpan)"
+      "Bersihkan isian CP, TP manual, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Identitas sekolah, judul dashboard, templat baku & API Key tetap tersimpan)"
     );
     if (!confirmed) return;
     setMataPelajaran("");
@@ -959,12 +1005,104 @@ function SiPerangkatWorkspace() {
     setRuangLingkup3("");
     setRuangLingkup4("");
     setTpSebelumnya("");
+    setManualTpInput("");
     setTpList([]);
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
     setFeedbackRevisi("");
     notify("info", "Lembar kerja baru siap digunakan. Identitas sekolah, templat & API Key tetap aman.");
+  }
+
+  function handleApplyManualTp() {
+    const parsed = parseManualTpLines(manualTpInput);
+    if (parsed.length === 0) {
+      notify("error", "Tuliskan minimal satu baris Tujuan Pembelajaran (TP) pada kotak TP Manual.");
+      return;
+    }
+
+    setTpList(parsed);
+    setSelectedTpIndex(0);
+
+    const dimensiLabel =
+      dimensiTerpilih.length > 0
+        ? dimensiTerpilih.join(", ")
+        : "Penalaran Kritis, Kolaborasi, Komunikasi";
+    const kepsekName = namaKepsek.trim() || "......................................................";
+    const kepsekNip = nipKepsek.trim()
+      ? `NIP/NUPTK. ${nipKepsek.trim()}`
+      : "NIP/NUPTK. ........................................";
+    const guruName = namaGuru.trim() || "......................................................";
+    const guruNip = nipGuru.trim()
+      ? `NIP/NUPTK. ${nipGuru.trim()}`
+      : "NIP/NUPTK. ........................................";
+
+    const rowsHtml = parsed
+      .map(
+        (tpText, i) => `
+        <tr>
+          <td><strong>TP.${i + 1}</strong></td>
+          <td>${ruangLingkup1 || mataPelajaran || "Sesuai Ruang Lingkup Materi"}</td>
+          <td>Sesuai Rumusan TP</td>
+          <td>${tpText}</td>
+          <td>${dimensiLabel}</td>
+        </tr>`
+      )
+      .join("");
+
+    const manualTpDocHtml = `
+      <h2>DAFTAR TUJUAN PEMBELAJARAN (TP) MANUAL<small>Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
+      <table>
+        <tbody>
+          <tr>
+            <th style="width:22%">Kode Dokumen</th>
+            <td style="width:28%">TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}</td>
+            <th style="width:22%">Mata Pelajaran</th>
+            <td style="width:28%">${mataPelajaran || "-"}</td>
+          </tr>
+          <tr>
+            <th>Satuan Pendidikan</th>
+            <td>${namaSekolah || "-"}</td>
+            <th>Fase / Kelas / Smt</th>
+            <td>${fase} / ${kelas} / ${semester}</td>
+          </tr>
+          <tr>
+            <th>Guru Penyusun</th>
+            <td>${guruName} (${guruNip})</td>
+            <th>Alokasi Waktu</th>
+            <td>${alokasiWaktu}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>Matriks Tujuan Pembelajaran (TP) Input Manual Guru</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:9%">Kode TP</th>
+            <th style="width:18%">Lingkup Materi</th>
+            <th style="width:15%">Kompetensi</th>
+            <th style="width:38%">Rumusan Tujuan Pembelajaran (TP)</th>
+            <th style="width:20%">Dimensi Profil Lulusan</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <table style="margin-top:20px;">
+        <tbody>
+          <tr>
+            <td style="width:50%;border:none;">Mengetahui,<br/>Kepala ${namaSekolah || "Satuan Pendidikan"}<br/><br/><br/><br/><strong><u>${kepsekName}</u></strong><br/>${kepsekNip}</td>
+            <td style="width:50%;border:none;">...................., .................... 2026<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruName}</u></strong><br/>${guruNip}</td>
+          </tr>
+        </tbody>
+      </table>
+    `.trim();
+
+    setSupervisiDocs((prev) => ({ ...prev, tp: manualTpDocHtml }));
+    setActiveDocModeByTab((prev) => ({ ...prev, tp: "supervisi" }));
+    notify(
+      "success",
+      `${parsed.length} butir TP manual berhasil diterapkan ke tab TP dan siap dipilih di ATP, KKTP, RPM, maupun LKPD!`
+    );
   }
 
   function toggleDimensi(dim) {
@@ -1036,6 +1174,14 @@ function SiPerangkatWorkspace() {
     const kepsekNamaText = namaKepsek.trim() || "......................................................";
     const nipKepsekText = nipKepsek.trim() ? `NIP/NUPTK. ${nipKepsek.trim()}` : "NIP/NUPTK. ........................................";
 
+    const manualLines = parseManualTpLines(manualTpInput);
+    const manualSection =
+      manualLines.length > 0
+        ? `\n- Daftar TP Manual Guru (Prioritas Acuan):\n${manualLines
+            .map((t, idx) => `  TP.${idx + 1}: ${t}`)
+            .join("\n")}`
+        : "";
+
     return `
 IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Satuan Pendidikan: ${namaSekolah || "Satuan Pendidikan"}
@@ -1049,7 +1195,7 @@ IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Materi/TP Sebelumnya (Jangan Diulang): ${tpSebelumnya.trim() || "Tidak ada"}
 - Dimensi Profil Lulusan: ${dimensiLabel}
 - Capaian Pembelajaran (CP) Fase:
-"${cp.trim()}"
+"${cp.trim() || "Mengacu pada daftar Tujuan Pembelajaran (TP) yang ditetapkan guru"}"${manualSection}
 `.trim();
   }
 
@@ -1091,7 +1237,7 @@ Struktur Wajib:
 1. Judul Utama <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi BSKAP &amp; Pembelajaran Mendalam</small></h2>
 2. Tabel Identitas Dokumen (Kode Dokumen: TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Mata Pelajaran, Tahun Pelajaran, Guru Penyusun & NIP, Fase/Kelas, Semester, Alokasi Waktu).
 3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>: Cantumkan rujukan regulasi (Permendikbudristek No. 12/2024 & Keputusan Kepala BSKAP tentang CP) diikuti tabel 2 kolom (Elemen CP | Deskripsi Capaian Pembelajaran).
-4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>: Rumuskan TEPAT ${jumlahTp} butir TP (tingkat kognitif: ${tingkatKko}) dalam tabel 5 kolom:
+4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>: Rumuskan TEPAT ${jumlahTp} butir TP (tingkat kognitif: ${tingkatKko}; jika Guru sudah mencantumkan Daftar TP Manual di atas, pertahankan dan sempurnakan redaksi ABCD-nya) dalam tabel 5 kolom:
    - Kode TP (TP.1, TP.2, dst.)
    - Lingkup Materi / Topik Esensial
    - Kompetensi & Level Kognitif (KKO)
@@ -1102,9 +1248,11 @@ Struktur Wajib:
     }
 
     if (tabId === "atp") {
+      const effectiveTps =
+        tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
       const tpRef =
-        tpList.length > 0
-          ? tpList.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+        effectiveTps.length > 0
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
           : supervisiDocs.tp || "Turunkan dari CP di atas";
       return `${personaInstruksi}
 
@@ -1127,9 +1275,11 @@ Struktur Wajib:
     }
 
     if (tabId === "kktp") {
+      const effectiveTps =
+        tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
       const tpRef =
-        tpList.length > 0
-          ? tpList.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+        effectiveTps.length > 0
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
           : supervisiDocs.tp || "Turunkan dari CP di atas";
       return `${personaInstruksi}
 
@@ -1151,7 +1301,10 @@ Struktur Wajib:
     }
 
     if (tabId === "rpm") {
-      const tpTarget = tpList[selectedTpIndex] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
+      const effectiveTps =
+        tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
+      const tpTarget =
+        effectiveTps[selectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
       return `${personaInstruksi}
 
 TP FOKUS RPM: ${tpTarget}
@@ -1179,7 +1332,10 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
 8. ${sigBlock}`;
     }
 
-    const tpTarget = tpList[selectedTpIndex] || tpList[0] || "Tujuan Pembelajaran sesuai CP";
+    const effectiveTps =
+      tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
+    const tpTarget =
+      effectiveTps[selectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
     const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2500);
     const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1500);
 
@@ -1236,9 +1392,11 @@ Struktur Wajib:
   function buildTemplatePrompt(tabId, commonCtx) {
     const rawTemplate = schoolTemplates[tabId] || "";
     const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
+    const effectiveTps =
+      tpList.length > 0 ? tpList : parseManualTpLines(manualTpInput);
     const tpRef =
-      tpList.length > 0
-        ? tpList.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+      effectiveTps.length > 0
+        ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
         : summarizeHtmlText(supervisiDocs.tp || templateDocs.tp, 1800) || "Turunkan dari CP";
 
     const extra3dInstruction =
@@ -1271,8 +1429,9 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   async function handleGenerate(targetMode, isRevision = false) {
-    if (!cp.trim() && activeTab === "tp") {
-      notify("error", "Harap isi teks Capaian Pembelajaran (CP) terlebih dahulu.");
+    const hasManualTp = parseManualTpLines(manualTpInput).length > 0;
+    if (!cp.trim() && !hasManualTp && activeTab === "tp") {
+      notify("error", "Harap isi teks Capaian Pembelajaran (CP) atau masukkan TP Manual terlebih dahulu.");
       return;
     }
 
@@ -1506,7 +1665,7 @@ ${rawTemplate.slice(0, 12000)}
     win.document.write(`
       <html>
         <head>
-          <title>Cetak ${activeTab.toUpperCase()} — SiPerangkat AI</title>
+          <title>Cetak ${activeTab.toUpperCase()} — ${appTitle}</title>
           <style>
             body { font-family: "Times New Roman", serif; font-size: 11pt; line-height: 1.45; padding: 20px; color: #0f172a; }
             h2 { text-align: center; font-size: 14pt; border-bottom: 3px double #0f172a; padding-bottom: 8px; }
@@ -1537,19 +1696,75 @@ ${rawTemplate.slice(0, 12000)}
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
       <header className="bg-gradient-to-r from-slate-900 via-blue-900 to-teal-800 text-white px-4 py-3 shadow-md sticky top-0 z-30">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
-              BSKAP + LKPD 3D
-            </span>
-            <div>
-              <h1 className="text-base font-extrabold leading-tight">
-                SiPerangkat AI — Standar Supervisi BSKAP, Templat Baku &amp; LKPD 3D
-              </h1>
-              <p className="text-[11px] text-slate-200">
-                Sesuai Permendikbudristek No. 16 &amp; 21/2022, No. 12/2024, PPA BSKAP &amp; Deep Learning
-              </p>
+          {isEditingHeader ? (
+            <div className="flex flex-wrap items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/25 flex-1 min-w-[280px]">
+              <input
+                type="text"
+                value={appBadge}
+                onChange={(e) => setAppBadge(e.target.value)}
+                placeholder="Label Badge"
+                className="w-28 px-2 py-1 text-[11px] font-bold rounded bg-amber-300 text-slate-950"
+              />
+              <div className="flex-1 min-w-[200px] space-y-1">
+                <input
+                  type="text"
+                  value={appTitle}
+                  onChange={(e) => setAppTitle(e.target.value)}
+                  placeholder="Judul Utama Dashboard..."
+                  className="w-full px-2.5 py-1 text-xs font-bold rounded bg-white text-slate-900"
+                />
+                <input
+                  type="text"
+                  value={appSubtitle}
+                  onChange={(e) => setAppSubtitle(e.target.value)}
+                  placeholder="Subjudul Dashboard..."
+                  className="w-full px-2.5 py-0.5 text-[11px] rounded bg-white/90 text-slate-800"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingHeader(false);
+                  notify("success", "Judul dashboard atas berhasil diperbarui.");
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Selesai
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2.5 group">
+              <span className="bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                {appBadge}
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1
+                    onClick={() => setIsEditingHeader(true)}
+                    title="Klik untuk mengedit judul dashboard atas"
+                    className="text-base font-extrabold leading-tight cursor-pointer hover:underline decoration-amber-300"
+                  >
+                    {appTitle}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingHeader(true)}
+                    title="Edit tulisan judul dashboard"
+                    className="p-1 rounded bg-white/10 hover:bg-white/25 text-amber-300 transition"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </button>
+                </div>
+                <p
+                  onClick={() => setIsEditingHeader(true)}
+                  className="text-[11px] text-slate-200 cursor-pointer"
+                >
+                  {appSubtitle}
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1815,20 +2030,49 @@ ${rawTemplate.slice(0, 12000)}
 
           <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-blue-900">
-              2. Capaian Pembelajaran (CP) &amp; Lingkup Materi
+              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; TP Manual
             </h2>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Teks Capaian Pembelajaran (CP Fase)
               </label>
               <textarea
-                rows={4}
+                rows={3}
                 value={cp}
                 onChange={(e) => setCp(e.target.value)}
                 placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..."
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               />
             </div>
+
+            <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-[11px] font-bold text-blue-950">
+                  Input / Tempel TP Manual (1 Baris = 1 TP)
+                </label>
+                {tpList.length > 0 && (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                    {tpList.length} TP Aktif
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={3}
+                value={manualTpInput}
+                onChange={(e) => setManualTpInput(e.target.value)}
+                placeholder={"Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."}
+                className="w-full px-2.5 py-1.5 text-xs border border-blue-300 rounded-lg bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleApplyManualTp}
+                className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white flex items-center justify-center gap-1.5"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+                Gunakan Daftar TP Manual Ini
+              </button>
+            </div>
+
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-700">
                 Fokus Ruang Lingkup Materi Semester Ini
@@ -1970,7 +2214,7 @@ ${rawTemplate.slice(0, 12000)}
               })}
             </div>
             <div className="text-[11px] font-bold text-blue-900 pb-2">
-              Terintegrasi Antar-Dokumen (TP → ATP → KKTP → RPM → LKPD 3D)
+              Terintegrasi Antar-Dokumen (TP → ATP → KKTP → RPM → LKPD)
             </div>
           </div>
 
@@ -1978,14 +2222,14 @@ ${rawTemplate.slice(0, 12000)}
             {activeTab === "tp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP): </span>
-                Memuat Rujukan Regulasi, Pemetaan CP Fase, Kaidah ABCD, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah.
+                Memuat Rujukan Regulasi, Pemetaan CP Fase, Kaidah ABCD, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
               </div>
             )}
 
             {activeTab === "atp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
-                Terhubung otomatis ke daftar TP Anda. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Alokasi JP.
+                Terhubung otomatis ke daftar TP (baik hasil AI maupun TP Manual). Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Alokasi JP.
               </div>
             )}
 
@@ -2019,7 +2263,7 @@ ${rawTemplate.slice(0, 12000)}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
                       {tpList.length === 0 ? (
-                        <option value={0}>Susun TP terlebih dahulu (atau otomatis dari CP)</option>
+                        <option value={0}>Susun TP atau masukkan TP Manual di panel kiri</option>
                       ) : (
                         tpList.map((tpItem, idx) => (
                           <option key={idx} value={idx}>
@@ -2122,14 +2366,14 @@ ${rawTemplate.slice(0, 12000)}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {[
                         {
-                          id: "ilustrasi3d",
-                          title: "🧊 1. LKPD Gambar Ilustrasi 3D",
-                          desc: "Menampilkan visual 3D edukatif (render 3D AI / diagram isometrik 3D berlapis bayangan), tabel pengamatan visual, & pelabelan objek.",
+                          id: "soal",
+                          title: "📝 1. LKPD Tulisan Soal & Latihan Bertingkat",
+                          desc: "Lembar kerja terstruktur berisi wacana pemantik, isian konsep (Memahami), soal analisis (Mengaplikasikan), & refleksi.",
                         },
                         {
-                          id: "soal",
-                          title: "📝 2. LKPD Tulisan Soal & Latihan Bertingkat",
-                          desc: "Lembar kerja terstruktur berisi wacana pemantik, isian konsep (Memahami), soal analisis (Mengaplikasikan), & refleksi.",
+                          id: "ilustrasi3d",
+                          title: "🧊 2. LKPD Gambar Ilustrasi 3D",
+                          desc: "Menampilkan visual 3D edukatif (render 3D AI / diagram isometrik 3D berlapis bayangan), tabel pengamatan visual, & pelabelan objek.",
                         },
                         {
                           id: "projek",
@@ -2242,7 +2486,7 @@ ${rawTemplate.slice(0, 12000)}
                 type="text"
                 value={feedbackRevisi}
                 onChange={(e) => setFeedbackRevisi(e.target.value)}
-                placeholder="Catatan revisi (misal: Ubah ilustrasi 3D jadi suasana pasar / tambah soal analisis)..."
+                placeholder="Catatan revisi (misal: Tambahkan soal HOTS / pertajam kegiatan inti)..."
                 className="flex-1 min-w-[220px] px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               />
               <button
@@ -2309,10 +2553,10 @@ ${rawTemplate.slice(0, 12000)}
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-blue-950 mb-2">
-                    Pratinjau Dokumen Perangkat Pembelajaran &amp; LKPD Ilustrasi 3D
+                    Pratinjau Dokumen Perangkat Pembelajaran &amp; LKPD Siswa
                   </p>
                   <p className="text-xs max-w-lg mx-auto leading-relaxed">
-                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) di panel kiri, lalu susun dokumen secara berurutan dari{" "}
+                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) atau <strong>TP Manual</strong> di panel kiri, lalu susun dokumen secara berurutan dari{" "}
                     <strong>1. TP → 2. ATP → 3. KKTP → 4. Modul Ajar / RPM → 5. LKPD Siswa</strong>.
                     <br />
                     <br />
