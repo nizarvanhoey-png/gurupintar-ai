@@ -415,15 +415,21 @@ export default function SiPerangkatApp() {
 
   const streamGeminiResponse = async (modelName, cleanKey, promptText, onChunk) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${cleanKey}`;
+    const generationConfig = {
+      temperature: 0.55,
+      maxOutputTokens: 16384,
+    };
+    // Matikan thinkingBudget pada model 2.5 agar latensi token pertama turun drastis (<0.5 detik)
+    if (/gemini-2\.5/i.test(modelName)) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature: 0.6,
-          maxOutputTokens: 16384,
-        },
+        generationConfig,
       }),
     });
 
@@ -439,6 +445,15 @@ export default function SiPerangkatApp() {
     const decoder = new TextDecoder("utf-8");
     let buffer = "";
     let accumulated = "";
+    let rafScheduled = false;
+
+    const flushToUi = () => {
+      rafScheduled = false;
+      const cleanedLive = accumulated
+        .replace(/^```html\s*/i, "")
+        .replace(/```\s*$/i, "");
+      onChunk(cleanedLive);
+    };
 
     while (true) {
       const { value, done } = await reader.read();
@@ -459,10 +474,10 @@ export default function SiPerangkatApp() {
             const partText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || "";
             if (partText) {
               accumulated += partText;
-              const cleanedLive = accumulated
-                .replace(/^```html\s*/i, "")
-                .replace(/```\s*$/i, "");
-              onChunk(cleanedLive);
+              if (!rafScheduled) {
+                rafScheduled = true;
+                requestAnimationFrame(flushToUi);
+              }
             }
           } catch {
             // Abaikan potongan JSON parsial antar-chunk
@@ -471,10 +486,12 @@ export default function SiPerangkatApp() {
       }
     }
 
-    return accumulated
+    const finalClean = accumulated
       .replace(/^```html\s*/i, "")
       .replace(/```\s*$/i, "")
       .trim();
+    onChunk(finalClean);
+    return finalClean;
   };
 
   const callGeminiAI = async (promptText, onChunk) => {
@@ -484,18 +501,18 @@ export default function SiPerangkatApp() {
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
 
-    // Jalur langsung tanpa ListModels overhead: prioritaskan model tercepat
     const preferred =
       geminiModel && geminiModel !== "auto" && geminiModel !== "gemini-2.5-pro"
         ? geminiModel
         : null;
 
+    // Urutan model tercepat (latensi terendah -> tertinggi)
     const fastChain = Array.from(
       new Set([
         preferred,
-        "gemini-2.5-flash",
         "gemini-2.5-flash-lite",
-        "gemini-3-flash-preview",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash-lite",
         "gemini-2.0-flash",
       ])
     ).filter(Boolean);
@@ -515,10 +532,9 @@ export default function SiPerangkatApp() {
       }
     }
 
-    // Jika semua jalur sibuk sekali, tunggu 1.5 detik lalu coba model utama sekali lagi
-    await sleep(1500);
+    await sleep(800);
     try {
-      const retryHtml = await streamGeminiResponse("gemini-2.5-flash", cleanKey, promptText, onChunk);
+      const retryHtml = await streamGeminiResponse("gemini-2.5-flash-lite", cleanKey, promptText, onChunk);
       if (retryHtml) return retryHtml;
     } catch (err) {
       lastError = err;
@@ -1828,9 +1844,9 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     onChange={(e) => setGeminiModel(e.target.value)}
                     className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
                   >
-                    <option value="auto">Otomatis — Jalur Kilat Streaming (Direkomendasikan)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Stabil)</option>
-                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Ultra Cepat)</option>
+                    <option value="auto">Otomatis — Turbo Instant Streaming (Tercepat ⚡)</option>
+                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (Latensi Terendah)</option>
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Mendalam)</option>
                   </select>
                 </div>
 
