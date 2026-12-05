@@ -1436,7 +1436,7 @@ function SiPerangkatWorkspace() {
     return parseManualTpLines(manualTpInput);
   }
 
-  function buildCommonContext() {
+  function buildCommonContext(forTabId = activeTab) {
     const lingkupList = [ruangLingkup1, ruangLingkup2, ruangLingkup3, ruangLingkup4]
       .map((s) => s.trim())
       .filter(Boolean);
@@ -1454,7 +1454,8 @@ function SiPerangkatWorkspace() {
       ? `NIP/NUPTK. ${nipKepsek.trim()}`
       : "NIP/NUPTK. ........................................";
 
-    const resolvedTps = getResolvedTpList();
+    const resolvedTps =
+      forTabId === "tp" ? parseManualTpLines(manualTpInput) : getResolvedTpList();
     const tpContextSection =
       resolvedTps.length > 0
         ? `\n- Daftar Tujuan Pembelajaran (TP) Aktif yang Harus Dijadikan Acuan Utama:\n${resolvedTps
@@ -1532,8 +1533,14 @@ ${commonCtx}
     const effectiveTps = getResolvedTpList();
 
     if (tabId === "tp") {
-      const targetCount =
-        effectiveTps.length > 0 ? Math.max(effectiveTps.length, Number(jumlahTp) || 4) : Number(jumlahTp) || 4;
+      const manualLinesCount = parseManualTpLines(manualTpInput).length;
+      const requestedCount = Number(jumlahTp) || 4;
+      const targetCount = manualLinesCount > 0 ? manualLinesCount : requestedCount;
+      const manualRule =
+        manualLinesCount > 0
+          ? `wajib mempertahankan seluruh ${manualLinesCount} butir TP Manual yang dicantumkan Guru di atas`
+          : `ABAikan jumlah TP dari percobaan sebelumnya jika berbeda; hasil akhir tabel B WAJIB berjumlah TEPAT ${targetCount} baris (TP.1 sampai TP.${targetCount} saja — dilarang keras membuat TP.${targetCount + 1} atau lebih meskipun elemen CP lebih banyak, gabungkan elemen CP secara proporsional ke dalam ${targetCount} butir TP tersebut)`;
+
       return `${personaInstruksi}
 
 SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)
@@ -1544,7 +1551,7 @@ Struktur Wajib:
 3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>:
    Cantumkan dasar regulasi Kurikulum Merdeka Kemendikdasmen & Keputusan Kepala BSKAP tentang CP, lalu sajikan tabel 3 kolom (Elemen CP | Deskripsi Capaian Pembelajaran | Kompetensi Inti & Konten Esensial).
 4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>:
-   Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; jika Guru sudah mencantumkan Daftar TP Aktif di atas, wajib mempertahankan seluruh butir TP tersebut; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase) dalam tabel 6 kolom dengan <thead> dan <tbody>:
+   ATURAN JUMLAH MUTLAK: Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase) dalam tabel 6 kolom dengan <thead> dan <tbody>:
    - Kode TP (TP.1 s.d. TP.${targetCount})
    - Lingkup Materi / Topik Esensial
    - Kompetensi & Level Kognitif (KKO)
@@ -1769,7 +1776,7 @@ ${rawTemplate.slice(0, 12000)}
     setActiveDocModeByTab((prev) => ({ ...prev, [activeTab]: targetMode }));
 
     try {
-      const commonCtx = buildCommonContext();
+      const commonCtx = buildCommonContext(activeTab);
       let prompt =
         targetMode === "template"
           ? buildTemplatePrompt(activeTab, commonCtx)
