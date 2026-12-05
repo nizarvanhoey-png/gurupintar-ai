@@ -413,14 +413,14 @@ export default function SiPerangkatApp() {
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const streamGeminiResponse = async (modelName, cleanKey, promptText, onChunk) => {
+  const streamGeminiResponse = async (modelName, cleanKey, promptText, onChunk, useThinkingConfig = true) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${cleanKey}`;
     const generationConfig = {
       temperature: 0.55,
       maxOutputTokens: 16384,
     };
-    // Minimalkan thinking pada seri Gemini 3 Flash/Lite agar streaming langsung mengalir <0.5 detik
-    if (/gemini-3.*(flash|lite)/i.test(modelName)) {
+    // Minimalkan thinking pada seri Gemini 3 Flash/Lite jika didukung endpoint
+    if (useThinkingConfig && /gemini-3.*(flash|lite)/i.test(modelName)) {
       generationConfig.thinkingConfig = { thinkingLevel: "MINIMAL" };
     }
 
@@ -494,6 +494,38 @@ export default function SiPerangkatApp() {
     return finalClean;
   };
 
+  const discoverFreeModels = async (cleanKey) => {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${cleanKey}`
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      const models = (data?.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+        .map((m) => m.name.replace(/^models\//, ""))
+        // Hindari model Pro berbayar (limit: 0 di Free Tier), embedding, image, atau tts
+        .filter(
+          (id) =>
+            /gemini/i.test(id) &&
+            !/pro|embedding|imagen|veo|tts|audio|robotics|computer-use|deep-research/i.test(id)
+        );
+      // Urutkan dari generasi terbaru (3.1 -> 3 -> flash-latest -> 2.5-flash)
+      const rank = (id) => {
+        if (/gemini-3\.1-flash-lite/i.test(id)) return 1;
+        if (/gemini-3-flash/i.test(id)) return 2;
+        if (/gemini-3\.1-flash/i.test(id)) return 3;
+        if (/gemini-flash-latest/i.test(id)) return 4;
+        if (/gemini-2\.5-flash-lite/i.test(id)) return 5;
+        if (/gemini-2\.5-flash/i.test(id)) return 6;
+        return 10;
+      };
+      return models.sort((a, b) => rank(a) - rank(b));
+    } catch {
+      return [];
+    }
+  };
+
   const callGeminiAI = async (promptText, onChunk) => {
     const cleanKey = apiKey.trim();
     if (!cleanKey) {
@@ -501,47 +533,63 @@ export default function SiPerangkatApp() {
       throw new Error("Silakan masukkan Gemini API Key terlebih dahulu.");
     }
 
-    const legacyModels = ["auto", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+    const legacyModels = ["auto", "gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-3.1-pro"];
     const preferred =
       geminiModel && !legacyModels.includes(geminiModel)
         ? geminiModel
         : null;
 
-    // Urutan model generasi terbaru (Gemini 3.1 & Gemini 3) tercepat
-    const fastChain = Array.from(
-      new Set([
-        preferred,
-        "gemini-3.1-flash-lite-preview",
-        "gemini-3-flash-preview",
-        "gemini-3.1-pro-preview",
-      ])
-    ).filter(Boolean);
+    // Rantai model Free-Tier ramah kuota (bebas dari model Pro limit: 0)
+    const defaultFreeChain = [
+      preferred,
+      "gemini-3.1-flash-lite-preview",
+      "gemini-3-flash-preview",
+      "gemini-flash-latest",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
+    ].filter(Boolean);
 
+    const fastChain = Array.from(new Set(defaultFreeChain));
     let lastError = null;
+    const errorsLog = [];
 
     for (let i = 0; i < fastChain.length; i++) {
       const modelToTry = fastChain[i];
       try {
-        const finalHtml = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk);
+        const finalHtml = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk, true);
         if (finalHtml) return finalHtml;
       } catch (err) {
         lastError = err;
+        errorsLog.push(`${modelToTry}: ${err.message}`);
         if (err.status === 400 && /API key not valid/i.test(err.message || "")) {
           throw err;
+        }
+        // Jika 400 karena thinkingConfig tidak dikenali, ulangi model yang sama tanpa thinkingConfig
+        if (err.status === 400 && /thinking/i.test(err.message || "")) {
+          try {
+            const retryNoThink = await streamGeminiResponse(modelToTry, cleanKey, promptText, onChunk, false);
+            if (retryNoThink) return retryNoThink;
+          } catch (err2) {
+            lastError = err2;
+          }
         }
       }
     }
 
-    await sleep(800);
-    try {
-      const retryHtml = await streamGeminiResponse("gemini-3-flash-preview", cleanKey, promptText, onChunk);
-      if (retryHtml) return retryHtml;
-    } catch (err) {
-      lastError = err;
+    // Jika semua daftar statis gagal, deteksi otomatis model aktif langsung dari akun API Key guru
+    const discovered = await discoverFreeModels(cleanKey);
+    for (const dynModel of discovered) {
+      if (fastChain.includes(dynModel)) continue;
+      try {
+        const dynHtml = await streamGeminiResponse(dynModel, cleanKey, promptText, onChunk, false);
+        if (dynHtml) return dynHtml;
+      } catch (err) {
+        lastError = err;
+      }
     }
 
     throw new Error(
-      `Server Google Gemini sedang padat (${lastError?.message || "High Demand"}). Coba klik Susun lagi.`
+      `Kuota gratis Google Gemini sedang penuh atau API Key perlu dicek (${lastError?.message || "Quota Exceeded"}).`
     );
   };
 
@@ -1844,10 +1892,10 @@ ${kerangkaRpm?.text ? `\nPENTING — SINKRONKAN JUGA DENGAN KERANGKA TAMBAHAN DA
                     onChange={(e) => setGeminiModel(e.target.value)}
                     className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white"
                   >
-                    <option value="auto">Otomatis — Gemini 3.1 / 3 Turbo Streaming (Terbaru & Tercepat ⚡)</option>
-                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash-Lite (Generasi Terbaru, Latensi Terendah)</option>
-                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Generasi Terbaru, Cepat & Cerdas)</option>
-                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Analisis Kurikulum Paling Mendalam)</option>
+                    <option value="auto">Otomatis — Gemini 3.1 / 3 Flash Gratis Tercepat ⚡ (Direkomendasikan)</option>
+                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash-Lite (Terbaru & Latensi Terendah)</option>
+                    <option value="gemini-3-flash-preview">Gemini 3 Flash (Terbaru, Cepat & Cerdas)</option>
+                    <option value="gemini-flash-latest">Gemini Flash Latest (Cadangan Stabil Kuota Gratis)</option>
                   </select>
                 </div>
 
