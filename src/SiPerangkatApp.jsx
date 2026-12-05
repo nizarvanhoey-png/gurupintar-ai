@@ -961,14 +961,14 @@ Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka & Pembelajaran M
 - Untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP (<h3>)** dan **Tabel Deskripsi Kriteria** berisi 4 kolom:
   1. **Dimensi Pengalaman Belajar** (Memahami / Mengaplikasikan / Merefleksikan)
   2. **Kriteria / Indikator Ketercapaian Konkret & Teramati** (minimal 5 butir kriteria spesifik materi per TP yang mengukur pemahaman esensial, aplikasi nyata, dan refleksi nilai)
-  3. **Memadai (✓)** (kotak ceklis `☐` + syarat bukti nyata yang wajib tampak pada karya/perilaku siswa)
-  4. **Tidak Memadai (✓)** (kotak ceklis `☐` + indikator miskonsepsi/kekurangan yang perlu didampingi)
+  3. **Memadai (✓)** (kotak ceklis ☐ + syarat bukti nyata yang wajib tampak pada karya/perilaku siswa)
+  4. **Tidak Memadai (✓)** (kotak ceklis ☐ + indikator miskonsepsi/kekurangan yang perlu didampingi)
 - Di bawah setiap tabel TP, tuliskan **Kesimpulan Ketuntasan & Intervensi Deep Learning**: aturan minimal kriteria yang harus *Memadai* (misal minimal 4 dari 5 kriteria memadai) serta bentuk pendampingan personal jika belum memadai.`;
         } else if (identitas.pendekatanKktp === "Interval Nilai") {
           instruksiFormatKktp = `
 PENDEKATAN WAJIB: **PENDEKATAN 3 — INTERVAL NILAI (BERBASIS RENTANG SKOR KUANTITATIF & TINDAK LANJUT)**
 Sesuai Panduan Pembelajaran dan Asesmen (PPA) Kurikulum Merdeka & Pembelajaran Mendalam:
-- Pertama, buat **Tabel Acuan Skala Interval Nilai & Tindak Lanjut Pedagogik** (4 kolom: **Rentang Nilai / Interval | Predikat | Deskripsi Capaian Deep Learning | Tindak Lanjut Pembelajaran** untuk rentang `0 – 40%` [Belum Mencapai, Remedial di Seluruh Bagian], `41 – 65%` [Belum Mencapai Ketuntasan, Remedial di Bagian yang Diperlukan], `66 – 85%` [Sudah Mencapai Ketuntasan, Tidak Perlu Remedial], dan `86 – 100%` [Sudah Mencapai Ketuntasan, Perlu Pengayaan / Tantangan HOTS]).
+- Pertama, buat **Tabel Acuan Skala Interval Nilai & Tindak Lanjut Pedagogik** (4 kolom: **Rentang Nilai / Interval | Predikat | Deskripsi Capaian Deep Learning | Tindak Lanjut Pembelajaran** untuk rentang 0 – 40% [Belum Mencapai, Remedial di Seluruh Bagian], 41 – 65% [Belum Mencapai Ketuntasan, Remedial di Bagian yang Diperlukan], 66 – 85% [Sudah Mencapai Ketuntasan, Tidak Perlu Remedial], dan 86 – 100% [Sudah Mencapai Ketuntasan, Perlu Pengayaan / Tantangan HOTS]).
 - Kedua, untuk **SETIAP TP** (TP.1, TP.2, dst.), buat **Sub-Judul TP (<h3>)** dan **Tabel Penjabaran Indikator & Bobot Skor per TP** berisi 5 kolom: **Indikator Asesmen Terukur (5 indikator mencakup Memahami, Mengaplikasikan, Merefleksikan) | Bentuk Bukti / Instrumen | Bobot Skor Maksimal (Total 100) | Batas Minimal Ketuntasan (KKTP) | Strategi Remedial & Pengayaan Spesifik Materi**.`;
         } else {
           instruksiFormatKktp = `
@@ -1048,8 +1048,8 @@ SPESIFIKASI MODUL AJAR / RPM:
 
 ATURAN KERAPIAN TATA LETAK KHUSUS RPM (AGAR SANGAT ENAK DIBACA & RAPI SAAT DICETAK WORD/PDF):
 - Pisahkan setiap bagian utama dengan heading <h3> yang jelas dan beri jarak antar-bagian.
-- Gunakan tabel mandiri pada setiap bagian dengan lebar kolom proporsional (`style="width:28%;"` untuk kolom label/tahap dan `style="width:72%;"` untuk kolom uraian).
-- Di dalam sel tabel yang panjang, pecah teks menjadi sub-poin bernomor (`<ol>`) atau berbutir (`<ul>`) dengan kata kunci dicetak tebal (`<strong>`) agar tidak menjadi satu paragraf padat yang melelahkan mata.
+- Gunakan tabel mandiri pada setiap bagian dengan lebar kolom proporsional (style="width:28%;" untuk kolom label/tahap dan style="width:72%;" untuk kolom uraian).
+- Di dalam sel tabel yang panjang, pecah teks menjadi sub-poin bernomor (<ol>) atau berbutir (<ul>) dengan kata kunci dicetak tebal (<strong>) agar tidak menjadi satu paragraf padat yang melelahkan mata.
 - Gunakan istilah resmi **Dimensi Profil Lulusan** di seluruh dokumen (jangan pernah menulis *Profil Pelajar Pancasila*).
 
 STRUKTUR WAJIB RENCANA PEMBELAJARAN MENDALAM (RPM):
