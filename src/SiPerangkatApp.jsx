@@ -149,6 +149,31 @@ const DOC_TABS = [
 const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 
+function safeLocalGet(key, fallback = "") {
+  try {
+    const val = window.safeLocalGet(key);
+    return val !== null ? val : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeLocalSet(key, value) {
+  try {
+    window.safeLocalSet(key, value);
+  } catch {
+    // Abaikan jika browser memblokir storage atau kuota penuh
+  }
+}
+
+function safeLocalRemove(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Abaikan
+  }
+}
+
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -169,8 +194,10 @@ class AppErrorBoundary extends React.Component {
         "siperangkat_v5_draft",
         "siperangkat_v6_draft",
         "siperangkat_v7_draft",
-        "siperangkat_v9_draft",
-      ].forEach((k) => localStorage.removeItem(k));
+        "siperangkat_v8_draft",
+        "siperangkat_v10_draft",
+        "siperangkat_v10_draft",
+      ].forEach((k) => safeLocalRemove(k));
     } catch {
       // Abaikan
     }
@@ -312,13 +339,31 @@ function extractTpListFromHtml(htmlString) {
     const results = [];
 
     for (const table of tables) {
-      const firstRow =
-        table.querySelector("thead tr") || table.querySelector("tr:first-child");
-      const headerCells = firstRow
-        ? Array.from(firstRow.querySelectorAll("th, td")).map((el) =>
-            (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+      const candidateHeaderRows = Array.from(
+        table.querySelectorAll("thead tr, tr:nth-child(1), tr:nth-child(2)")
+      );
+      let headerCells = [];
+      for (const r of candidateHeaderRows) {
+        const cellsText = Array.from(r.querySelectorAll("th, td")).map((el) =>
+          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+        );
+        if (
+          cellsText.some(
+            (h) =>
+              h.includes("tujuan pembelajaran") ||
+              h.includes("kode tp") ||
+              h.includes("lingkup materi")
           )
-        : [];
+        ) {
+          headerCells = cellsText;
+          break;
+        }
+      }
+      if (headerCells.length === 0 && candidateHeaderRows[0]) {
+        headerCells = Array.from(candidateHeaderRows[0].querySelectorAll("th, td")).map((el) =>
+          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+        );
+      }
 
       const isPrinsipTable = headerCells.some(
         (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
@@ -867,20 +912,20 @@ function SiPerangkatWorkspace() {
   const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
 
   const [appBadge, setAppBadge] = useState(
-    () => localStorage.getItem("siperangkat_custom_badge") || DEFAULT_APP_BADGE
+    () => safeLocalGet("siperangkat_custom_badge") || DEFAULT_APP_BADGE
   );
   const [appTitle, setAppTitle] = useState(
-    () => localStorage.getItem("siperangkat_custom_title") || DEFAULT_APP_TITLE
+    () => safeLocalGet("siperangkat_custom_title") || DEFAULT_APP_TITLE
   );
   const [appSubtitle, setAppSubtitle] = useState(
-    () => localStorage.getItem("siperangkat_custom_subtitle") || DEFAULT_APP_SUBTITLE
+    () => safeLocalGet("siperangkat_custom_subtitle") || DEFAULT_APP_SUBTITLE
   );
   const [isEditingHeader, setIsEditingHeader] = useState(false);
 
-  const [aiOrder, setAiOrder] = useState(() => localStorage.getItem("ai_order") || "auto");
-  const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem("gemini_api_key") || "");
-  const [openaiKey, setOpenaiKey] = useState(() => localStorage.getItem("openai_api_key") || "");
-  const [claudeKey, setClaudeKey] = useState(() => localStorage.getItem("claude_api_key") || "");
+  const [aiOrder, setAiOrder] = useState(() => safeLocalGet("ai_order") || "auto");
+  const [geminiKey, setGeminiKey] = useState(() => safeLocalGet("gemini_api_key") || "");
+  const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
+  const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
@@ -929,7 +974,7 @@ function SiPerangkatWorkspace() {
   const [selectedTpIndex, setSelectedTpIndex] = useState(0);
   const [arsipTpFase, setArsipTpFase] = useState(() => {
     try {
-      const saved = localStorage.getItem("siperangkat_arsip_tp_fase");
+      const saved = safeLocalGet("siperangkat_arsip_tp_fase");
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -989,9 +1034,9 @@ function SiPerangkatWorkspace() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("siperangkat_custom_badge", appBadge);
-      localStorage.setItem("siperangkat_custom_title", appTitle);
-      localStorage.setItem("siperangkat_custom_subtitle", appSubtitle);
+      safeLocalSet("siperangkat_custom_badge", appBadge);
+      safeLocalSet("siperangkat_custom_title", appTitle);
+      safeLocalSet("siperangkat_custom_subtitle", appSubtitle);
     } catch {
       // Abaikan
     }
@@ -999,7 +1044,7 @@ function SiPerangkatWorkspace() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("siperangkat_arsip_tp_fase", JSON.stringify(arsipTpFase));
+      safeLocalSet("siperangkat_arsip_tp_fase", JSON.stringify(arsipTpFase));
     } catch {
       // Abaikan
     }
@@ -1025,12 +1070,13 @@ function SiPerangkatWorkspace() {
   useEffect(() => {
     try {
       const savedDraft =
-        localStorage.getItem("siperangkat_v9_draft") ||
-        localStorage.getItem("siperangkat_v8_draft") ||
-        localStorage.getItem("siperangkat_v7_draft") ||
-        localStorage.getItem("siperangkat_v6_draft") ||
-        localStorage.getItem("siperangkat_v5_draft") ||
-        localStorage.getItem("siperangkat_v4_draft");
+        safeLocalGet("siperangkat_v10_draft") ||
+        safeLocalGet("siperangkat_v9_draft") ||
+        safeLocalGet("siperangkat_v8_draft") ||
+        safeLocalGet("siperangkat_v7_draft") ||
+        safeLocalGet("siperangkat_v6_draft") ||
+        safeLocalGet("siperangkat_v5_draft") ||
+        safeLocalGet("siperangkat_v4_draft");
       if (savedDraft) {
         const parsed = JSON.parse(savedDraft);
         if (parsed.namaSekolah !== undefined) setNamaSekolah(parsed.namaSekolah);
@@ -1118,8 +1164,8 @@ function SiPerangkatWorkspace() {
         lkpd: stripHeavyBase64ForStorage(templateDocs.lkpd),
       };
 
-      localStorage.setItem(
-        "siperangkat_v9_draft",
+      safeLocalSet(
+        "siperangkat_v10_draft",
         JSON.stringify({
           namaSekolah,
           kotaSekolah,
@@ -1234,10 +1280,10 @@ function SiPerangkatWorkspace() {
 
   function handleSaveApiKeys(e) {
     e.preventDefault();
-    localStorage.setItem("ai_order", aiOrder);
-    localStorage.setItem("gemini_api_key", geminiKey.trim());
-    localStorage.setItem("openai_api_key", openaiKey.trim());
-    localStorage.setItem("claude_api_key", claudeKey.trim());
+    safeLocalSet("ai_order", aiOrder);
+    safeLocalSet("gemini_api_key", geminiKey.trim());
+    safeLocalSet("openai_api_key", openaiKey.trim());
+    safeLocalSet("claude_api_key", claudeKey.trim());
     setTestingKeyStatus(null);
     setShowKeyModal(false);
     notify("success", "Pengaturan API Key AI berhasil disimpan.");
@@ -1502,13 +1548,18 @@ function SiPerangkatWorkspace() {
   }
 
   function getResolvedTpList() {
+    if (Array.isArray(activeTpDropdownList) && activeTpDropdownList.length > 0) {
+      return activeTpDropdownList;
+    }
     const activeTpHtml =
       activeDocModeByTab.tp === "template"
         ? templateDocs.tp || supervisiDocs.tp
         : supervisiDocs.tp || templateDocs.tp;
     const fromHtml = extractTpListFromHtml(activeTpHtml);
     if (fromHtml.length > 0) return fromHtml;
-    if (tpList.length > 0) return tpList.map((t) => toDirectKkoSentence(t));
+    if (Array.isArray(tpList) && tpList.length > 0) {
+      return tpList.filter((t) => isValidTpText(t)).map((t) => toDirectKkoSentence(t));
+    }
     return parseManualTpLines(manualTpInput).map((t) => toDirectKkoSentence(t));
   }
 
@@ -2785,11 +2836,34 @@ ${rawTemplate.slice(0, 12000)}
                       <label className="block text-[11px] font-bold text-slate-700">
                         TP Acuan (Kolom KKO Langsung)
                       </label>
-                      {activeTpDropdownList.length > 0 && (
-                        <span className="text-[10px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded">
-                          {activeTpDropdownList.length} TP
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {activeTpDropdownList.length > 0 && (
+                          <span className="text-[10px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded">
+                            {activeTpDropdownList.length} TP
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const activeTpHtml =
+                              activeDocModeByTab.tp === "template"
+                                ? templateDocs.tp || supervisiDocs.tp
+                                : supervisiDocs.tp || templateDocs.tp;
+                            const fresh = extractTpListFromHtml(activeTpHtml);
+                            if (fresh.length > 0) {
+                              setTpList(fresh);
+                              setSelectedTpIndex(0);
+                              notify("success", `${fresh.length} TP dari kolom KKO langsung berhasil disegarkan.`);
+                            } else {
+                              notify("info", "Belum ditemukan tabel TP di Tab 1. Silakan susun TP terlebih dahulu.");
+                            }
+                          }}
+                          title="Segarkan daftar TP dari kolom Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)"
+                          className="text-[10px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-1.5 py-0.5 rounded"
+                        >
+                          Segarkan
+                        </button>
+                      </div>
                     </div>
                     <select
                       value={String(safeSelectedTpIndex)}
