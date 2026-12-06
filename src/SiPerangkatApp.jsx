@@ -82,6 +82,19 @@ const DEFAULT_APP_TITLE = "SiPerangkat AI — Standar Supervisi Kemendikdasmen, 
 const DEFAULT_APP_SUBTITLE =
   "Selaras Regulasi Kurikulum Merdeka, Panduan Pembelajaran & Asesmen (PPA), serta Pembelajaran Mendalam";
 
+const SEMESTER_GANJIL = "Semester 1 (Ganjil)";
+const SEMESTER_GENAP = "Semester 2 (Genap)";
+const SEMESTER_TAHUNAN = "Semester 1 & 2 (Tahunan)";
+
+const SEMESTER_OPTIONS = Object.freeze([
+  SEMESTER_GANJIL,
+  SEMESTER_GENAP,
+  SEMESTER_TAHUNAN,
+]);
+
+const DEFAULT_ALOKASI_1_SEM = "36 JP (2 x 35 Menit / Pertemuan)";
+const DEFAULT_ALOKASI_TAHUNAN = "36 JP per Semester (Total 72 JP / Tahun — 2 x 35 Menit / Pertemuan)";
+
 const DIMENSI_PROFIL_LULUSAN = Object.freeze([
   "Keimanan dan Ketakwaan terhadap Tuhan YME",
   "Kewargaan",
@@ -127,7 +140,22 @@ const PENDEKATAN_KKTP_OPTIONS = [
   },
 ];
 
-const JUMLAH_TP_OPTIONS = ["4", "5", "6", "7", "8"];
+const JUMLAH_TP_OPTIONS = [
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "11",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+];
+
 const JUMLAH_PERTEMUAN_OPTIONS = [
   "2 Pertemuan",
   "3 Pertemuan",
@@ -152,6 +180,27 @@ const DOC_TABS = Object.freeze([
 
 const EMPTY_DOCS = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
 const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
+
+function isAnnualSemester(sem) {
+  const s = String(sem || "").toLowerCase();
+  return s.includes("tahunan") || s.includes("1 & 2") || s.includes("1 dan 2");
+}
+
+function normalizeSingleSemester(rawText, fallback = SEMESTER_GANJIL) {
+  const s = String(rawText || "").toLowerCase();
+  if (!s || isAnnualSemester(s)) return fallback;
+  if (s.includes("genap") || /\bsem(ester)?[\s\.\-:]*2\b/.test(s) || /\bs2\b/.test(s)) {
+    return SEMESTER_GENAP;
+  }
+  if (s.includes("ganjil") || /\bsem(ester)?[\s\.\-:]*1\b/.test(s) || /\bs1\b/.test(s)) {
+    return SEMESTER_GANJIL;
+  }
+  return fallback;
+}
+
+function shortSemesterBadge(sem) {
+  return normalizeSingleSemester(sem) === SEMESTER_GENAP ? "Sem 2" : "Sem 1";
+}
 
 function safeLocalGet(key, fallback = "") {
   try {
@@ -199,8 +248,9 @@ class AppErrorBoundary extends React.Component {
         "siperangkat_v6_draft",
         "siperangkat_v7_draft",
         "siperangkat_v8_draft",
+        "siperangkat_v9_draft",
         "siperangkat_v10_draft",
-        "siperangkat_v10_draft",
+        "siperangkat_v14_3_draft",
       ].forEach((k) => safeLocalRemove(k));
     } catch {
       // Abaikan
@@ -293,17 +343,62 @@ function stripHeavyBase64ForStorage(htmlString) {
   );
 }
 
-function parseManualTpLines(rawText) {
+function parseManualTpEntries(rawText, currentSemester = SEMESTER_GANJIL) {
   if (!rawText || !rawText.trim()) return [];
-  return rawText
+  const rawLines = rawText
     .split(/\r?\n/)
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]\s*|\d+[\.\-\)]\s*|[•\-\*]\s*)/i, "")
-        .trim()
-    )
-    .filter((line) => line.length >= 6 && !/^\.{3,}$/.test(line));
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const annual = isAnnualSemester(currentSemester);
+  const parsedItems = [];
+
+  rawLines.forEach((line) => {
+    let explicitSem = null;
+    let working = line;
+
+    const semPrefixMatch = working.match(
+      /^[\[\(]?\s*(semester\s*[12](?:\s*\((?:ganjil|genap)\))?|sem[\.\s]*[12]|s[12])\s*[\]\):\-\|]\s*(.+)$/i
+    );
+    if (semPrefixMatch) {
+      explicitSem = normalizeSingleSemester(semPrefixMatch[1], SEMESTER_GANJIL);
+      working = semPrefixMatch[2].trim();
+    }
+
+    working = working
+      .replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]\s*|\d+[\.\-\)]\s*|[•\-\*]\s*)/i, "")
+      .trim();
+
+    if (working.length >= 6 && !/^\.{3,}$/.test(working)) {
+      parsedItems.push({
+        explicitSem,
+        fullText: working,
+        text: toDirectKkoSentence(working),
+      });
+    }
+  });
+
+  const splitIndex = Math.ceil(parsedItems.length / 2);
+  return parsedItems.map((item, idx) => {
+    const assignedSem = item.explicitSem
+      ? item.explicitSem
+      : annual
+      ? idx < splitIndex
+        ? SEMESTER_GANJIL
+        : SEMESTER_GENAP
+      : normalizeSingleSemester(currentSemester, SEMESTER_GANJIL);
+
+    return {
+      code: `TP.${idx + 1}`,
+      semester: assignedSem,
+      fullText: item.fullText,
+      text: item.text,
+    };
+  });
+}
+
+function parseManualTpLines(rawText) {
+  return parseManualTpEntries(rawText, SEMESTER_GANJIL).map((item) => item.fullText);
 }
 
 function toDirectKkoSentence(tpSentence) {
@@ -345,7 +440,16 @@ function isDimensiProfilText(text) {
     "komunikasi",
   ];
   const hitCount = dims.filter((d) => lower.includes(d)).length;
-  return hitCount >= 2 && text.length < 130 && !/\b(meng|mem|men|meny|ber|ter|di|se|me)[a-z]{4,}\b/i.test(lower.replace(/keimanan|ketakwaan|kewargaan|penalaran|kreativitas|kolaborasi|kemandirian|kesehatan|komunikasi/g, ""));
+  return (
+    hitCount >= 2 &&
+    text.length < 130 &&
+    !/\b(meng|mem|men|meny|ber|ter|di|se|me)[a-z]{4,}\b/i.test(
+      lower.replace(
+        /keimanan|ketakwaan|kewargaan|penalaran kritis|kreativitas|kolaborasi|kemandirian|kesehatan|komunikasi/g,
+        ""
+      )
+    )
+  );
 }
 
 function isValidTpText(text) {
@@ -355,7 +459,7 @@ function isValidTpText(text) {
   if (/^[\.\-_=•\s]+$/.test(clean)) return false;
   if (isDimensiProfilText(clean)) return false;
   if (
-    /^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?|lingkup materi|kompetensi|dimensi profil|prinsip berkesadaran|prinsip menggembirakan|satuan pendidikan|kepala sekolah|guru mata pelajaran)$/i.test(
+    /^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?|lingkup materi|kompetensi|dimensi profil|semester|semester 1 \(ganjil\)|semester 2 \(genap\)|prinsip berkesadaran|prinsip menggembirakan|satuan pendidikan|kepala sekolah|guru mata pelajaran)$/i.test(
       clean
     )
   ) {
@@ -391,13 +495,16 @@ function buildTableGrid(table) {
   return grid;
 }
 
-function extractTpListFromHtml(htmlString) {
+function extractTpEntriesFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL) {
   if (!htmlString || typeof htmlString !== "string") return [];
+  const defaultSingleSem = normalizeSingleSemester(fallbackSemester, SEMESTER_GANJIL);
+
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(htmlString, "text/html");
     const tables = Array.from(doc.querySelectorAll("table"));
     const results = [];
+    const seen = new Set();
 
     for (const table of tables) {
       const grid = buildTableGrid(table);
@@ -429,6 +536,9 @@ function extractTpListFromHtml(htmlString) {
       );
       if (isPrinsipTable) continue;
 
+      const semColIdx = headerCells.findIndex((h) => h === "semester" || h.includes("semester"));
+      const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+
       const directKkoColIdx = headerCells.findIndex(
         (h) =>
           h.includes("ringkas") ||
@@ -450,59 +560,97 @@ function extractTpListFromHtml(htmlString) {
       const tpColIdx =
         directKkoColIdx !== -1
           ? directKkoColIdx
-          : headerCells.length >= 5 && rumusanColIdx === 3
-          ? 4
-          : rumusanColIdx;
-
-      const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+          : rumusanColIdx !== -1
+          ? rumusanColIdx
+          : kodeColIdx !== -1
+          ? kodeColIdx + 1
+          : -1;
 
       if (tpColIdx !== -1 || kodeColIdx !== -1) {
         const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
+        let lastDetectedSem = defaultSingleSem;
+
         for (let r = headerRowIdx + 1; r < grid.length; r++) {
           const row = grid[r] || [];
           const allHeader = row.length > 0 && row.every((c) => !c || c.isHeader);
           if (allHeader) continue;
 
+          if (semColIdx !== -1 && row[semColIdx]?.text) {
+            const semCellVal = row[semColIdx].text;
+            if (/semester|ganjil|genap|\b1\b|\b2\b/i.test(semCellVal)) {
+              lastDetectedSem = normalizeSingleSemester(semCellVal, lastDetectedSem);
+            }
+          }
+
           let candidateCell = row[targetCol]?.text || "";
-          if (!isValidTpText(candidateCell) && rumusanColIdx !== -1 && row[rumusanColIdx]?.text) {
-            candidateCell = row[rumusanColIdx].text;
+          const rumusanCell = rumusanColIdx !== -1 ? row[rumusanColIdx]?.text || "" : "";
+          if (!isValidTpText(candidateCell) && isValidTpText(rumusanCell)) {
+            candidateCell = rumusanCell;
           }
 
           const rawCandidate = toDirectKkoSentence(
-            candidateCell
-              .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
-              .trim()
+            candidateCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
           );
+          const rawFull = (rumusanCell || candidateCell)
+            .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
+            .trim();
 
-          if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
-            results.push(rawCandidate);
+          if (isValidTpText(rawCandidate) && !seen.has(rawCandidate)) {
+            seen.add(rawCandidate);
+            const rawCode =
+              kodeColIdx !== -1 && /^TP[\.\-\s]*\d+/i.test(row[kodeColIdx]?.text || "")
+                ? row[kodeColIdx].text.trim()
+                : `TP.${results.length + 1}`;
+            results.push({
+              code: rawCode,
+              semester: semColIdx !== -1 ? lastDetectedSem : defaultSingleSem,
+              fullText: rawFull || rawCandidate,
+              text: rawCandidate,
+            });
           }
         }
 
-        if (results.length > 0) return results;
+        if (results.length > 0) {
+          if (semColIdx === -1 && isAnnualSemester(fallbackSemester) && results.length >= 2) {
+            const half = Math.ceil(results.length / 2);
+            return results.map((item, idx) => ({
+              ...item,
+              semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
+            }));
+          }
+          return results;
+        }
       }
     }
 
     // Fallback 1: cari baris tabel yang diawali kode TP.1, TP.2, dst.
     for (const table of tables) {
       const grid = buildTableGrid(table);
+      let lastSem = defaultSingleSem;
       grid.forEach((row) => {
         const texts = (row || []).map((c) => c?.text || "");
-        if (texts.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(texts[0])) {
-          const preferredCell =
-            texts.length >= 5 && isValidTpText(texts[4])
-              ? texts[4]
-              : texts
-                  .slice(1)
-                  .filter((c) => isValidTpText(c))
-                  .sort((a, b) => a.length - b.length)[0];
+        const semHit = texts.find((t) => /^semester\s*[12]/i.test(t));
+        if (semHit) lastSem = normalizeSingleSemester(semHit, lastSem);
 
+        const tpCodeIdx = texts.findIndex((t) => /^TP[\.\-\s]*\d+\b/i.test(t));
+        if (tpCodeIdx !== -1) {
+          const validCells = texts.slice(tpCodeIdx + 1).filter((c) => isValidTpText(c));
+          const preferredCell =
+            validCells.length >= 2
+              ? validCells[validCells.length - 1]
+              : validCells[0];
           if (preferredCell) {
             const cleanTp = toDirectKkoSentence(
               preferredCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
             );
-            if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
-              results.push(cleanTp);
+            if (isValidTpText(cleanTp) && !seen.has(cleanTp)) {
+              seen.add(cleanTp);
+              results.push({
+                code: texts[tpCodeIdx].trim(),
+                semester: lastSem,
+                fullText: preferredCell.trim(),
+                text: cleanTp,
+              });
             }
           }
         }
@@ -510,24 +658,46 @@ function extractTpListFromHtml(htmlString) {
     }
     if (results.length > 0) return results;
 
-    // Fallback 2: jika dokumen TP (misal dari Templat Baku) berbentuk daftar <li> atau paragraf <p> diawali TP.1 / 1.
+    // Fallback 2: daftar <li> atau <p> diawali TP.1 / 1.
     const textNodes = Array.from(doc.querySelectorAll("li, p"));
     textNodes.forEach((el) => {
       const txt = getCellCleanText(el);
-      if (/^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)]\s+(peserta didik|siswa|murid|meng|mem|men|meny|ber|ter))/i.test(txt)) {
+      if (
+        /^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)]\s+(peserta didik|siswa|murid|meng|mem|men|meny|ber|ter))/i.test(
+          txt
+        )
+      ) {
         const cleanTp = toDirectKkoSentence(
           txt.replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)])\s*/i, "").trim()
         );
-        if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
-          results.push(cleanTp);
+        if (isValidTpText(cleanTp) && !seen.has(cleanTp)) {
+          seen.add(cleanTp);
+          results.push({
+            code: `TP.${results.length + 1}`,
+            semester: defaultSingleSem,
+            fullText: txt,
+            text: cleanTp,
+          });
         }
       }
     });
+
+    if (isAnnualSemester(fallbackSemester) && results.length >= 2) {
+      const half = Math.ceil(results.length / 2);
+      return results.map((item, idx) => ({
+        ...item,
+        semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
+      }));
+    }
 
     return results;
   } catch {
     return [];
   }
+}
+
+function extractTpListFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL) {
+  return extractTpEntriesFromHtml(htmlString, fallbackSemester).map((item) => item.text);
 }
 
 function summarizeHtmlText(htmlString, maxChars = 3200) {
@@ -1001,8 +1171,8 @@ function SiPerangkatWorkspace() {
   const [tahunPelajaran, setTahunPelajaran] = useState("2026/2027");
   const [fase, setFase] = useState("Fase B (Kelas 3–4)");
   const [kelas, setKelas] = useState("Kelas 4");
-  const [semester, setSemester] = useState("Semester 1 (Ganjil)");
-  const [alokasiWaktu, setAlokasiWaktu] = useState("36 JP (2 x 35 Menit / Pertemuan)");
+  const [semester, setSemester] = useState(SEMESTER_GANJIL);
+  const [alokasiWaktu, setAlokasiWaktu] = useState(DEFAULT_ALOKASI_1_SEM);
   const [mataPelajaran, setMataPelajaran] = useState("");
   const [cp, setCp] = useState("");
   const [ruangLingkup1, setRuangLingkup1] = useState("");
@@ -1046,6 +1216,7 @@ function SiPerangkatWorkspace() {
     }
   });
 
+  const [promesScope, setPromesScope] = useState("sem1");
   const [pendekatanKktp, setPendekatanKktp] = useState("Rubrik Penilaian");
   const [modelPembelajaran, setModelPembelajaran] = useState("Problem-Based Learning (PBL)");
   const [jumlahPertemuan, setJumlahPertemuan] = useState("2 Pertemuan");
@@ -1082,7 +1253,7 @@ function SiPerangkatWorkspace() {
       ? (templateDocs && templateDocs[activeTab]) || ""
       : (supervisiDocs && supervisiDocs[activeTab]) || "";
 
-  const activeTpDropdownList = React.useMemo(() => {
+  const activeTpEntries = React.useMemo(() => {
     try {
       const primaryTpHtml =
         activeDocModeByTab?.tp === "template"
@@ -1093,38 +1264,71 @@ function SiPerangkatWorkspace() {
           ? supervisiDocs?.tp || ""
           : templateDocs?.tp || "";
 
-      const fromPrimary = extractTpListFromHtml(primaryTpHtml);
+      const fromPrimary = extractTpEntriesFromHtml(primaryTpHtml, semester);
       if (Array.isArray(fromPrimary) && fromPrimary.length > 0) {
-        return fromPrimary.map((item) => String(item || "").trim()).filter(Boolean);
+        return fromPrimary;
       }
 
-      const fromSecondary = extractTpListFromHtml(secondaryTpHtml);
+      const fromSecondary = extractTpEntriesFromHtml(secondaryTpHtml, semester);
       if (Array.isArray(fromSecondary) && fromSecondary.length > 0) {
-        return fromSecondary.map((item) => String(item || "").trim()).filter(Boolean);
+        return fromSecondary;
       }
 
       const validStateTps = Array.isArray(tpList)
         ? tpList
-            .map((t) => (typeof t === "string" ? t : typeof t?.text === "string" ? t.text : ""))
-            .filter((t) => isValidTpText(t))
-            .map((t) => String(toDirectKkoSentence(t) || "").trim())
+            .map((t, idx) => {
+              if (t && typeof t === "object" && typeof t.text === "string" && isValidTpText(t.text)) {
+                return {
+                  code: t.code || `TP.${idx + 1}`,
+                  semester: normalizeSingleSemester(t.semester, SEMESTER_GANJIL),
+                  fullText: t.fullText || t.text,
+                  text: String(toDirectKkoSentence(t.text) || "").trim(),
+                };
+              }
+              const str = typeof t === "string" ? t : "";
+              if (!isValidTpText(str)) return null;
+              return {
+                code: `TP.${idx + 1}`,
+                semester: normalizeSingleSemester(semester, SEMESTER_GANJIL),
+                fullText: str,
+                text: String(toDirectKkoSentence(str) || "").trim(),
+              };
+            })
             .filter(Boolean)
         : [];
-      if (validStateTps.length > 0) return validStateTps;
 
-      return parseManualTpLines(manualTpInput)
-        .map((t) => String(toDirectKkoSentence(t) || "").trim())
-        .filter(Boolean);
+      if (validStateTps.length > 0) {
+        if (isAnnualSemester(semester) && validStateTps.length >= 2) {
+          const hasBothSem =
+            validStateTps.some((e) => e.semester === SEMESTER_GANJIL) &&
+            validStateTps.some((e) => e.semester === SEMESTER_GENAP);
+          if (!hasBothSem) {
+            const half = Math.ceil(validStateTps.length / 2);
+            return validStateTps.map((e, idx) => ({
+              ...e,
+              semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
+            }));
+          }
+        }
+        return validStateTps;
+      }
+
+      return parseManualTpEntries(manualTpInput, semester);
     } catch {
       return [];
     }
-  }, [supervisiDocs?.tp, templateDocs?.tp, activeDocModeByTab?.tp, tpList, manualTpInput]);
+  }, [supervisiDocs?.tp, templateDocs?.tp, activeDocModeByTab?.tp, tpList, manualTpInput, semester]);
+
+  const activeTpDropdownList = React.useMemo(
+    () => activeTpEntries.map((item) => item.text).filter(Boolean),
+    [activeTpEntries]
+  );
 
   const safeSelectedTpIndex =
-    activeTpDropdownList.length > 0 &&
+    activeTpEntries.length > 0 &&
     Number.isInteger(selectedTpIndex) &&
     selectedTpIndex >= 0 &&
-    selectedTpIndex < activeTpDropdownList.length
+    selectedTpIndex < activeTpEntries.length
       ? selectedTpIndex
       : 0;
 
@@ -1141,6 +1345,28 @@ function SiPerangkatWorkspace() {
       // Abaikan jika quota penuh
     }
   }, [localProjects]);
+
+  function handleSemesterChange(newSemester) {
+    setSemester(newSemester);
+    if (isAnnualSemester(newSemester)) {
+      if (Number(jumlahTp) < 8) {
+        setJumlahTp("8");
+      }
+      if (
+        !alokasiWaktu.trim() ||
+        alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM ||
+        !/per\s*semester/i.test(alokasiWaktu)
+      ) {
+        setAlokasiWaktu(DEFAULT_ALOKASI_TAHUNAN);
+      }
+      setPromesScope("both");
+    } else {
+      if (alokasiWaktu.trim() === DEFAULT_ALOKASI_TAHUNAN) {
+        setAlokasiWaktu(DEFAULT_ALOKASI_1_SEM);
+      }
+      setPromesScope(newSemester === SEMESTER_GENAP ? "sem2" : "sem1");
+    }
+  }
 
   function buildProjectSnapshot(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
     const sDocs = { ...EMPTY_DOCS(), ...(overrideSupervisi || supervisiDocs) };
@@ -1176,6 +1402,7 @@ function SiPerangkatWorkspace() {
       fase,
       kelas,
       semester,
+      promesScope,
       alokasiWaktu,
       mataPelajaran,
       cp,
@@ -1231,7 +1458,6 @@ function SiPerangkatWorkspace() {
 
   function handleLoadLocalProject(proj) {
     if (!proj) return;
-    // Amankan dulu pekerjaan yang sedang terbuka sebelum berpindah proyek
     autoSaveCurrentProjectToLocal();
 
     setCurrentProjectId(proj.id || `proj_${Date.now()}`);
@@ -1245,6 +1471,7 @@ function SiPerangkatWorkspace() {
     if (proj.fase) setFase(proj.fase);
     if (proj.kelas) setKelas(proj.kelas);
     if (proj.semester) setSemester(proj.semester);
+    if (proj.promesScope) setPromesScope(proj.promesScope);
     if (proj.alokasiWaktu) setAlokasiWaktu(proj.alokasiWaktu);
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
@@ -1319,6 +1546,7 @@ function SiPerangkatWorkspace() {
   useEffect(() => {
     try {
       const savedDraft =
+        safeLocalGet("siperangkat_v14_3_draft") ||
         safeLocalGet("siperangkat_v10_draft") ||
         safeLocalGet("siperangkat_v9_draft") ||
         safeLocalGet("siperangkat_v8_draft") ||
@@ -1338,6 +1566,17 @@ function SiPerangkatWorkspace() {
         if (parsed.fase) setFase(parsed.fase);
         if (parsed.kelas) setKelas(parsed.kelas);
         if (parsed.semester) setSemester(parsed.semester);
+        if (parsed.promesScope) {
+          setPromesScope(parsed.promesScope);
+        } else if (parsed.semester) {
+          setPromesScope(
+            isAnnualSemester(parsed.semester)
+              ? "both"
+              : parsed.semester === SEMESTER_GENAP
+              ? "sem2"
+              : "sem1"
+          );
+        }
         if (parsed.alokasiWaktu) setAlokasiWaktu(parsed.alokasiWaktu);
         if (parsed.mataPelajaran !== undefined) setMataPelajaran(parsed.mataPelajaran);
         if (parsed.cp !== undefined) setCp(parsed.cp);
@@ -1366,12 +1605,13 @@ function SiPerangkatWorkspace() {
           setTemplateFileNames({ ...EMPTY_TEMPLATES(), ...parsed.templateFileNames });
         }
 
+        const restoredSem = parsed.semester || SEMESTER_GANJIL;
         const restoredSupervisiTp = parsed.supervisiDocs?.tp || "";
         const restoredTemplateTp = parsed.templateDocs?.tp || "";
         const reExtracted =
-          extractTpListFromHtml(restoredSupervisiTp).length > 0
-            ? extractTpListFromHtml(restoredSupervisiTp)
-            : extractTpListFromHtml(restoredTemplateTp);
+          extractTpListFromHtml(restoredSupervisiTp, restoredSem).length > 0
+            ? extractTpListFromHtml(restoredSupervisiTp, restoredSem)
+            : extractTpListFromHtml(restoredTemplateTp, restoredSem);
 
         if (reExtracted.length > 0) {
           setTpList(reExtracted.map((item) => toDirectKkoSentence(item)));
@@ -1414,7 +1654,7 @@ function SiPerangkatWorkspace() {
       };
 
       safeLocalSet(
-        "siperangkat_v10_draft",
+        "siperangkat_v14_3_draft",
         JSON.stringify({
           namaSekolah,
           kotaSekolah,
@@ -1426,6 +1666,7 @@ function SiPerangkatWorkspace() {
           fase,
           kelas,
           semester,
+          promesScope,
           alokasiWaktu,
           mataPelajaran,
           cp,
@@ -1467,6 +1708,7 @@ function SiPerangkatWorkspace() {
     fase,
     kelas,
     semester,
+    promesScope,
     alokasiWaktu,
     mataPelajaran,
     cp,
@@ -1585,19 +1827,22 @@ function SiPerangkatWorkspace() {
   }
 
   function handleSaveCurrentTpToArchive() {
-    const currentTps = getResolvedTpList();
-    if (currentTps.length === 0) {
+    const currentEntries = getResolvedTpEntries();
+    if (currentEntries.length === 0) {
       notify("error", "Belum ada daftar TP aktif untuk disimpan ke Arsip TP Fase.");
       return;
     }
     const existingTexts = new Set(arsipTpFase.map((item) => item.text.toLowerCase()));
-    const newEntries = currentTps
-      .map((raw) => toDirectKkoSentence(raw))
-      .filter((t) => t && !existingTexts.has(t.toLowerCase()))
-      .map((t, idx) => ({
+    const newEntries = currentEntries
+      .map((entry) => ({
+        text: toDirectKkoSentence(entry.text),
+        sem: entry.semester || normalizeSingleSemester(semester, SEMESTER_GANJIL),
+      }))
+      .filter((item) => item.text && !existingTexts.has(item.text.toLowerCase()))
+      .map((item, idx) => ({
         id: `${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-        text: t,
-        label: `${kelas} • ${semester}${mataPelajaran ? ` (${mataPelajaran})` : ""}`,
+        text: item.text,
+        label: `${kelas} • ${item.sem}${mataPelajaran ? ` (${mataPelajaran})` : ""}`,
       }));
 
     if (newEntries.length === 0) {
@@ -1623,13 +1868,14 @@ function SiPerangkatWorkspace() {
   }
 
   function handleApplyManualTp() {
-    const parsed = parseManualTpLines(manualTpInput);
-    if (parsed.length === 0) {
+    const parsedEntries = parseManualTpEntries(manualTpInput, semester);
+    if (parsedEntries.length === 0) {
       notify("error", "Tuliskan minimal satu baris Tujuan Pembelajaran (TP) pada kotak TP Manual.");
       return;
     }
 
-    const kkoDirectList = parsed.map((line) => toDirectKkoSentence(line));
+    const annual = isAnnualSemester(semester);
+    const kkoDirectList = parsedEntries.map((item) => item.text);
     setTpList(kkoDirectList);
     setSelectedTpIndex(0);
 
@@ -1643,8 +1889,14 @@ function SiPerangkatWorkspace() {
     const mapelSafe = escapeHtml(mataPelajaran.trim() || "-");
     const faseSafe = escapeHtml(fase);
     const kelasSafe = escapeHtml(kelas);
-    const semesterSafe = escapeHtml(semester);
-    const alokasiSafe = escapeHtml(alokasiWaktu);
+    const semesterIdentitasSafe = escapeHtml(
+      annual ? `${SEMESTER_GANJIL} & ${SEMESTER_GENAP}` : semester
+    );
+    const alokasiSafe = escapeHtml(
+      annual && alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM
+        ? DEFAULT_ALOKASI_TAHUNAN
+        : alokasiWaktu
+    );
     const kotaSafe = escapeHtml(kotaSekolah.trim() || "....................");
     const lingkupDefault = escapeHtml(
       ruangLingkup1.trim() || mataPelajaran.trim() || "Sesuai Ruang Lingkup Materi"
@@ -1663,22 +1915,35 @@ function SiPerangkatWorkspace() {
       ? `NIP/NUPTK. ${escapeHtml(nipGuru.trim())}`
       : "NIP/NUPTK. ........................................";
 
-    const rowsHtml = parsed
+    const sem1Count = parsedEntries.filter((e) => e.semester === SEMESTER_GANJIL).length;
+    const sem2Count = parsedEntries.filter((e) => e.semester === SEMESTER_GENAP).length;
+
+    const rowsHtml = parsedEntries
       .map(
-        (tpText, i) => `
+        (entry, i) => `
         <tr>
+          ${annual ? `<td><strong>${escapeHtml(entry.semester)}</strong></td>` : ""}
           <td><strong>TP.${i + 1}</strong></td>
           <td>${lingkupDefault}</td>
           <td>Sesuai Rumusan TP</td>
-          <td>${escapeHtml(tpText)}</td>
-          <td>${escapeHtml(kkoDirectList[i])}</td>
+          <td>${escapeHtml(entry.fullText)}</td>
+          <td>${escapeHtml(entry.text)}</td>
           <td>${dimensiLabel}</td>
         </tr>`
       )
       .join("");
 
+    const summaryRowHtml = annual
+      ? `
+        <tr>
+          <td colspan="7" style="background:#f1f5f9;font-weight:bold;">
+            Rekapitulasi Distribusi Tahunan: ${sem1Count} Butir TP (${SEMESTER_GANJIL}) + ${sem2Count} Butir TP (${SEMESTER_GENAP}) = Total ${parsedEntries.length} Butir TP
+          </td>
+        </tr>`
+      : "";
+
     const manualTpDocHtml = `
-      <h2>DAFTAR TUJUAN PEMBELAJARAN (TP) MANUAL<small>Tahun Pelajaran ${tahunSafe} — ${sekolahSafe}</small></h2>
+      <h2>DAFTAR TUJUAN PEMBELAJARAN (TP) MANUAL${annual ? " — PROGRAM TAHUNAN (2 SEMESTER)" : ""}<small>Tahun Pelajaran ${tahunSafe} — ${sekolahSafe}</small></h2>
       <table>
         <tbody>
           <tr>
@@ -1703,7 +1968,7 @@ function SiPerangkatWorkspace() {
           </tr>
           <tr>
             <th>Fase / Kelas / Semester</th>
-            <td>${faseSafe} / ${kelasSafe} / ${semesterSafe}</td>
+            <td>${faseSafe} / ${kelasSafe} / ${semesterIdentitasSafe}</td>
           </tr>
           <tr>
             <th>Alokasi Waktu</th>
@@ -1719,15 +1984,16 @@ function SiPerangkatWorkspace() {
       <table>
         <thead>
           <tr>
+            ${annual ? `<th style="width:13%">Semester</th>` : ""}
             <th style="width:8%">Kode TP</th>
-            <th style="width:15%">Lingkup Materi</th>
-            <th style="width:13%">Kompetensi</th>
-            <th style="width:23%">Rumusan Tujuan Pembelajaran (TP)</th>
-            <th style="width:25%">Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)</th>
-            <th style="width:16%">Dimensi Profil Lulusan</th>
+            <th style="width:${annual ? "13%" : "15%"}">Lingkup Materi</th>
+            <th style="width:${annual ? "12%" : "13%"}">Kompetensi (KKO)</th>
+            <th style="width:${annual ? "20%" : "23%"}">Rumusan TP Lengkap</th>
+            <th style="width:${annual ? "20%" : "25%"}">TP Ringkas (Dimulai Langsung KKO)</th>
+            <th style="width:${annual ? "14%" : "16%"}">Dimensi Profil Lulusan</th>
           </tr>
         </thead>
-        <tbody>${rowsHtml}</tbody>
+        <tbody>${rowsHtml}${summaryRowHtml}</tbody>
       </table>
       <table style="margin-top:20px;">
         <tbody>
@@ -1745,7 +2011,9 @@ function SiPerangkatWorkspace() {
     autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, kkoDirectList);
     notify(
       "success",
-      `${parsed.length} butir TP manual berhasil diterapkan & otomatis tersimpan ke daftar pekerjaan!`
+      annual
+        ? `${parsedEntries.length} butir TP manual otomatis dibagi (${sem1Count} TP Semester 1 + ${sem2Count} TP Semester 2) & tersimpan!`
+        : `${parsedEntries.length} butir TP manual berhasil diterapkan & otomatis tersimpan ke daftar pekerjaan!`
     );
   }
 
@@ -1796,7 +2064,7 @@ function SiPerangkatWorkspace() {
       setTemplateDocs(updated);
       let nextTps = tpList;
       if (activeTab === "tp") {
-        const parsed = extractTpListFromHtml(editedHtml);
+        const parsed = extractTpListFromHtml(editedHtml, semester);
         if (parsed.length > 0) {
           nextTps = parsed;
           setTpList(parsed);
@@ -1809,7 +2077,7 @@ function SiPerangkatWorkspace() {
       setSupervisiDocs(updated);
       let nextTps = tpList;
       if (activeTab === "tp") {
-        const parsed = extractTpListFromHtml(editedHtml);
+        const parsed = extractTpListFromHtml(editedHtml, semester);
         if (parsed.length > 0) {
           nextTps = parsed;
           setTpList(parsed);
@@ -1820,20 +2088,45 @@ function SiPerangkatWorkspace() {
     }
   }
 
-  function getResolvedTpList() {
-    if (Array.isArray(activeTpDropdownList) && activeTpDropdownList.length > 0) {
-      return activeTpDropdownList;
+  function getResolvedTpEntries() {
+    if (Array.isArray(activeTpEntries) && activeTpEntries.length > 0) {
+      return activeTpEntries;
     }
     const activeTpHtml =
       activeDocModeByTab.tp === "template"
         ? templateDocs.tp || supervisiDocs.tp
         : supervisiDocs.tp || templateDocs.tp;
-    const fromHtml = extractTpListFromHtml(activeTpHtml);
+    const fromHtml = extractTpEntriesFromHtml(activeTpHtml, semester);
     if (fromHtml.length > 0) return fromHtml;
     if (Array.isArray(tpList) && tpList.length > 0) {
-      return tpList.filter((t) => isValidTpText(t)).map((t) => toDirectKkoSentence(t));
+      const valid = tpList.filter((t) => isValidTpText(t));
+      const half = Math.ceil(valid.length / 2);
+      return valid.map((t, idx) => ({
+        code: `TP.${idx + 1}`,
+        semester: isAnnualSemester(semester)
+          ? idx < half
+            ? SEMESTER_GANJIL
+            : SEMESTER_GENAP
+          : normalizeSingleSemester(semester, SEMESTER_GANJIL),
+        fullText: t,
+        text: toDirectKkoSentence(t),
+      }));
     }
-    return parseManualTpLines(manualTpInput).map((t) => toDirectKkoSentence(t));
+    return parseManualTpEntries(manualTpInput, semester);
+  }
+
+  function getResolvedTpList() {
+    return getResolvedTpEntries().map((item) => item.text);
+  }
+
+  function formatTpEntriesForPrompt(entries) {
+    if (!entries || entries.length === 0) return "";
+    return entries
+      .map(
+        (item, idx) =>
+          `  ${item.code || `TP.${idx + 1}`} [${item.semester || SEMESTER_GANJIL}]: ${toDirectKkoSentence(item.text)}`
+      )
+      .join("\n");
   }
 
   function buildCommonContext(forTabId = activeTab) {
@@ -1854,13 +2147,17 @@ function SiPerangkatWorkspace() {
       ? `NIP/NUPTK. ${nipKepsek.trim()}`
       : "NIP/NUPTK. ........................................";
 
-    const resolvedTps =
-      forTabId === "tp" ? parseManualTpLines(manualTpInput) : getResolvedTpList();
+    const annual = isAnnualSemester(semester);
+    const semesterLabel = annual ? `${SEMESTER_GANJIL} & ${SEMESTER_GENAP} (Tahunan)` : semester;
+
+    const resolvedEntries =
+      forTabId === "tp"
+        ? parseManualTpEntries(manualTpInput, semester)
+        : getResolvedTpEntries();
+
     const tpContextSection =
-      resolvedTps.length > 0
-        ? `\n- Daftar Tujuan Pembelajaran (TP) Aktif yang Harus Dijadikan Acuan Utama:\n${resolvedTps
-            .map((t, idx) => `  TP.${idx + 1}: ${t}`)
-            .join("\n")}`
+      resolvedEntries.length > 0
+        ? `\n- Daftar Tujuan Pembelajaran (TP) Aktif beserta Pembagian Semesternya:\n${formatTpEntriesForPrompt(resolvedEntries)}`
         : "";
 
     const combinedForbiddenTp = [
@@ -1880,7 +2177,7 @@ IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Guru Penyusun: ${namaGuru || "Guru Mata Pelajaran"} (${nipGuruText})
 - Kepala Satuan Pendidikan: ${kepsekNamaText} (${nipKepsekText})
 - Mata Pelajaran: ${mataPelajaran || "Mata Pelajaran"}
-- Fase / Kelas / Semester: ${fase} / ${kelas} / ${semester}
+- Fase / Kelas / Semester: ${fase} / ${kelas} / ${semesterLabel}
 - Alokasi Waktu: ${alokasiWaktu}
 - Fokus Lingkup Materi: ${lingkupList.length > 0 ? lingkupList.join("; ") : "Sesuai Capaian Pembelajaran"}
 - Daftar TP & Materi Kelas/Semester Sebelumnya (WAJIB DIHINDARI — JANGAN DIULANG BAIK REDAKSI MAUPUN MAKNA SERUPA): ${combinedForbiddenTp || "Tidak ada"}
@@ -1911,6 +2208,7 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
 
   function buildSupervisiPrompt(tabId, commonCtx) {
     const isStudentDoc = tabId === "lkpd";
+    const annual = isAnnualSemester(semester);
     const gayaBahasaInstruksi = isStudentDoc
       ? `- Gaya Bahasa LKPD Siswa (Ramah Anak / Sesuai Usia Peserta Didik ${kelas} / ${fase}):
   * Gunakan bahasa Indonesia yang baku, hangat, sopan, jelas, dan komunikatif sesuai tingkat usia peserta didik pada ${kelas} (${fase}) sehingga siswa mudah memahami petunjuk maupun soal tanpa bingung.
@@ -1938,23 +2236,61 @@ ${commonCtx}
 `.trim();
 
     const sigBlock = buildSignatureBlock();
-    const effectiveTps = getResolvedTpList();
+    const effectiveEntries = getResolvedTpEntries();
 
     if (tabId === "tp") {
-      const manualLinesCount = parseManualTpLines(manualTpInput).length;
-      const requestedCount = Number(jumlahTp) || 4;
+      const manualEntries = parseManualTpEntries(manualTpInput, semester);
+      const manualLinesCount = manualEntries.length;
+      const requestedCount = Number(jumlahTp) || (annual ? 8 : 4);
       const targetCount = manualLinesCount > 0 ? manualLinesCount : requestedCount;
+      const sem1Target = Math.ceil(targetCount / 2);
+      const sem2Target = targetCount - sem1Target;
+
       const manualRule =
         manualLinesCount > 0
-          ? `wajib mempertahankan seluruh ${manualLinesCount} butir TP Manual yang dicantumkan Guru di atas`
-          : `ABAikan jumlah TP dari percobaan sebelumnya jika berbeda; hasil akhir tabel B WAJIB berjumlah TEPAT ${targetCount} baris (TP.1 sampai TP.${targetCount} saja — dilarang keras membuat TP.${targetCount + 1} atau lebih meskipun elemen CP lebih banyak, gabungkan elemen CP secara proporsional ke dalam ${targetCount} butir TP tersebut)`;
+          ? `wajib mempertahankan seluruh ${manualLinesCount} butir TP Manual beserta pembagian semesternya yang dicantumkan Guru di atas`
+          : `ABAIKAN jumlah TP dari percobaan sebelumnya jika berbeda; hasil akhir tabel B WAJIB berjumlah TEPAT ${targetCount} baris (TP.1 sampai TP.${targetCount} saja — dilarang keras membuat TP.${targetCount + 1} atau lebih meskipun elemen CP lebih banyak, gabungkan elemen CP secara proporsional ke dalam ${targetCount} butir TP tersebut)`;
+
+      const semesterIdentitasVal = annual
+        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
+        : escapeHtml(semester);
+      const alokasiIdentitasVal = escapeHtml(
+        annual && alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM
+          ? DEFAULT_ALOKASI_TAHUNAN
+          : alokasiWaktu
+      );
+
+      const matriksSectionInstruksi = annual
+        ? `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP) — Struktur Tahunan (Semester 1 &amp; 2)</h3>:
+   ATURAN JUMLAH & PEMBAGIAN SEMESTER MUTLAK:
+   - Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase).
+   - Bagi secara berurutan dan proporsional untuk 1 tahun ajaran:
+     * **${SEMESTER_GANJIL}**: TP.1 sampai dengan TP.${sem1Target} (${sem1Target} butir TP — fondasi konsep awal tahun ajaran).
+     * **${SEMESTER_GENAP}**: TP.${sem1Target + 1} sampai dengan TP.${targetCount} (${sem2Target} butir TP — pengembangan & pendalaman materi semester genap).
+   - Sajikan dalam tabel **7 kolom** menyerupai struktur Prota dengan <thead> dan <tbody> dan urutan kolom PERSIS sebagai berikut:
+     1. <strong>Semester</strong> (tulis jelas "${SEMESTER_GANJIL}" untuk TP.1–TP.${sem1Target} dan "${SEMESTER_GENAP}" untuk TP.${sem1Target + 1}–TP.${targetCount})
+     2. <strong>Kode TP</strong> (TP.1 s.d. TP.${targetCount})
+     3. <strong>Lingkup Materi</strong>
+     4. <strong>Kompetensi (KKO)</strong>
+     5. <strong>Rumusan TP Lengkap</strong> (rumusan lengkap operasional memuat subjek peserta didik + kompetensi + lingkup materi)
+     6. <strong>TP Ringkas (Dimulai Langsung KKO)</strong> (WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL / KKO di awal kalimat tanpa awalan "Peserta didik mampu/dapat...")
+     7. <strong>Dimensi Profil Lulusan</strong>
+   - Cantumkan baris rekapitulasi ringkas di paling bawah tabel: <strong>Total Distribusi Tahunan: ${sem1Target} TP (${SEMESTER_GANJIL}, 36 JP) + ${sem2Target} TP (${SEMESTER_GENAP}, 36 JP) = ${targetCount} Butir TP (72 JP / Tahun)</strong>.`
+        : `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>:
+   ATURAN JUMLAH MUTLAK: Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase) dalam tabel 6 kolom dengan <thead> dan <tbody>:
+   - Kode TP (TP.1 s.d. TP.${targetCount})
+   - Lingkup Materi / Topik Esensial
+   - Kompetensi & Level Kognitif (KKO)
+   - Rumusan Tujuan Pembelajaran (TP) — rumusan lengkap operasional (boleh berpola ABCD atau memuat subjek peserta didik + kompetensi + lingkup materi)
+   - Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO) — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..." (contoh: "Mengidentifikasi kosakata benda di dalam kelas secara tepat sesuai konteks gambar.")
+   - Dimensi Profil Lulusan & Fokus Pengalaman Belajar`;
 
       return `${personaInstruksi}
 
-SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)
+SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
 Struktur Wajib:
 1. Judul Utama:
-   <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
+   <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
 2. Tabel Identitas Dokumen:
    WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
    <table>
@@ -1981,11 +2317,11 @@ Struktur Wajib:
        </tr>
        <tr>
          <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semester}</td>
+         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
        </tr>
        <tr>
          <th>Alokasi Waktu</th>
-         <td>${alokasiWaktu}</td>
+         <td>${alokasiIdentitasVal}</td>
        </tr>
        <tr>
          <th>Dimensi Profil Lulusan</th>
@@ -1995,14 +2331,7 @@ Struktur Wajib:
    </table>
 3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>:
    Cantumkan dasar regulasi Kurikulum Merdeka Kemendikdasmen & Keputusan Kepala BSKAP tentang CP, lalu sajikan tabel 3 kolom (Elemen CP | Deskripsi Capaian Pembelajaran | Kompetensi Inti & Konten Esensial).
-4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>:
-   ATURAN JUMLAH MUTLAK: Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase) dalam tabel 6 kolom dengan <thead> dan <tbody>:
-   - Kode TP (TP.1 s.d. TP.${targetCount})
-   - Lingkup Materi / Topik Esensial
-   - Kompetensi & Level Kognitif (KKO)
-   - Rumusan Tujuan Pembelajaran (TP) — rumusan lengkap operasional (boleh berpola ABCD atau memuat subjek peserta didik + kompetensi + lingkup materi)
-   - Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO) — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..." (contoh: "Mengidentifikasi kosakata benda di dalam kelas secara tepat sesuai konteks gambar.")
-   - Dimensi Profil Lulusan & Fokus Pengalaman Belajar
+${matriksSectionInstruksi}
 5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>:
    Jabarkan seluruh ${targetCount} TP dalam tabel 3 kolom (Kode TP | Penerapan Prinsip Berkesadaran &amp; Bermakna | Penerapan Prinsip Menggembirakan).
 6. ${sigBlock}`;
@@ -2010,18 +2339,33 @@ Struktur Wajib:
 
     if (tabId === "atp") {
       const tpRef =
-        effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
+        effectiveEntries.length > 0
+          ? formatTpEntriesForPrompt(effectiveEntries)
           : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
+      const semesterIdentitasVal = annual
+        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
+        : escapeHtml(semester);
+
+      const annualAtpRule = annual
+        ? `
+   - Karena mode **Semester 1 & 2 (Tahunan)** aktif, pastikan seluruh TP dari **${SEMESTER_GANJIL}** dipetakan terlebih dahulu secara berurutan, diikuti seluruh TP dari **${SEMESTER_GENAP}**.
+   - Sertakan penanda semester yang jelas (misal kolom <strong>Semester</strong> di posisi paling kiri tabel ATP sehingga menjadi 7 kolom, atau label semester tegas pada kolom Kode TP).
+   - Hitung alokasi JP setiap TP secara cermat dan cantumkan **3 baris rekapitulasi** di bagian paling bawah tabel:
+     1. <strong>Subtotal Alokasi Waktu ${SEMESTER_GANJIL}</strong> (misal 36 JP sesuai ${alokasiWaktu})
+     2. <strong>Subtotal Alokasi Waktu ${SEMESTER_GENAP}</strong> (misal 36 JP sesuai ${alokasiWaktu})
+     3. <strong>Total Alokasi Waktu Setahun (${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP})</strong> (misal 72 JP)`
+        : `
+   - Hitung secara cermat dan cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di baris paling bawah tabel yang tepat sama dengan ${alokasiWaktu}.`;
+
       return `${personaInstruksi}
 
 DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM ATP:
 ${tpRef}
 
-SUSUN DOKUMEN LENGKAP: ALUR TUJUAN PEMBELAJARAN (ATP)
+SUSUN DOKUMEN LENGKAP: ALUR TUJUAN PEMBELAJARAN (ATP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
 Struktur Wajib:
 1. Judul Utama:
-   <h2>ALUR TUJUAN PEMBELAJARAN (ATP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
+   <h2>ALUR TUJUAN PEMBELAJARAN (ATP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
 2. Tabel Identitas Dokumen:
    WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
    <table>
@@ -2048,11 +2392,11 @@ Struktur Wajib:
        </tr>
        <tr>
          <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semester}</td>
+         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
        </tr>
        <tr>
          <th>Total Alokasi Waktu</th>
-         <td>${alokasiWaktu}</td>
+         <td>${escapeHtml(alokasiWaktu)}</td>
        </tr>
        <tr>
          <th>Dimensi Profil Lulusan</th>
@@ -2063,30 +2407,43 @@ Struktur Wajib:
 3. <h3>A. Rasional Pengurutan Alur &amp; Acuan Regulasi</h3>:
    Jelaskan prinsip pengurutan TP (dari konkret ke abstrak / dari dasar ke kompleks / prosedural) sesuai Panduan Pembelajaran dan Asesmen (PPA) & Permendikbudristek No. 16 Tahun 2022.
 4. <h3>B. Matriks Alur Tujuan Pembelajaran (ATP)</h3>:
-   Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel 6 kolom dengan <thead> dan <tbody>:
-   - Urutan Alur & Kode TP
+   Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel lengkap dengan <thead> dan <tbody>:
+   - ${annual ? "Semester (Semester 1 (Ganjil) / Semester 2 (Genap)) &amp; " : ""}Urutan Alur / Kode TP
    - Rumusan Tujuan Pembelajaran (TP)
    - Materi Pokok & Konteks Kehidupan Nyata
    - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
    - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
-   - Alokasi Waktu (JP) — hitung secara cermat dan cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di baris paling bawah tabel yang tepat sama dengan ${alokasiWaktu}.
+   - Alokasi Waktu (JP)${annualAtpRule}
 5. ${sigBlock}`;
     }
 
     if (tabId === "prota") {
       const tpRef =
-        effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
+        effectiveEntries.length > 0
+          ? formatTpEntriesForPrompt(effectiveEntries)
           : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
       const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
+
+      const hasBothSemestersInTp =
+        effectiveEntries.some((e) => e.semester === SEMESTER_GANJIL) &&
+        effectiveEntries.some((e) => e.semester === SEMESTER_GENAP);
+
       const arsipRef =
         arsipTpFase.length > 0
           ? arsipTpFase.map((item, idx) => `- [${item.label}] ${item.text}`).join("\n")
-          : "Tidak ada data arsip semester lain (petakan sisa lingkup materi CP kelas secara proporsional untuk semester pasangannya).";
+          : "Tidak ada data arsip semester lain.";
+
+      const distribusiInstruction =
+        annual || hasBothSemestersInTp
+          ? `ATURAN SINKRONISASI 1-BANDING-1 MUTLAK DENGAN TAB 1 (TP):
+   - Daftar TP acuan di atas SUDAH mencakup lengkap TP untuk **${SEMESTER_GANJIL}** dan **${SEMESTER_GENAP}** dari Tab 1.
+   - WAJIB mengambil seluruh TP Semester 1 dan Semester 2 secara **1-banding-1 (sama persis kode TP, pembagian semester, dan rumusannya)** dari Tab 1 tanpa perlu mengarang, menambah, atau mengurangi butir TP!
+   - Cantumkan baris rekapitulasi <strong>Subtotal JP ${SEMESTER_GANJIL}</strong>, <strong>Subtotal JP ${SEMESTER_GENAP}</strong>, dan <strong>Jumlah Total JP Setahun</strong> di bagian bawah tabel.`
+          : `Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi CP kelas ${kelas} secara proporsional, lalu cantumkan baris rekapitulasi <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.`;
 
       return `${personaInstruksi}
 
-DAFTAR TP AKTIF (${semester}):
+DAFTAR TP AKTIF DARI TAB 1:
 ${tpRef}
 KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan dan alokasi JP tiap TP"}
 ARSIP TP SEMESTER LAIN (JIKA ADA):
@@ -2122,11 +2479,11 @@ Struktur Wajib:
        </tr>
        <tr>
          <th>Fase / Kelas</th>
-         <td>${fase} / ${kelas}</td>
+         <td>${fase} / ${kelas} (${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP})</td>
        </tr>
        <tr>
          <th>Alokasi Waktu</th>
-         <td>${alokasiWaktu} per Semester</td>
+         <td>${escapeHtml(alokasiWaktu)}</td>
        </tr>
        <tr>
          <th>Dimensi Profil Lulusan</th>
@@ -2135,49 +2492,60 @@ Struktur Wajib:
      </tbody>
    </table>
 3. <h3>A. Perhitungan Minggu Efektif &amp; Alokasi Jam Pelajaran (JP) Setahun</h3>:
-   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember) dan Semester 2 (Genap: Januari–Juni) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif (selaraskan dengan ${alokasiWaktu} per semester dan struktur kurikulum Permendikbudristek No. 12 Tahun 2024).
+   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember) dan Semester 2 (Genap: Januari–Juni) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif (selaraskan dengan ${alokasiWaktu} dan struktur kurikulum Permendikbudristek No. 12 Tahun 2024).
 4. <h3>B. Matriks Distribusi Program Tahunan (Semester 1 &amp; Semester 2)</h3>:
    Sajikan tabel 6 kolom lengkap dengan <thead> dan <tbody>:
-   - Semester (Semester 1 / Ganjil & Semester 2 / Genap)
+   - Semester (${SEMESTER_GANJIL} & ${SEMESTER_GENAP})
    - Kode TP
    - Rumusan Tujuan Pembelajaran (TP)
    - Ruang Lingkup Materi / Pokok Bahasan
    - Alokasi Waktu (JP)
    - Keterangan / Perkiraan Bulan Pelaksanaan
-   Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi CP kelas ${kelas} secara proporsional, lalu cantumkan baris rekapitulasi <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.
+   ${distribusiInstruction}
 5. ${sigBlock}`;
     }
 
     if (tabId === "promes") {
-      const tpRef =
-        effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
-          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
       const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
       const protaContext = summarizeHtmlText(supervisiDocs.prota || templateDocs.prota, 1500);
-      const isGenap = semester.toLowerCase().includes("genap") || semester.includes("2");
-      const bulanList = isGenap
-        ? "Januari, Februari, Maret, April, Mei, Juni"
-        : "Juli, Agustus, September, Oktober, November, Desember";
 
-      return `${personaInstruksi}
+      const effectiveScope = promesScope || (annual ? "both" : semester === SEMESTER_GENAP ? "sem2" : "sem1");
 
-DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM PROMES (${semester}):
-${tpRef}
+      const sem1Entries = effectiveEntries.filter((e) => e.semester === SEMESTER_GANJIL);
+      const sem2Entries = effectiveEntries.filter((e) => e.semester === SEMESTER_GENAP);
+
+      if (effectiveScope === "both") {
+        const tpSem1Ref =
+          sem1Entries.length > 0
+            ? formatTpEntriesForPrompt(sem1Entries)
+            : formatTpEntriesForPrompt(effectiveEntries);
+        const tpSem2Ref =
+          sem2Entries.length > 0
+            ? formatTpEntriesForPrompt(sem2Entries)
+            : "Lanjutkan TP Semester 2 dari daftar TP aktif";
+
+        return `${personaInstruksi}
+
+DAFTAR TP SEMESTER 1 (GANJIL — JULI–DESEMBER) DARI TAB 1:
+${tpSem1Ref}
+
+DAFTAR TP SEMESTER 2 (GENAP — JANUARI–JUNI) DARI TAB 1:
+${tpSem2Ref}
+
 KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan alur dan alokasi JP"}
 KONTEKS PROTA SEBELUMNYA (JIKA ADA): ${protaContext || "Selaraskan distribusi alokasi JP semester"}
 
-SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES)
+SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES) LENGKAP 2 SEMESTER (JULI–JUNI)
 Struktur Wajib:
 1. Judul Utama:
-   <h2>PROGRAM SEMESTER (PROMES)<small>${semester} Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
+   <h2>PROGRAM SEMESTER (PROMES) LENGKAP 2 SEMESTER<small>${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP} — Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
 2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini:
    <table>
      <tbody>
        <tr>
          <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">PROMES-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+         <td style="width:72%">PROMES-TAHUNAN-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
        </tr>
        <tr>
          <th>Penyusun &amp; NIP</th>
@@ -2197,11 +2565,88 @@ Struktur Wajib:
        </tr>
        <tr>
          <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semester}</td>
+         <td>${fase} / ${kelas} / ${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}</td>
+       </tr>
+       <tr>
+         <th>Alokasi Waktu</th>
+         <td>${escapeHtml(alokasiWaktu)}</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
+3. <h3>BAGIAN I: PROGRAM SEMESTER 1 (GANJIL — JULI s.d. DESEMBER ${tahunPelajaran.split("/")[0] || "2026"})</h3>:
+   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli, Agustus, September, Oktober, November, Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1</strong>.
+   - Sub-tabel I.B: Matriks Sebaran Program Semester 1 (Juli–Desember) yang memetakan SELURUH TP Semester 1 di atas ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAS, Cadangan/Pengayaan, dan baris <strong>Total JP Semester 1</strong>.
+4. <h3>BAGIAN II: PROGRAM SEMESTER 2 (GENAP — JANUARI s.d. JUNI ${tahunPelajaran.split("/")[1] || "2027"})</h3>:
+   - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari, Februari, Maret, April, Mei, Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2</strong>.
+   - Sub-tabel II.B: Matriks Sebaran Program Semester 2 (Januari–Juni) yang memetakan SELURUH TP Semester 2 di atas ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAT/UKK, Cadangan/Pengayaan, serta baris <strong>Total JP Semester 2</strong> dan <strong>Rekapitulasi Total JP Setahun</strong>.
+5. ${sigBlock}`;
+      }
+
+      const isGenap = effectiveScope === "sem2";
+      const targetSemLabel = isGenap ? SEMESTER_GENAP : SEMESTER_GANJIL;
+      const scopedEntries = isGenap
+        ? sem2Entries.length > 0
+          ? sem2Entries
+          : effectiveEntries
+        : sem1Entries.length > 0
+        ? sem1Entries
+        : effectiveEntries;
+
+      const tpRef =
+        scopedEntries.length > 0
+          ? formatTpEntriesForPrompt(scopedEntries)
+          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
+
+      const bulanList = isGenap
+        ? "Januari, Februari, Maret, April, Mei, Juni"
+        : "Juli, Agustus, September, Oktober, November, Desember";
+
+      return `${personaInstruksi}
+
+DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM PROMES (${targetSemLabel}):
+${tpRef}
+KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan alur dan alokasi JP"}
+KONTEKS PROTA SEBELUMNYA (JIKA ADA): ${protaContext || "Selaraskan distribusi alokasi JP semester"}
+
+SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES) — ${targetSemLabel}
+Struktur Wajib:
+1. Judul Utama:
+   <h2>PROGRAM SEMESTER (PROMES)<small>${targetSemLabel} Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">PROMES-${isGenap ? "S2" : "S1"}-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${targetSemLabel}</td>
        </tr>
        <tr>
          <th>Alokasi Waktu Semester</th>
-         <td>${alokasiWaktu}</td>
+         <td>${escapeHtml(alokasiWaktu)}</td>
        </tr>
        <tr>
          <th>Dimensi Profil Lulusan</th>
@@ -2210,32 +2655,42 @@ Struktur Wajib:
      </tbody>
    </table>
 3. <h3>A. Rincian Minggu Efektif &amp; Alokasi Waktu (${bulanList})</h3>:
-   Sajikan tabel 5 kolom (Bulan | Jumlah Minggu | Minggu Tidak Efektif &amp; Keterangan | Minggu Efektif | Jumlah JP Efektif) untuk seluruh bulan pada ${semester} (${bulanList}) beserta baris <strong>Total Minggu Efektif &amp; Total JP (${alokasiWaktu})</strong> di bagian bawah.
-4. <h3>B. Matriks Sebaran Program Semester (${semester})</h3>:
+   Sajikan tabel 5 kolom (Bulan | Jumlah Minggu | Minggu Tidak Efektif &amp; Keterangan | Minggu Efektif | Jumlah JP Efektif) untuk seluruh bulan pada ${targetSemLabel} (${bulanList}) beserta baris <strong>Total Minggu Efektif &amp; Total JP</strong> di bagian bawah.
+4. <h3>B. Matriks Sebaran Program Semester (${targetSemLabel})</h3>:
    Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel matriks distribusi bulanan yang rapi dengan <thead> dan <tbody>:
    - Kolom No / Kode TP
    - Kolom Rumusan Tujuan Pembelajaran (TP) &amp; Materi Pokok
    - Kolom Alokasi JP
    - Kolom Sebaran Bulan (${bulanList}) yang dibagi menjadi kolom pekan ke-1 sampai pekan ke-4/5 pada tiap bulan, diisi distribusi angka JP per pekan secara proporsional serta penandaan jadwal <strong>Sumatif Tengah Semester (STS)</strong>, <strong>Sumatif Akhir Semester (SAS/SAT)</strong>, dan <strong>Cadangan / Pengayaan &amp; Remedial</strong>.
-   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu (${alokasiWaktu})</strong> di paling bawah tabel.
+   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di paling bawah tabel.
 5. ${sigBlock}`;
     }
 
     if (tabId === "kktp") {
       const tpRef =
-        effectiveTps.length > 0
-          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
+        effectiveEntries.length > 0
+          ? formatTpEntriesForPrompt(effectiveEntries)
           : supervisiDocs.tp || "Turunkan dari CP di atas";
+      const semesterIdentitasVal = annual
+        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
+        : escapeHtml(semester);
+
+      const annualKktpExtra = annual
+        ? `
+   - Karena mode **Semester 1 & 2 (Tahunan)** aktif, urutkan penjabaran KKTP mulai dari seluruh TP **${SEMESTER_GANJIL}** lalu dilanjutkan seluruh TP **${SEMESTER_GENAP}**, dan cantumkan label semester pada judul kecil <h4> setiap TP (contoh: <h4>[Semester 1 (Ganjil)] TP.1: ...</h4>).
+   - Pada akhir Bagian A, sertakan tabel ringkas **Rekapitulasi Pemetaan KKTP & Alokasi JP Tahunan** yang memuat seluruh TP dari Semester 1 hingga Semester 2 beserta subtotal JP Semester 1, subtotal JP Semester 2, dan Total JP Setahun.`
+        : "";
+
       return `${personaInstruksi}
 
 DAFTAR TP YANG WAJIB DINILAI SEMUA DALAM KKTP:
 ${tpRef}
 
-SUSUN DOKUMEN LENGKAP: KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)
+SUSUN DOKUMEN LENGKAP: KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
 Pendekatan Resmi Terpilih: ${pendekatanKktp} (Mengacu Permendikbudristek No. 21 Tahun 2022 tentang Standar Penilaian & Panduan Pembelajaran dan Asesmen / PPA — tanpa KKM angka tunggal).
 Struktur Wajib:
 1. Judul Utama:
-   <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA)</small></h2>
+   <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA)</small></h2>
 2. Tabel Identitas Dokumen:
    WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
    <table>
@@ -2262,7 +2717,7 @@ Struktur Wajib:
        </tr>
        <tr>
          <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semester}</td>
+         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
        </tr>
        <tr>
          <th>Pendekatan KKTP</th>
@@ -2278,7 +2733,7 @@ Struktur Wajib:
    Jabarkan kriteria ketercapaian untuk SETIAP TP pada daftar acuan di atas (jangan ada TP yang terlewat):
    - Jika Rubrik Penilaian: Sajikan judul kecil <h4> untuk masing-masing TP diikuti tabel 5 kolom (Aspek / Indikator Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
    - Jika Deskripsi Kriteria: Sajikan judul kecil <h4> untuk masing-masing TP diikuti tabel 4 kolom (Dimensi Belajar | Kriteria / Indikator Ketercapaian Konkret | Memadai (✓) | Tidak Memadai (✓)).
-   - Jika Interval Nilai: Sajikan tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor untuk setiap TP.
+   - Jika Interval Nilai: Sajikan tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor untuk setiap TP.${annualKktpExtra}
 4. <h3>B. Tabel Konversi Ketuntasan &amp; Program Tindak Lanjut Pedagogik</h3>:
    Tabel 4 kolom (Rentang Nilai / Kategori | Status Ketuntasan | Strategi Remedial &amp; Pengayaan Berdiferensiasi | Bentuk Bukti Belajar).
 5. <h3>C. Instrumen Penilaian Diri (Self-Assessment) &amp; Penilaian Antarteman (Assessment as Learning)</h3>:
@@ -2287,8 +2742,11 @@ Struktur Wajib:
     }
 
     if (tabId === "rpm") {
-      const tpTarget =
-        effectiveTps[safeSelectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
+      const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
+      const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
+      const specificSemester =
+        selectedEntry?.semester ||
+        (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
       const totalPertemuanNum = parseInt(jumlahPertemuan, 10) || 2;
       const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 1800);
       const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
@@ -2296,6 +2754,7 @@ Struktur Wajib:
       return `${personaInstruksi}
 
 TP FOKUS RPM (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
+SEMESTER SPESIFIK DARI TP YANG DIPILIH: ${specificSemester}
 MODEL PEMBELAJARAN: ${modelPembelajaran}
 JUMLAH PERTEMUAN WAJIB: ${jumlahPertemuan} (Pertemuan 1 sampai dengan Pertemuan ${totalPertemuanNum})
 KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan alokasi waktu dan tahapan belajar"}
@@ -2304,7 +2763,7 @@ KONTEKS KKTP SEBELUMNYA (JIKA ADA): ${kktpContext || "Selaraskan rubrik penilaia
 SUSUN DOKUMEN LENGKAP: RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR
 Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendikbudristek No. 21/2022 (Standar Penilaian), & PPA Kemendikdasmen:
 1. Judul Utama:
-   <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen</small></h2>
+   <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>${specificSemester} Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen</small></h2>
 2. <h3>A. Informasi Umum Modul</h3>:
    WAJIB tampilkan tabel identitas 2 kolom dengan urutan 11 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
    <table>
@@ -2331,7 +2790,7 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
        </tr>
        <tr>
          <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semester}</td>
+         <td>${fase} / ${kelas} / ${specificSemester}</td>
        </tr>
        <tr>
          <th>Materi Pokok</th>
@@ -2375,8 +2834,11 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
 8. ${sigBlock}`;
     }
 
-    const tpTarget =
-      effectiveTps[safeSelectedTpIndex] || effectiveTps[0] || "Tujuan Pembelajaran sesuai CP";
+    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
+    const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
+    const specificSemester =
+      selectedEntry?.semester ||
+      (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
     const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2800);
     const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
 
@@ -2412,6 +2874,7 @@ JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
 
 KONTEKS KETERHUBUNGAN PERANGKAT SEBELUMNYA (WAJIB SELARAS):
 - Tujuan Pembelajaran (TP) Acuan (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
+- Semester Spesifik dari TP yang Dipilih: ${specificSemester}
 - Tingkat Diferensiasi LKPD: ${levelLkpd}
 - Ringkasan Skenario RPM Sebelumnya (Jika Ada): ${rpmContext || "Selaraskan dengan pendekatan Pembelajaran Mendalam"}
 - Ringkasan Indikator KKTP Sebelumnya (Jika Ada): ${kktpContext || "Gunakan rubrik skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
@@ -2421,7 +2884,7 @@ ${jenisInstruksi}
 SUSUN DOKUMEN LENGKAP: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
 Struktur Wajib:
 1. Kop Lembar Kerja Siswa:
-   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${semester} — TP ${tahunPelajaran})</small></h2>
+   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${specificSemester} — TP ${tahunPelajaran})</small></h2>
 2. **Tabel Identitas Pengerjaan Siswa**:
    WAJIB tampilkan tabel identitas 2 kolom dengan urutan 7 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
    <table>
@@ -2431,8 +2894,8 @@ Struktur Wajib:
          <td style="width:72%">................................................................................</td>
        </tr>
        <tr>
-         <th>Kelas / No. Absen</th>
-         <td>${kelas} / ....................</td>
+         <th>Kelas / Semester / No. Absen</th>
+         <td>${kelas} / ${specificSemester} / ....................</td>
        </tr>
        <tr>
          <th>Hari / Tanggal</th>
@@ -2466,11 +2929,17 @@ Struktur Wajib:
   function buildTemplatePrompt(tabId, commonCtx) {
     const rawTemplate = schoolTemplates[tabId] || "";
     const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
-    const effectiveTps = getResolvedTpList();
+    const effectiveEntries = getResolvedTpEntries();
     const tpRef =
-      effectiveTps.length > 0
-        ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${t}`).join("\n")
+      effectiveEntries.length > 0
+        ? formatTpEntriesForPrompt(effectiveEntries)
         : summarizeHtmlText(supervisiDocs.tp || templateDocs.tp, 1800) || "Turunkan dari CP";
+
+    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
+    const specificSemesterNote =
+      (tabId === "rpm" || tabId === "lkpd") && selectedEntry
+        ? `\nTP Fokus Terpilih: ${selectedEntry.code} (${selectedEntry.semester}): ${selectedEntry.text}`
+        : "";
 
     const extra3dInstruction =
       tabId === "lkpd" && lkpdType === "ilustrasi3d"
@@ -2493,7 +2962,7 @@ ${extra3dInstruction}
 ${commonCtx}
 
 DATA TP & KONTEKS PEMBELAJARAN ACUAN:
-${tpRef}
+${tpRef}${specificSemesterNote}
 Jumlah Butir TP: ${jumlahTp} Butir TP | Model Pembelajaran: ${modelPembelajaran} | Jumlah Pertemuan: ${jumlahPertemuan} | Pendekatan KKTP: ${pendekatanKktp}
 
 ISI FILE TEMPLAT BAKU SEKOLAH (${fileLabel}):
@@ -2569,7 +3038,7 @@ ${rawTemplate.slice(0, 12000)}
         setTemplateDocs(nextTemplate);
         let nextTps = tpList;
         if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(html);
+          const parsed = extractTpListFromHtml(html, semester);
           if (parsed.length > 0) {
             nextTps = parsed;
             setTpList(parsed);
@@ -2582,7 +3051,7 @@ ${rawTemplate.slice(0, 12000)}
         setSupervisiDocs(nextSupervisi);
         let nextTps = tpList;
         if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(html);
+          const parsed = extractTpListFromHtml(html, semester);
           if (parsed.length > 0) {
             nextTps = parsed;
             setTpList(parsed);
@@ -2660,12 +3129,13 @@ ${rawTemplate.slice(0, 12000)}
         : "tp";
     const mode = item.docMode === "template" ? "template" : "supervisi";
     const safeHtml = sanitizeGeneratedHtml(item.htmlContent || "");
+    const itemSem = item.semester || semester;
     setActiveTab(tab);
     setActiveDocModeByTab((prev) => ({ ...prev, [tab]: mode }));
     if (mode === "template") {
       setTemplateDocs((prev) => ({ ...prev, [tab]: safeHtml }));
       if (tab === "tp") {
-        const parsed = extractTpListFromHtml(safeHtml);
+        const parsed = extractTpListFromHtml(safeHtml, itemSem);
         if (parsed.length > 0) {
           setTpList(parsed);
           setSelectedTpIndex(0);
@@ -2674,7 +3144,7 @@ ${rawTemplate.slice(0, 12000)}
     } else {
       setSupervisiDocs((prev) => ({ ...prev, [tab]: safeHtml }));
       if (tab === "tp") {
-        const parsed = extractTpListFromHtml(safeHtml);
+        const parsed = extractTpListFromHtml(safeHtml, itemSem);
         if (parsed.length > 0) {
           setTpList(parsed);
           setSelectedTpIndex(0);
@@ -2800,6 +3270,8 @@ ${rawTemplate.slice(0, 12000)}
   const completedCount = DOC_TABS.filter((t) =>
     Boolean(supervisiDocs[t.id] || templateDocs[t.id])
   ).length;
+  const annualModeActive = isAnnualSemester(semester);
+  const selectedTpEntry = activeTpEntries[safeSelectedTpIndex] || null;
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
@@ -3148,6 +3620,7 @@ ${rawTemplate.slice(0, 12000)}
                 />
               </div>
             </div>
+
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -3155,11 +3628,14 @@ ${rawTemplate.slice(0, 12000)}
                 </label>
                 <select
                   value={semester}
-                  onChange={(e) => setSemester(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  onChange={(e) => handleSemesterChange(e.target.value)}
+                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-blue-950"
                 >
-                  <option value="Semester 1 (Ganjil)">Semester 1 (Ganjil)</option>
-                  <option value="Semester 2 (Genap)">Semester 2 (Genap)</option>
+                  {SEMESTER_OPTIONS.map((semOpt) => (
+                    <option key={semOpt} value={semOpt}>
+                      {semOpt}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -3174,6 +3650,13 @@ ${rawTemplate.slice(0, 12000)}
                 />
               </div>
             </div>
+
+            {annualModeActive && (
+              <div className="bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5 text-[10.5px] text-teal-950 leading-snug">
+                <strong>Mode Tahunan Aktif (Semester 1 &amp; 2):</strong> Tab 1 (TP) menyusun matriks 2 semester (disarankan minimal 8 TP, misal 4 TP Semester 1 + 4 TP Semester 2) yang langsung tersinkron 1-banding-1 ke ATP, Prota, Promes, KKTP, RPM, &amp; LKPD.
+              </div>
+            )}
+
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Mata Pelajaran
@@ -3210,9 +3693,9 @@ ${rawTemplate.slice(0, 12000)}
                 <label className="block text-[11px] font-bold text-blue-950">
                   Input / Tempel TP Manual (1 Baris = 1 TP)
                 </label>
-                {activeTpDropdownList.length > 0 && (
+                {activeTpEntries.length > 0 && (
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    {activeTpDropdownList.length} TP Aktif
+                    {activeTpEntries.length} TP Aktif
                   </span>
                 )}
               </div>
@@ -3220,7 +3703,11 @@ ${rawTemplate.slice(0, 12000)}
                 rows={3}
                 value={manualTpInput}
                 onChange={(e) => setManualTpInput(e.target.value)}
-                placeholder={"Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."}
+                placeholder={
+                  annualModeActive
+                    ? "Mode Tahunan: separuh awal otomatis masuk Semester 1 & separuh akhir masuk Semester 2 (atau awali [Sem 1] / [Sem 2])..."
+                    : "Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."
+                }
                 className="w-full px-2.5 py-1.5 text-xs border border-blue-300 rounded-lg bg-white"
               />
               <button
@@ -3235,7 +3722,9 @@ ${rawTemplate.slice(0, 12000)}
 
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-700">
-                Fokus Ruang Lingkup Materi Semester Ini
+                {annualModeActive
+                  ? "Fokus Ruang Lingkup Materi (Semester 1 & 2)"
+                  : "Fokus Ruang Lingkup Materi Semester Ini"}
               </label>
               <input
                 type="text"
@@ -3266,6 +3755,7 @@ ${rawTemplate.slice(0, 12000)}
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               />
             </div>
+
             <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-1">
                 <label className="block text-[11px] font-bold text-amber-950">
@@ -3331,22 +3821,35 @@ ${rawTemplate.slice(0, 12000)}
                 />
               </div>
             </div>
+
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Jumlah Butir TP (4–8)
+                  Jumlah Butir TP (4–16)
                 </label>
                 <select
                   value={jumlahTp}
                   onChange={(e) => setJumlahTp(e.target.value)}
                   className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                 >
-                  {JUMLAH_TP_OPTIONS.map((n) => (
-                    <option key={n} value={n}>
-                      {n} Butir TP
-                    </option>
-                  ))}
+                  {JUMLAH_TP_OPTIONS.map((n) => {
+                    const num = Number(n);
+                    const s1 = Math.ceil(num / 2);
+                    const s2 = num - s1;
+                    return (
+                      <option key={n} value={n}>
+                        {annualModeActive
+                          ? `${n} TP (${s1} Sem 1 + ${s2} Sem 2)`
+                          : `${n} Butir TP`}
+                      </option>
+                    );
+                  })}
                 </select>
+                {annualModeActive && Number(jumlahTp) < 8 && (
+                  <p className="text-[10px] text-amber-700 mt-0.5 font-semibold">
+                    Saran mode 2 semester: minimal 8 butir TP.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -3435,28 +3938,81 @@ ${rawTemplate.slice(0, 12000)}
             {activeTab === "tp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP Kemendikdasmen): </span>
-                Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
+                {annualModeActive ? (
+                  <>
+                    Mode <strong>Semester 1 &amp; 2 (Tahunan)</strong> aktif: Matriks TP otomatis menyertakan kolom <strong>Semester (Semester 1 Ganjil &amp; Semester 2 Genap)</strong> menyerupai Prota dengan alokasi <strong>{alokasiWaktu}</strong>.
+                  </>
+                ) : (
+                  <>
+                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
+                  </>
+                )}
               </div>
             )}
 
             {activeTab === "atp" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
-                Terhubung otomatis ke seluruh daftar TP (baik hasil AI maupun TP Manual). Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Rekapitulasi JP.
+                Terhubung otomatis ke seluruh daftar TP{annualModeActive ? " (Semester 1 hingga Semester 2 berurutan lengkap dengan rekapitulasi total JP per semester & setahun)" : " (baik hasil AI maupun TP Manual)"}. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Rekapitulasi JP.
               </div>
             )}
 
             {activeTab === "prota" && (
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Program Tahunan (Prota — Permendikbudristek No. 16/2022 &amp; No. 12/2024): </span>
-                Terhubung otomatis ke daftar TP, ATP, dan Arsip TP Fase. Memuat Perhitungan Minggu Efektif Setahun (Semester 1 &amp; 2), Distribusi TP &amp; Lingkup Materi Tahunan, Alokasi JP, &amp; Pengesahan.
+                {annualModeActive ? (
+                  <>
+                    Sinkron <strong>1-banding-1</strong> dengan seluruh daftar TP Semester 1 &amp; Semester 2 dari Tab 1 tanpa perlu mengarang TP tambahan, lengkap dengan perhitungan minggu efektif dan alokasi JP setahun.
+                  </>
+                ) : (
+                  <>
+                    Terhubung otomatis ke daftar TP, ATP, dan Arsip TP Fase. Memuat Perhitungan Minggu Efektif Setahun (Semester 1 &amp; 2), Distribusi TP &amp; Lingkup Materi Tahunan, Alokasi JP, &amp; Pengesahan.
+                  </>
+                )}
               </div>
             )}
 
             {activeTab === "promes" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Program Semester (Promes — {semester}): </span>
-                Otomatis menyesuaikan kalender bulanan ({semester.toLowerCase().includes("genap") || semester.includes("2") ? "Januari–Juni" : "Juli–Desember"}) dan memetakan alokasi JP tiap TP ke dalam pekan efektif belajar lengkap dengan jadwal STS &amp; SAS/SAT.
+              <div className="bg-white border border-blue-200 rounded-lg p-2.5 space-y-2 text-xs text-slate-700">
+                <div>
+                  <span className="font-bold text-blue-900">Program Semester (Promes): </span>
+                  Pilih cakupan semester Promes yang ingin disusun (otomatis memfilter &amp; memetakan TP sesuai pembagian semester pada Tab 1):
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    {
+                      id: "sem1",
+                      title: "1. Promes Semester 1 (Juli–Desember)",
+                      desc: "Memetakan TP Semester 1 (Ganjil) ke pekan efektif Juli–Desember.",
+                    },
+                    {
+                      id: "sem2",
+                      title: "2. Promes Semester 2 (Januari–Juni)",
+                      desc: "Memetakan TP Semester 2 (Genap) ke pekan efektif Januari–Juni.",
+                    },
+                    {
+                      id: "both",
+                      title: "3. Promes Lengkap 2 Semester (Juli–Juni)",
+                      desc: "Menyusun Promes Semester 1 & Semester 2 sekaligus dalam 1 dokumen.",
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPromesScope(opt.id)}
+                      className={`text-left p-2 rounded-lg border transition ${
+                        promesScope === opt.id
+                          ? "border-blue-900 bg-blue-50 ring-2 ring-blue-900/15"
+                          : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-blue-950">{opt.title}</div>
+                      <div className="text-[10px] text-slate-600 mt-0.5 leading-snug">
+                        {opt.desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -3474,6 +4030,11 @@ ${rawTemplate.slice(0, 12000)}
                     </option>
                   ))}
                 </select>
+                {annualModeActive && (
+                  <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                    Memetakan seluruh TP Semester 1 &amp; Semester 2 + rekapitulasi JP
+                  </span>
+                )}
               </div>
             )}
 
@@ -3486,9 +4047,9 @@ ${rawTemplate.slice(0, 12000)}
                         TP Acuan (Kolom KKO Langsung)
                       </label>
                       <div className="flex items-center gap-1">
-                        {activeTpDropdownList.length > 0 && (
+                        {activeTpEntries.length > 0 && (
                           <span className="text-[10px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded">
-                            {activeTpDropdownList.length} TP
+                            {activeTpEntries.length} TP
                           </span>
                         )}
                         <button
@@ -3498,9 +4059,9 @@ ${rawTemplate.slice(0, 12000)}
                               activeDocModeByTab?.tp === "template"
                                 ? templateDocs?.tp || supervisiDocs?.tp || ""
                                 : supervisiDocs?.tp || templateDocs?.tp || "";
-                            const freshFromHtml = extractTpListFromHtml(activeTpHtml);
-                            const freshFromManual = parseManualTpLines(manualTpInput).map((t) =>
-                              toDirectKkoSentence(t)
+                            const freshFromHtml = extractTpListFromHtml(activeTpHtml, semester);
+                            const freshFromManual = parseManualTpEntries(manualTpInput, semester).map(
+                              (e) => e.text
                             );
                             const fresh = freshFromHtml.length > 0 ? freshFromHtml : freshFromManual;
                             if (fresh.length > 0) {
@@ -3534,27 +4095,29 @@ ${rawTemplate.slice(0, 12000)}
                       }}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
-                      {activeTpDropdownList.length === 0 ? (
+                      {activeTpEntries.length === 0 ? (
                         <option value="0">Susun TP di Tab 1 atau isi TP Manual di kiri</option>
                       ) : (
-                        activeTpDropdownList.map((tpItem, idx) => {
-                          const safeText = String(tpItem || "");
+                        activeTpEntries.map((tpEntry, idx) => {
+                          const safeText = String(tpEntry?.text || "");
+                          const badge = shortSemesterBadge(tpEntry?.semester);
                           return (
                             <option key={`tp_opt_${idx}`} value={String(idx)}>
-                              TP.{idx + 1}: {safeText.slice(0, 75)}
-                              {safeText.length > 75 ? "..." : ""}
+                              {tpEntry?.code || `TP.${idx + 1}`} [{badge}]: {safeText.slice(0, 68)}
+                              {safeText.length > 68 ? "..." : ""}
                             </option>
                           );
                         })
                       )}
                     </select>
-                    {typeof activeTpDropdownList[safeSelectedTpIndex] === "string" &&
-                      activeTpDropdownList[safeSelectedTpIndex].trim() !== "" && (
-                        <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
-                          <strong>Acuan Terpilih:</strong>{" "}
-                          {String(activeTpDropdownList[safeSelectedTpIndex])}
-                        </p>
-                      )}
+                    {selectedTpEntry && selectedTpEntry.text && (
+                      <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
+                        <strong>
+                          Acuan Terpilih ({selectedTpEntry.semester}):
+                        </strong>{" "}
+                        {String(selectedTpEntry.text)}
+                      </p>
+                    )}
                   </div>
 
                   {activeTab === "rpm" ? (
@@ -3836,7 +4399,7 @@ ${rawTemplate.slice(0, 12000)}
                     Pratinjau Dokumen Perangkat Pembelajaran &amp; LKPD Siswa
                   </p>
                   <p className="text-xs max-w-lg mx-auto leading-relaxed">
-                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) atau <strong>TP Manual</strong> di panel kiri, lalu susun dokumen secara berurutan dari{" "}
+                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) atau <strong>TP Manual</strong> di panel kiri (mendukung mode 1 Semester maupun <strong>Semester 1 &amp; 2 Tahunan</strong>), lalu susun dokumen secara berurutan dari{" "}
                     <strong>1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa</strong>.
                     <br />
                     <br />
@@ -4085,7 +4648,7 @@ ${rawTemplate.slice(0, 12000)}
 
                 {localProjects.length === 0 ? (
                   <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500">
-                    Belum ada pekerjaan tersimpan. Setiap kali Anda menyusun TP, ATP, KKTP, RPM, atau LKPD, pekerjaan otomatis masuk ke sini.
+                    Belum ada pekerjaan tersimpan. Setiap kali Anda menyusun TP, ATP, Prota, Promes, KKTP, RPM, atau LKPD, pekerjaan otomatis masuk ke sini.
                   </div>
                 ) : (
                   localProjects.map((proj) => {
