@@ -1890,17 +1890,25 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
   }
 
   function buildSupervisiPrompt(tabId, commonCtx) {
+    const isStudentDoc = tabId === "lkpd";
+    const gayaBahasaInstruksi = isStudentDoc
+      ? `- Gaya Bahasa LKPD Siswa (Ramah Anak / Sesuai Usia Peserta Didik ${kelas} / ${fase}):
+  * Gunakan bahasa Indonesia yang baku, hangat, sopan, jelas, dan komunikatif sesuai tingkat usia peserta didik pada ${kelas} (${fase}) sehingga siswa mudah memahami petunjuk maupun soal tanpa bingung.
+  * Hindari istilah teoretis/akademik yang berat di lembar kerja siswa (jangan menulis kata-kata seperti "mengonstruksi pemahaman", "menalar induktif", atau "menyintesis gagasan" kepada siswa); gunakan instruksi konkret seperti "Amati gambar berikut", "Diskusikan bersama teman kelompokmu", "Tuliskan jawabanmu pada tabel di bawah ini".
+  * Khusus bagian Pedoman Penskoran & Rubrik Guru di paling bawah, gunakan bahasa administrasi sekolah yang ringkas, jelas, dan mudah dipakai guru menilai.`
+      : `- Gaya Bahasa Administrasi Sekolah (Baku, Lugas, Operasional & Siap Praktik di Kelas):
+  * Gunakan bahasa Indonesia baku sesuai kaidah EYD V yang lugas, jernih, komunikatif, dan operasional — mudah dibaca guru, kepala sekolah, maupun pengawas sekolah tanpa kalimat berbelit-belit.
+  * Gunakan kalimat aktif dengan panjang efektif (10–20 kata per butir langkah) serta hindari istilah teoretis/filosofis yang berat (seperti "mengonstruksi pemahaman konseptual", "menalar secara induktif/deduktif", "menyintesis gagasan", "elaborasi kognitif", atau "internalisasi nilai"); ganti dengan kata kerja nyata yang langsung terbayang aktivitasnya di kelas (misalnya: mengamati, mendiskusikan, membandingkan, mempraktikkan, memecahkan masalah, menyimpulkan).
+  * Pastikan setiap uraian (analisis CP, rasional ATP, indikator KKTP, hingga langkah kegiatan guru dan peserta didik di Modul Ajar/RPM) tertulis konkret, runtut, dan dapat langsung dipraktikkan guru saat mengajar di kelas.`;
+
     const personaInstruksi = `
 PERAN & STANDAR REGULASI PEMERINTAH (KEMENDIKDASMEN / BSKAP):
-Anda bertindak sebagai Pengamat Pendidikan, Ahli Kurikulum, sekaligus Pengawas Pendidikan Senior yang menyusun perangkat pembelajaran resmi selaras kebijakan Kurikulum Merdeka Kemendikdasmen:
+Anda bertindak sebagai Guru & Penyusun Perangkat Pembelajaran Sekolah yang menyusun dokumen administrasi pembelajaran resmi selaras kebijakan Kurikulum Merdeka Kemendikdasmen:
 1. Standar Proses Pendidikan Anak Usia Dini, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 16 Tahun 2022)
 2. Standar Penilaian Pendidikan pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 21 Tahun 2022)
 3. Kurikulum pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 12 Tahun 2024)
-4. Keputusan Kepala BSKAP tentang Capaian Pembelajaran terbaru, Panduan Pembelajaran dan Asesmen (PPA), serta Naskah Akademik Pembelajaran Mendalam (Deep Learning).
-- Gaya Bahasa Pengamat Pendidikan & Supervisor Akademik:
-  * Gunakan diksi akademik-pedagogis yang tajam, bernas, analitis, dan argumentatif (bukan bahasa templat yang kaku atau klise), sehingga terbaca seperti hasil kajian pakar pendidikan sekaligus lolos supervisi pengawas sekolah dan tim akreditasi.
-  * Hindari pengulangan frasa klise AI seperti "diharapkan mampu", "dengan baik dan benar", "secara maksimal", atau "sebagai berikut"; ganti dengan kata kerja kognitif dan proses belajar yang presisi (misalnya: mengonstruksi pemahaman, menalar secara induktif/deduktif, menyintesis gagasan, mengevaluasi bukti, merefleksikan strategi berpikir).
-  * Pada bagian analisis, rasional, dan desain pembelajaran, sertakan argumentasi pedagogis yang menghubungkan tahap perkembangan kognitif peserta didik, kompleksitas konsep esensial, konteks nyata di kelas, serta alasan pemilihan strategi diferensiasi.
+4. Keputusan Kepala BSKAP tentang Capaian Pembelajaran terbaru, Panduan Pembelajaran dan Asesmen (PPA), serta Pembelajaran Mendalam (Deep Learning).
+${gayaBahasaInstruksi}
 - Prinsip Kelengkapan Mutlak: Jangan pernah memotong tabel di tengah jalan, jangan menggunakan singkatan seperti "dst." atau "..." untuk menggantikan isi baris tabel yang seharusnya dijabarkan lengkap.
 - Format Tata Letak: Kode HTML bersih berbasis tabel terstruktur, heading tegas, dan mudah dicetak/diekspor ke Word.
 - Terminologi Wajib: Gunakan istilah resmi **Dimensi Profil Lulusan**, siklus pengalaman belajar **Memahami – Mengaplikasikan – Merefleksikan**, serta 3 prinsip Pembelajaran Mendalam (**Berkesadaran, Bermakna, Menggembirakan**).
@@ -2028,6 +2036,7 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
    Tabel 2 kolom (1. Praktik Pedagogis &amp; Strategi Berdiferensiasi, 2. Kemitraan Pembelajaran, 3. Lingkungan Pembelajaran, 4. Pemanfaatan Digital &amp; Media Konkret).
 5. <h3>D. Komponen III: Pengalaman Belajar (Langkah Pembelajaran Rinci per Pertemuan)</h3>:
    WAJIB menjabarkan secara terpisah, lengkap, dan berurutan mulai dari <h4>Pertemuan 1</h4> hingga <h4>Pertemuan ${totalPertemuanNum}</h4> (jangan menggabung atau meringkas pertemuan!). Setiap pertemuan disajikan dalam tabel 3 kolom (Tahap &amp; Alokasi Waktu | Rincian Kegiatan Guru &amp; Peserta Didik | Prinsip Deep Learning &amp; Diferensiasi) dengan alur lengkap:
+   - Tulis seluruh rincian kegiatan dengan bahasa administrasi sekolah yang lugas, baku, operasional, dan memakai kalimat aktif yang langsung bisa dipraktikkan guru di kelas (misal: "Guru menayangkan contoh...", "Peserta didik berdiskusi kelompok untuk...").
    - Pendahuluan (Orientasi, Apersepsi, Motivasi, Penyampaian Tujuan &amp; Asesmen Awal).
    - Inti (<strong>Memahami</strong>, <strong>Mengaplikasikan</strong>, <strong>Merefleksikan</strong> — cantumkan sintaks ${modelPembelajaran} serta perlakuan diferensiasi bagi murid perlu bimbingan, reguler, dan mahir).
    - Penutup (Kesimpulan, Umpan Balik Konstruktif, Refleksi Murid, Rencana Tindak Lanjut).
@@ -2115,6 +2124,7 @@ Tambahkan juga 2 blok ilustrasi 3D pada bagian aktivitas visual LKPD dengan form
     return `
 PERAN & TUGAS:
 Anda bertugas mengisi dan menyusun dokumen **${tabId.toUpperCase()}** dengan mengikuti **secara ketat struktur, urutan bagian, nama kolom/tabel, istilah, dan format baku dari file templat sekolah** berikut ini, sambil mengisi seluruh isinya secara lengkap menggunakan data kurikulum & TP yang tersedia.
+- Gunakan bahasa Indonesia baku yang lugas, jernih, operasional, dan mudah langsung dipraktikkan guru di kelas (untuk LKPD siswa, gunakan bahasa yang komunikatif dan ramah sesuai usia peserta didik ${kelas}).
 - Jangan menghapus atau mengganti struktur/bagian/kolom baku yang diminta oleh templat sekolah.
 - Jangan meringkas atau memotong isi baris tabel.
 - Keluarkan HANYA kode HTML murni yang rapi dan siap cetak/diunduh ke Word (tanpa tag <script> atau <style>).
@@ -2166,7 +2176,7 @@ ${rawTemplate.slice(0, 12000)}
         targetMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
 
       if (isRevision && feedbackRevisi.trim() && previousHtml) {
-        prompt += `\n\nINSTRUKSI REVISI DARI GURU/PENGAWAS:\nDokumen sebelumnya:\n${previousHtml}\n\nPermintaan penyempurnaan: "${feedbackRevisi.trim()}"\nPerbarui dokumen di atas agar semakin tajam dan sesuai permintaan tanpa merusak kerapian tabel maupun memotong bagian lain.`;
+        prompt += `\n\nINSTRUKSI REVISI DARI GURU/PENGAWAS:\nDokumen sebelumnya:\n${previousHtml}\n\nPermintaan penyempurnaan: "${feedbackRevisi.trim()}"\nPerbarui dokumen di atas dengan tetap mempertahankan bahasa yang baku, lugas, operasional, dan mudah dipraktikkan di kelas (serta ramah anak khusus LKPD siswa), tanpa merusak kerapian tabel maupun memotong bagian lain.`;
       }
 
       notify(
