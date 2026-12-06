@@ -169,7 +169,7 @@ class AppErrorBoundary extends React.Component {
         "siperangkat_v5_draft",
         "siperangkat_v6_draft",
         "siperangkat_v7_draft",
-        "siperangkat_v8_draft",
+        "siperangkat_v9_draft",
       ].forEach((k) => localStorage.removeItem(k));
     } catch {
       // Abaikan
@@ -304,102 +304,122 @@ function isValidTpText(text) {
 }
 
 function extractTpListFromHtml(htmlString) {
-  if (!htmlString) return [];
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlString, "text/html");
-  const tables = Array.from(doc.querySelectorAll("table"));
-  const results = [];
+  if (!htmlString || typeof htmlString !== "string") return [];
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(htmlString, "text/html");
+    const tables = Array.from(doc.querySelectorAll("table"));
+    const results = [];
 
-  for (const table of tables) {
-    const firstRow =
-      table.querySelector("thead tr") || table.querySelector("tr:first-child");
-    const headerCells = firstRow
-      ? Array.from(firstRow.querySelectorAll("th, td")).map((el) =>
-          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
-        )
-      : [];
+    for (const table of tables) {
+      const firstRow =
+        table.querySelector("thead tr") || table.querySelector("tr:first-child");
+      const headerCells = firstRow
+        ? Array.from(firstRow.querySelectorAll("th, td")).map((el) =>
+            (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
+          )
+        : [];
 
-    const isPrinsipTable = headerCells.some(
-      (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
-    );
-    if (isPrinsipTable) continue;
+      const isPrinsipTable = headerCells.some(
+        (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
+      );
+      if (isPrinsipTable) continue;
 
-    // Prioritas 1: Kolom ke-5 khusus "Tujuan Pembelajaran" (langsung KKO)
-    const directKkoColIdx = headerCells.findIndex(
-      (h) =>
-        h === "tujuan pembelajaran" ||
-        h.startsWith("tujuan pembelajaran (kko") ||
-        h.startsWith("tujuan pembelajaran (operasional") ||
-        (h.includes("tujuan pembelajaran") &&
-          !h.includes("rumusan") &&
-          !h.includes("(tp)"))
-    );
-    // Prioritas 2: Kolom "Rumusan Tujuan Pembelajaran (TP)"
-    const rumusanColIdx = headerCells.findIndex(
-      (h) =>
-        h.includes("rumusan tujuan pembelajaran") ||
-        h.includes("tujuan pembelajaran (tp)")
-    );
-    const tpColIdx =
-      directKkoColIdx !== -1
-        ? directKkoColIdx
-        : headerCells.length === 6 && rumusanColIdx === 3
-        ? 4
-        : rumusanColIdx;
-    const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+      // Prioritas 1: Kolom khusus "Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)" atau "Tujuan Pembelajaran" (tanpa kata "Rumusan")
+      const directKkoColIdx = headerCells.findIndex(
+        (h) =>
+          h.includes("ringkas") ||
+          h.includes("dimulai langsung kko") ||
+          h.includes("langsung kko") ||
+          h === "tujuan pembelajaran" ||
+          (h.includes("tujuan pembelajaran") &&
+            !h.includes("rumusan") &&
+            !h.includes("(tp)"))
+      );
 
-    if (tpColIdx !== -1 || kodeColIdx !== -1) {
-      const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
-      const bodyRows =
-        table.querySelectorAll("tbody tr").length > 0
-          ? Array.from(table.querySelectorAll("tbody tr"))
-          : Array.from(table.querySelectorAll("tr")).slice(1);
+      // Prioritas 2: Jika tabel 6 kolom dan kolom ke-4 adalah Rumusan TP, maka kolom ke-5 (index 4) adalah Tujuan Pembelajaran KKO langsung
+      const rumusanColIdx = headerCells.findIndex(
+        (h) =>
+          h.includes("rumusan tujuan pembelajaran") ||
+          h.includes("tujuan pembelajaran (tp)")
+      );
 
-      bodyRows.forEach((tr) => {
-        if (tr.querySelectorAll("th").length > 0 && tr.querySelectorAll("td").length === 0) return;
-        const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
+      const tpColIdx =
+        directKkoColIdx !== -1
+          ? directKkoColIdx
+          : headerCells.length >= 5 && rumusanColIdx === 3
+          ? 4
+          : rumusanColIdx;
+
+      const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
+
+      if (tpColIdx !== -1 || kodeColIdx !== -1) {
+        const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
+        const bodyRows =
+          table.querySelectorAll("tbody tr").length > 0
+            ? Array.from(table.querySelectorAll("tbody tr"))
+            : Array.from(table.querySelectorAll("tr")).slice(1);
+
+        bodyRows.forEach((tr) => {
+          if (tr.querySelectorAll("th").length > 0 && tr.querySelectorAll("td").length === 0) return;
+          const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
+            (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
+          );
+          if (!cells.length) return;
+
+          // Ambil persis sel pada targetCol; jika kosong atau tidak valid, fallback ke kolom valid berikutnya
+          let candidateCell = cells[targetCol] || "";
+          if (!isValidTpText(candidateCell) && cells.length >= 5 && isValidTpText(cells[4])) {
+            candidateCell = cells[4];
+          }
+
+          const rawCandidate = toDirectKkoSentence(
+            candidateCell
+              .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
+              .trim()
+          );
+
+          if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
+            results.push(rawCandidate);
+          }
+        });
+
+        if (results.length > 0) return results;
+      }
+    }
+
+    // Fallback akhir: cari baris yang diawali kode TP.1, TP.2, dst. dan prioritaskan kolom ke-5 (index 4) jika ada
+    for (const table of tables) {
+      const rows = Array.from(table.querySelectorAll("tr"));
+      rows.forEach((tr) => {
+        const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
           (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
         );
-        const rawCandidate = toDirectKkoSentence(
-          (cells[targetCol] || "")
-            .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
-            .trim()
-        );
+        if (cells.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(cells[0])) {
+          const preferredCell =
+            cells.length >= 5 && isValidTpText(cells[4])
+              ? cells[4]
+              : cells
+                  .slice(1)
+                  .filter((c) => isValidTpText(c))
+                  .sort((a, b) => a.length - b.length)[0];
 
-        if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
-          results.push(rawCandidate);
-        }
-      });
-
-      if (results.length > 0) return results;
-    }
-  }
-
-  for (const table of tables) {
-    const rows = Array.from(table.querySelectorAll("tr"));
-    rows.forEach((tr) => {
-      const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
-        (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
-      );
-      if (cells.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(cells[0])) {
-        const bestCell = cells
-          .slice(1)
-          .filter((c) => isValidTpText(c))
-          .sort((a, b) => b.length - a.length)[0];
-
-        if (bestCell) {
-          const cleanTp = toDirectKkoSentence(
-            bestCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
-          );
-          if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
-            results.push(cleanTp);
+          if (preferredCell) {
+            const cleanTp = toDirectKkoSentence(
+              preferredCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
+            );
+            if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
+              results.push(cleanTp);
+            }
           }
         }
-      }
-    });
-  }
+      });
+    }
 
-  return results;
+    return results;
+  } catch {
+    return [];
+  }
 }
 
 function summarizeHtmlText(htmlString, maxChars = 3200) {
@@ -946,16 +966,26 @@ function SiPerangkatWorkspace() {
         : supervisiDocs.tp || templateDocs.tp;
     const fromHtml = extractTpListFromHtml(activeTpHtml);
     if (fromHtml.length > 0) return fromHtml;
-    if (tpList.length > 0) return tpList.map((t) => toDirectKkoSentence(t));
-    return [];
-  }, [supervisiDocs.tp, templateDocs.tp, activeDocModeByTab.tp, tpList]);
+    const validStateTps = Array.isArray(tpList)
+      ? tpList.filter((t) => isValidTpText(t)).map((t) => toDirectKkoSentence(t))
+      : [];
+    if (validStateTps.length > 0) return validStateTps;
+    return parseManualTpLines(manualTpInput).map((t) => toDirectKkoSentence(t));
+  }, [supervisiDocs.tp, templateDocs.tp, activeDocModeByTab.tp, tpList, manualTpInput]);
 
   const safeSelectedTpIndex =
     activeTpDropdownList.length > 0 &&
+    Number.isInteger(selectedTpIndex) &&
     selectedTpIndex >= 0 &&
     selectedTpIndex < activeTpDropdownList.length
       ? selectedTpIndex
       : 0;
+
+  useEffect(() => {
+    if (selectedTpIndex !== safeSelectedTpIndex) {
+      setSelectedTpIndex(safeSelectedTpIndex);
+    }
+  }, [selectedTpIndex, safeSelectedTpIndex]);
 
   useEffect(() => {
     try {
@@ -995,6 +1025,7 @@ function SiPerangkatWorkspace() {
   useEffect(() => {
     try {
       const savedDraft =
+        localStorage.getItem("siperangkat_v9_draft") ||
         localStorage.getItem("siperangkat_v8_draft") ||
         localStorage.getItem("siperangkat_v7_draft") ||
         localStorage.getItem("siperangkat_v6_draft") ||
@@ -1088,7 +1119,7 @@ function SiPerangkatWorkspace() {
       };
 
       localStorage.setItem(
-        "siperangkat_v8_draft",
+        "siperangkat_v9_draft",
         JSON.stringify({
           namaSekolah,
           kotaSekolah,
@@ -1376,8 +1407,8 @@ function SiPerangkatWorkspace() {
             <th style="width:8%">Kode TP</th>
             <th style="width:15%">Lingkup Materi</th>
             <th style="width:13%">Kompetensi</th>
-            <th style="width:24%">Rumusan Tujuan Pembelajaran (TP)</th>
-            <th style="width:24%">Tujuan Pembelajaran</th>
+            <th style="width:23%">Rumusan Tujuan Pembelajaran (TP)</th>
+            <th style="width:25%">Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)</th>
             <th style="width:16%">Dimensi Profil Lulusan</th>
           </tr>
         </thead>
@@ -1601,7 +1632,7 @@ Struktur Wajib:
    - Lingkup Materi / Topik Esensial
    - Kompetensi & Level Kognitif (KKO)
    - Rumusan Tujuan Pembelajaran (TP) — rumusan lengkap operasional (boleh berpola ABCD atau memuat subjek peserta didik + kompetensi + lingkup materi)
-   - Tujuan Pembelajaran — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..." (contoh: "Mengidentifikasi kosakata benda di dalam kelas secara tepat sesuai konteks gambar.")
+   - Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO) — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..." (contoh: "Mengidentifikasi kosakata benda di dalam kelas secara tepat sesuai konteks gambar.")
    - Dimensi Profil Lulusan & Fokus Pengalaman Belajar
 5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>:
    Jabarkan seluruh ${targetCount} TP dalam tabel 3 kolom (Kode TP | Penerapan Prinsip Berkesadaran &amp; Bermakna | Penerapan Prinsip Menggembirakan).
@@ -2750,25 +2781,43 @@ ${rawTemplate.slice(0, 12000)}
               <div className="bg-white border border-blue-200 rounded-lg p-3 space-y-2.5">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <div className="md:col-span-1">
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      TP Acuan (Tersambung RPM &amp; LKPD)
-                    </label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="block text-[11px] font-bold text-slate-700">
+                        TP Acuan (Kolom KKO Langsung)
+                      </label>
+                      {activeTpDropdownList.length > 0 && (
+                        <span className="text-[10px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded">
+                          {activeTpDropdownList.length} TP
+                        </span>
+                      )}
+                    </div>
                     <select
-                      value={safeSelectedTpIndex}
-                      onChange={(e) => setSelectedTpIndex(Number(e.target.value) || 0)}
+                      value={String(safeSelectedTpIndex)}
+                      onChange={(e) => {
+                        const parsedIdx = parseInt(e.target.value, 10);
+                        setSelectedTpIndex(Number.isNaN(parsedIdx) ? 0 : parsedIdx);
+                      }}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
                       {activeTpDropdownList.length === 0 ? (
-                        <option value={0}>Susun TP atau masukkan TP Manual di panel kiri</option>
+                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di kiri</option>
                       ) : (
-                        activeTpDropdownList.map((tpItem, idx) => (
-                          <option key={idx} value={idx}>
-                            TP.{idx + 1}: {tpItem.slice(0, 75)}
-                            {tpItem.length > 75 ? "..." : ""}
-                          </option>
-                        ))
+                        activeTpDropdownList.map((tpItem, idx) => {
+                          const safeText = String(tpItem || "");
+                          return (
+                            <option key={`tp_opt_${idx}`} value={String(idx)}>
+                              TP.{idx + 1}: {safeText.slice(0, 75)}
+                              {safeText.length > 75 ? "..." : ""}
+                            </option>
+                          );
+                        })
                       )}
                     </select>
+                    {activeTpDropdownList[safeSelectedTpIndex] && (
+                      <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
+                        <strong>Acuan Terpilih:</strong> {activeTpDropdownList[safeSelectedTpIndex]}
+                      </p>
+                    )}
                   </div>
 
                   {activeTab === "rpm" ? (
