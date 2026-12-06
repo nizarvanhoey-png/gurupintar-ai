@@ -80,7 +80,7 @@ const DEFAULT_APP_TITLE = "SiPerangkat AI — Standar Supervisi Kemendikdasmen, 
 const DEFAULT_APP_SUBTITLE =
   "Selaras Regulasi Kurikulum Merdeka, Panduan Pembelajaran & Asesmen (PPA), serta Pembelajaran Mendalam";
 
-const DIMENSI_PROFIL_LULUSAN = [
+const DIMENSI_PROFIL_LULUSAN = Object.freeze([
   "Keimanan dan Ketakwaan terhadap Tuhan YME",
   "Kewargaan",
   "Penalaran Kritis",
@@ -89,9 +89,9 @@ const DIMENSI_PROFIL_LULUSAN = [
   "Kemandirian",
   "Kesehatan",
   "Komunikasi",
-];
+]);
 
-const FASE_OPTIONS = [
+const FASE_OPTIONS = Object.freeze([
   "Fase Fondasi (PAUD)",
   "Fase A (Kelas 1–2)",
   "Fase B (Kelas 3–4)",
@@ -99,16 +99,16 @@ const FASE_OPTIONS = [
   "Fase D (Kelas 7–9)",
   "Fase E (Kelas 10)",
   "Fase F (Kelas 11–12)",
-];
+]);
 
-const MODEL_PEMBELAJARAN_OPTIONS = [
+const MODEL_PEMBELAJARAN_OPTIONS = Object.freeze([
   "Problem-Based Learning (PBL)",
   "Project-Based Learning (PjBL)",
   "Discovery Learning",
   "Inquiry Learning",
   "Cooperative Learning",
   "Pembelajaran Berdiferensiasi & Deep Learning",
-];
+]);
 
 const PENDEKATAN_KKTP_OPTIONS = [
   {
@@ -138,20 +138,20 @@ const JUMLAH_PERTEMUAN_OPTIONS = [
   "10 Pertemuan",
 ];
 
-const DOC_TABS = [
+const DOC_TABS = Object.freeze([
   { id: "tp", label: "1. TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
   { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
   { id: "kktp", label: "3. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
   { id: "rpm", label: "4. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
   { id: "lkpd", label: "5. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
-];
+]);
 
 const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
 
 function safeLocalGet(key, fallback = "") {
   try {
-    const val = window.safeLocalGet(key);
+    const val = window.localStorage.getItem(key);
     return val !== null ? val : fallback;
   } catch {
     return fallback;
@@ -160,7 +160,7 @@ function safeLocalGet(key, fallback = "") {
 
 function safeLocalSet(key, value) {
   try {
-    window.safeLocalSet(key, value);
+    window.localStorage.setItem(key, value);
   } catch {
     // Abaikan jika browser memblokir storage atau kuota penuh
   }
@@ -993,6 +993,17 @@ function SiPerangkatWorkspace() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMsg, setStatusMsg] = useState(null);
 
+  const [currentProjectId, setCurrentProjectId] = useState(
+    () => `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const [localProjects, setLocalProjects] = useState(() => {
+    try {
+      const saved = safeLocalGet("siperangkat_saved_projects_v11");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [historyList, setHistoryList] = useState([]);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -1031,6 +1042,153 @@ function SiPerangkatWorkspace() {
       setSelectedTpIndex(safeSelectedTpIndex);
     }
   }, [selectedTpIndex, safeSelectedTpIndex]);
+
+  useEffect(() => {
+    try {
+      safeLocalSet("siperangkat_saved_projects_v11", JSON.stringify(localProjects));
+    } catch {
+      // Abaikan jika quota penuh
+    }
+  }, [localProjects]);
+
+  function buildProjectSnapshot(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
+    const sDocs = { ...EMPTY_DOCS(), ...(overrideSupervisi || supervisiDocs) };
+    const tDocs = { ...EMPTY_DOCS(), ...(overrideTemplate || templateDocs) };
+    const activeTps = Array.isArray(overrideTpList) ? overrideTpList : activeTpDropdownList;
+    const filledTabs = DOC_TABS.filter((t) => Boolean(sDocs[t.id] || tDocs[t.id])).map((t) => t.id);
+    const titleLabel =
+      (mataPelajaran || "").trim()
+        ? `${mataPelajaran.trim()} — ${kelas} (${semester})`
+        : (ruangLingkup1 || "").trim()
+        ? `${ruangLingkup1.trim()} — ${kelas}`
+        : `Perangkat ${kelas} (${semester})`;
+
+    return {
+      id: currentProjectId,
+      title: titleLabel,
+      updatedAt: new Date().toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      timestamp: Date.now(),
+      filledTabs,
+      namaSekolah,
+      kotaSekolah,
+      namaGuru,
+      nipGuru,
+      namaKepsek,
+      nipKepsek,
+      tahunPelajaran,
+      fase,
+      kelas,
+      semester,
+      alokasiWaktu,
+      mataPelajaran,
+      cp,
+      ruangLingkup1,
+      ruangLingkup2,
+      ruangLingkup3,
+      ruangLingkup4,
+      tpSebelumnya,
+      manualTpInput,
+      jumlahTp,
+      tingkatKko,
+      dimensiTerpilih: Array.isArray(dimensiTerpilih) ? [...dimensiTerpilih] : [],
+      supervisiDocs: {
+        ...sDocs,
+        lkpd: stripHeavyBase64ForStorage(sDocs.lkpd),
+      },
+      templateDocs: {
+        ...tDocs,
+        lkpd: stripHeavyBase64ForStorage(tDocs.lkpd),
+      },
+      activeDocModeByTab: { ...activeDocModeByTab },
+      tpList: Array.isArray(activeTps) ? [...activeTps] : [],
+      selectedTpIndex: safeSelectedTpIndex,
+      pendekatanKktp,
+      modelPembelajaran,
+      jumlahPertemuan,
+      lkpdType,
+      levelLkpd,
+      modeGambar3d,
+    };
+  }
+
+  function autoSaveCurrentProjectToLocal(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
+    try {
+      const sDocs = { ...EMPTY_DOCS(), ...(overrideSupervisi || supervisiDocs) };
+      const tDocs = { ...EMPTY_DOCS(), ...(overrideTemplate || templateDocs) };
+      const hasAnyContent =
+        DOC_TABS.some((t) => Boolean(sDocs[t.id] || tDocs[t.id])) ||
+        Boolean((cp || "").trim() || (manualTpInput || "").trim() || (mataPelajaran || "").trim());
+
+      if (!hasAnyContent) return;
+
+      const snapshot = buildProjectSnapshot(sDocs, tDocs, overrideTpList);
+      setLocalProjects((prev) => {
+        const safePrev = Array.isArray(prev) ? prev : [];
+        const filtered = safePrev.filter((p) => p && p.id !== snapshot.id);
+        return [snapshot, ...filtered].slice(0, 40);
+      });
+    } catch {
+      // Proteksi: kegagalan penyimpanan lokal tidak boleh mengganggu proses kerja utama
+    }
+  }
+
+  function handleLoadLocalProject(proj) {
+    if (!proj) return;
+    // Amankan dulu pekerjaan yang sedang terbuka sebelum berpindah proyek
+    autoSaveCurrentProjectToLocal();
+
+    setCurrentProjectId(proj.id || `proj_${Date.now()}`);
+    if (proj.namaSekolah !== undefined) setNamaSekolah(proj.namaSekolah);
+    if (proj.kotaSekolah !== undefined) setKotaSekolah(proj.kotaSekolah);
+    if (proj.namaGuru !== undefined) setNamaGuru(proj.namaGuru);
+    if (proj.nipGuru !== undefined) setNipGuru(proj.nipGuru);
+    if (proj.namaKepsek !== undefined) setNamaKepsek(proj.namaKepsek);
+    if (proj.nipKepsek !== undefined) setNipKepsek(proj.nipKepsek);
+    if (proj.tahunPelajaran) setTahunPelajaran(proj.tahunPelajaran);
+    if (proj.fase) setFase(proj.fase);
+    if (proj.kelas) setKelas(proj.kelas);
+    if (proj.semester) setSemester(proj.semester);
+    if (proj.alokasiWaktu) setAlokasiWaktu(proj.alokasiWaktu);
+    if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
+    if (proj.cp !== undefined) setCp(proj.cp);
+    if (proj.ruangLingkup1 !== undefined) setRuangLingkup1(proj.ruangLingkup1);
+    if (proj.ruangLingkup2 !== undefined) setRuangLingkup2(proj.ruangLingkup2);
+    if (proj.ruangLingkup3 !== undefined) setRuangLingkup3(proj.ruangLingkup3);
+    if (proj.ruangLingkup4 !== undefined) setRuangLingkup4(proj.ruangLingkup4);
+    if (proj.tpSebelumnya !== undefined) setTpSebelumnya(proj.tpSebelumnya);
+    if (proj.manualTpInput !== undefined) setManualTpInput(proj.manualTpInput);
+    if (proj.jumlahTp) setJumlahTp(String(proj.jumlahTp));
+    if (proj.tingkatKko) setTingkatKko(proj.tingkatKko);
+    if (Array.isArray(proj.dimensiTerpilih)) setDimensiTerpilih(proj.dimensiTerpilih);
+    if (proj.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...proj.supervisiDocs });
+    if (proj.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...proj.templateDocs });
+    if (proj.activeDocModeByTab) {
+      setActiveDocModeByTab((prev) => ({ ...prev, ...proj.activeDocModeByTab }));
+    }
+    if (Array.isArray(proj.tpList)) setTpList(proj.tpList);
+    if (typeof proj.selectedTpIndex === "number") setSelectedTpIndex(proj.selectedTpIndex);
+    if (proj.pendekatanKktp) setPendekatanKktp(proj.pendekatanKktp);
+    if (proj.modelPembelajaran) setModelPembelajaran(proj.modelPembelajaran);
+    if (proj.jumlahPertemuan) setJumlahPertemuan(proj.jumlahPertemuan);
+    if (proj.lkpdType) setLkpdType(proj.lkpdType);
+    if (proj.levelLkpd) setLevelLkpd(proj.levelLkpd);
+    if (proj.modeGambar3d) setModeGambar3d(proj.modeGambar3d);
+
+    setShowHistoryDrawer(false);
+    notify("success", `Pekerjaan "${proj.title}" berhasil dibuka kembali!`);
+  }
+
+  function handleDeleteLocalProject(id) {
+    if (!window.confirm("Hapus pekerjaan tersimpan ini dari daftar?")) return;
+    setLocalProjects((prev) => prev.filter((p) => p.id !== id));
+    notify("info", "Pekerjaan tersimpan telah dihapus.");
+  }
 
   useEffect(() => {
     try {
@@ -1310,9 +1468,11 @@ function SiPerangkatWorkspace() {
 
   function handleResetWorkspace() {
     const confirmed = window.confirm(
-      "Bersihkan isian CP, TP manual, lingkup materi, dan hasil dokumen untuk memulai mata pelajaran baru? (Identitas sekolah, judul dashboard, templat baku & API Key tetap tersimpan)"
+      "Simpan otomatis pekerjaan saat ini ke daftar Tersimpan, lalu buka lembar kerja baru untuk mata pelajaran berikutnya? (Pekerjaan lama tetap bisa dibuka lagi kapan saja melalui menu Pekerjaan Tersimpan)"
     );
     if (!confirmed) return;
+    autoSaveCurrentProjectToLocal();
+    setCurrentProjectId(`proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
     setMataPelajaran("");
     setCp("");
     setRuangLingkup1("");
@@ -1325,8 +1485,12 @@ function SiPerangkatWorkspace() {
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
+    setActiveTab("tp");
     setFeedbackRevisi("");
-    notify("info", "Lembar kerja baru siap digunakan. Identitas sekolah, templat & API Key tetap aman.");
+    notify(
+      "success",
+      "Pekerjaan sebelumnya sudah otomatis diamankan di menu 'Tersimpan', dan lembar kerja baru siap digunakan!"
+    );
   }
 
   function handleSaveCurrentTpToArchive() {
@@ -1470,11 +1634,13 @@ function SiPerangkatWorkspace() {
       </table>
     `.trim();
 
-    setSupervisiDocs((prev) => ({ ...prev, tp: manualTpDocHtml }));
+    const nextSupervisi = { ...supervisiDocs, tp: manualTpDocHtml };
+    setSupervisiDocs(nextSupervisi);
     setActiveDocModeByTab((prev) => ({ ...prev, tp: "supervisi" }));
+    autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, kkoDirectList);
     notify(
       "success",
-      `${parsed.length} butir TP manual berhasil diterapkan ke tab TP dan siap dipilih di ATP, KKTP, RPM, maupun LKPD!`
+      `${parsed.length} butir TP manual berhasil diterapkan & otomatis tersimpan ke daftar pekerjaan!`
     );
   }
 
@@ -1521,29 +1687,31 @@ function SiPerangkatWorkspace() {
     if (!editorRef.current) return;
     const editedHtml = editorRef.current.innerHTML;
     if (currentDocMode === "template") {
-      setTemplateDocs((prev) => {
-        const updated = { ...prev, [activeTab]: editedHtml };
-        if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(editedHtml);
-          if (parsed.length > 0) {
-            setTpList(parsed);
-            setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
-          }
+      const updated = { ...templateDocs, [activeTab]: editedHtml };
+      setTemplateDocs(updated);
+      let nextTps = tpList;
+      if (activeTab === "tp") {
+        const parsed = extractTpListFromHtml(editedHtml);
+        if (parsed.length > 0) {
+          nextTps = parsed;
+          setTpList(parsed);
+          setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
         }
-        return updated;
-      });
+      }
+      autoSaveCurrentProjectToLocal(supervisiDocs, updated, nextTps);
     } else {
-      setSupervisiDocs((prev) => {
-        const updated = { ...prev, [activeTab]: editedHtml };
-        if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(editedHtml);
-          if (parsed.length > 0) {
-            setTpList(parsed);
-            setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
-          }
+      const updated = { ...supervisiDocs, [activeTab]: editedHtml };
+      setSupervisiDocs(updated);
+      let nextTps = tpList;
+      if (activeTab === "tp") {
+        const parsed = extractTpListFromHtml(editedHtml);
+        if (parsed.length > 0) {
+          nextTps = parsed;
+          setTpList(parsed);
+          setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
         }
-        return updated;
-      });
+      }
+      autoSaveCurrentProjectToLocal(updated, templateDocs, nextTps);
     }
   }
 
@@ -1942,23 +2110,31 @@ ${rawTemplate.slice(0, 12000)}
       }
 
       if (targetMode === "template") {
-        setTemplateDocs((prev) => ({ ...prev, [activeTab]: html }));
+        const nextTemplate = { ...templateDocs, [activeTab]: html };
+        setTemplateDocs(nextTemplate);
+        let nextTps = tpList;
         if (activeTab === "tp") {
           const parsed = extractTpListFromHtml(html);
           if (parsed.length > 0) {
+            nextTps = parsed;
             setTpList(parsed);
             setSelectedTpIndex(0);
           }
         }
+        autoSaveCurrentProjectToLocal(supervisiDocs, nextTemplate, nextTps);
       } else {
-        setSupervisiDocs((prev) => ({ ...prev, [activeTab]: html }));
+        const nextSupervisi = { ...supervisiDocs, [activeTab]: html };
+        setSupervisiDocs(nextSupervisi);
+        let nextTps = tpList;
         if (activeTab === "tp") {
           const parsed = extractTpListFromHtml(html);
           if (parsed.length > 0) {
+            nextTps = parsed;
             setTpList(parsed);
             setSelectedTpIndex(0);
           }
         }
+        autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, nextTps);
       }
 
       if (isRevision) setFeedbackRevisi("");
@@ -2270,11 +2446,15 @@ ${rawTemplate.slice(0, 12000)}
 
             <button
               type="button"
-              onClick={() => setShowHistoryDrawer(true)}
+              onClick={() => {
+                autoSaveCurrentProjectToLocal();
+                setShowHistoryDrawer(true);
+              }}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
+              title="Buka kembali pekerjaan yang sudah tersimpan otomatis"
             >
               <History className="w-3.5 h-3.5" />
-              Riwayat ({historyList.length})
+              Tersimpan ({localProjects.length + historyList.length})
             </button>
 
             <button
@@ -3390,7 +3570,7 @@ ${rawTemplate.slice(0, 12000)}
               <div className="flex items-center gap-2">
                 <FolderOpen className="w-4 h-4 text-blue-900" />
                 <h2 className="text-sm font-extrabold text-slate-900">
-                  Riwayat Perangkat Tersimpan
+                  Pekerjaan Tersimpan &amp; Riwayat
                 </h2>
               </div>
               <button
@@ -3402,56 +3582,139 @@ ${rawTemplate.slice(0, 12000)}
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-3 space-y-2">
-              {!user ? (
-                <div className="text-center py-12 text-xs text-slate-500 space-y-2">
-                  <p>Masuk dengan akun Google untuk menyinkronkan riwayat ke cloud.</p>
-                  {hasFirebaseConfig && (
-                    <button
-                      type="button"
-                      onClick={handleLoginGoogle}
-                      className="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold"
-                    >
-                      Masuk Google
-                    </button>
+            <div className="flex-1 overflow-y-auto py-3 space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-blue-900">
+                    Tersimpan Otomatis di Perangkat ({localProjects.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      autoSaveCurrentProjectToLocal();
+                      notify("success", "Pekerjaan saat ini berhasil disimpan ke daftar.");
+                    }}
+                    className="text-[11px] font-bold text-emerald-700 hover:underline"
+                  >
+                    + Simpan Sekarang
+                  </button>
+                </div>
+
+                {localProjects.length === 0 ? (
+                  <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500">
+                    Belum ada pekerjaan tersimpan. Setiap kali Anda menyusun TP, ATP, KKTP, RPM, atau LKPD, pekerjaan otomatis masuk ke sini.
+                  </div>
+                ) : (
+                  localProjects.map((proj) => {
+                    const isCurrent = proj.id === currentProjectId;
+                    return (
+                      <div
+                        key={proj.id}
+                        className={`border rounded-xl p-3 transition flex items-start justify-between gap-2 ${
+                          isCurrent
+                            ? "border-blue-900 bg-blue-50/70"
+                            : "border-slate-200 bg-slate-50 hover:bg-blue-50/40"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleLoadLocalProject(proj)}
+                          className="text-left flex-1 min-w-0"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {proj.title}
+                            </span>
+                            {isCurrent && (
+                              <span className="text-[10px] font-bold bg-blue-900 text-white px-1.5 py-0.5 rounded shrink-0">
+                                Aktif
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-600 mt-0.5">
+                            {proj.fase || ""} • Diperbarui: {proj.updatedAt || "-"}
+                          </div>
+                          {Array.isArray(proj.filledTabs) && proj.filledTabs.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {proj.filledTabs.map((tId) => (
+                                <span
+                                  key={tId}
+                                  className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800"
+                                >
+                                  {tId}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLocalProject(proj.id)}
+                          className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg shrink-0"
+                          title="Hapus pekerjaan tersimpan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {hasFirebaseConfig && (
+                <div className="space-y-2 pt-2 border-t border-slate-200">
+                  <span className="block text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+                    Riwayat Sinkronisasi Cloud Google ({historyList.length})
+                  </span>
+                  {!user ? (
+                    <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 space-y-2">
+                      <p>Masuk dengan akun Google jika ingin menyinkronkan ke cloud.</p>
+                      <button
+                        type="button"
+                        onClick={handleLoginGoogle}
+                        className="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold"
+                      >
+                        Masuk Google
+                      </button>
+                    </div>
+                  ) : loadingHistory ? (
+                    <div className="text-center py-6 text-xs text-slate-500">
+                      Memuat riwayat cloud...
+                    </div>
+                  ) : historyList.length === 0 ? (
+                    <div className="text-center py-6 text-xs text-slate-500">
+                      Belum ada riwayat cloud tersimpan.
+                    </div>
+                  ) : (
+                    historyList.map((item) => (
+                      <div
+                        key={item.id}
+                        className="border border-slate-200 rounded-xl p-3 bg-slate-50 hover:bg-blue-50/40 transition flex items-start justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleLoadHistoryItem(item)}
+                          className="text-left flex-1 min-w-0"
+                        >
+                          <div className="text-xs font-bold text-slate-900 truncate">
+                            {item.title || item.docType?.toUpperCase()}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {item.fase || ""} • {item.kelas || ""} • {item.semester || ""}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHistoryItem(item.id)}
+                          className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg"
+                          title="Hapus riwayat"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
                   )}
                 </div>
-              ) : loadingHistory ? (
-                <div className="text-center py-12 text-xs text-slate-500">
-                  Memuat riwayat...
-                </div>
-              ) : historyList.length === 0 ? (
-                <div className="text-center py-12 text-xs text-slate-500">
-                  Belum ada riwayat dokumen tersimpan.
-                </div>
-              ) : (
-                historyList.map((item) => (
-                  <div
-                    key={item.id}
-                    className="border border-slate-200 rounded-xl p-3 bg-slate-50 hover:bg-blue-50/40 transition flex items-start justify-between gap-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleLoadHistoryItem(item)}
-                      className="text-left flex-1 min-w-0"
-                    >
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {item.title || item.docType?.toUpperCase()}
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {item.fase || ""} • {item.kelas || ""} • {item.semester || ""}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteHistoryItem(item.id)}
-                      className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg"
-                      title="Hapus riwayat"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))
               )}
             </div>
           </div>
