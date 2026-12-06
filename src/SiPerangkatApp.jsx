@@ -1019,24 +1019,29 @@ function SiPerangkatWorkspace() {
 
   const activeTpDropdownList = React.useMemo(() => {
     try {
+      // 1. Prioritaskan TP yang sudah dibuat di Tab 1 (baik dari hasil otomatis AI maupun setelah menerapkan TP Manual)
       const activeTpHtml =
         activeDocModeByTab?.tp === "template"
           ? templateDocs?.tp || supervisiDocs?.tp || ""
           : supervisiDocs?.tp || templateDocs?.tp || "";
       const fromHtml = extractTpListFromHtml(activeTpHtml);
       if (Array.isArray(fromHtml) && fromHtml.length > 0) {
-        return fromHtml.map((item) => String(item || "")).filter(Boolean);
+        return fromHtml.map((item) => String(item || "").trim()).filter(Boolean);
       }
+
+      // 2. Jika Tab 1 belum digenerate, cek state tpList (misal hasil muat pekerjaan tersimpan atau TP Manual yang sudah diterapkan)
       const validStateTps = Array.isArray(tpList)
         ? tpList
             .map((t) => (typeof t === "string" ? t : typeof t?.text === "string" ? t.text : ""))
             .filter((t) => isValidTpText(t))
-            .map((t) => String(toDirectKkoSentence(t) || ""))
+            .map((t) => String(toDirectKkoSentence(t) || "").trim())
             .filter(Boolean)
         : [];
       if (validStateTps.length > 0) return validStateTps;
+
+      // 3. Fallback langsung dari ketikan kotak TP Manual meskipun guru belum sempat klik "Gunakan Daftar TP Manual Ini"
       return parseManualTpLines(manualTpInput)
-        .map((t) => String(toDirectKkoSentence(t) || ""))
+        .map((t) => String(toDirectKkoSentence(t) || "").trim())
         .filter(Boolean);
     } catch {
       return [];
@@ -3040,16 +3045,28 @@ ${rawTemplate.slice(0, 12000)}
                           type="button"
                           onClick={() => {
                             const activeTpHtml =
-                              activeDocModeByTab.tp === "template"
-                                ? templateDocs.tp || supervisiDocs.tp
-                                : supervisiDocs.tp || templateDocs.tp;
-                            const fresh = extractTpListFromHtml(activeTpHtml);
+                              activeDocModeByTab?.tp === "template"
+                                ? templateDocs?.tp || supervisiDocs?.tp || ""
+                                : supervisiDocs?.tp || templateDocs?.tp || "";
+                            const freshFromHtml = extractTpListFromHtml(activeTpHtml);
+                            const freshFromManual = parseManualTpLines(manualTpInput).map((t) =>
+                              toDirectKkoSentence(t)
+                            );
+                            const fresh = freshFromHtml.length > 0 ? freshFromHtml : freshFromManual;
                             if (fresh.length > 0) {
                               setTpList(fresh);
                               setSelectedTpIndex(0);
-                              notify("success", `${fresh.length} TP dari kolom KKO langsung berhasil disegarkan.`);
+                              notify(
+                                "success",
+                                `${fresh.length} TP acuan (${
+                                  freshFromHtml.length > 0 ? "dari Tab 1 TP" : "dari TP Manual"
+                                }) berhasil dimuat ke dropdown.`
+                              );
                             } else {
-                              notify("info", "Belum ditemukan tabel TP di Tab 1. Silakan susun TP terlebih dahulu.");
+                              notify(
+                                "info",
+                                "Belum ada TP yang dibuat. Susun TP di Tab 1 atau tulis TP Manual di panel kiri."
+                              );
                             }
                           }}
                           title="Segarkan daftar TP dari kolom Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)"
