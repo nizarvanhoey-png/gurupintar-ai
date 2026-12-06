@@ -47,6 +47,8 @@ import {
   ExternalLink,
   Archive,
   X,
+  CalendarDays,
+  CalendarRange,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -141,13 +143,15 @@ const JUMLAH_PERTEMUAN_OPTIONS = [
 const DOC_TABS = Object.freeze([
   { id: "tp", label: "1. TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
   { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
-  { id: "kktp", label: "3. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
-  { id: "rpm", label: "4. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
-  { id: "lkpd", label: "5. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
+  { id: "prota", label: "3. Prota", fullName: "Program Tahunan (Prota)", icon: CalendarDays },
+  { id: "promes", label: "4. Promes", fullName: "Program Semester (Promes)", icon: CalendarRange },
+  { id: "kktp", label: "5. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
+  { id: "rpm", label: "6. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
+  { id: "lkpd", label: "7. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
 ]);
 
-const EMPTY_DOCS = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
-const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", kktp: "", rpm: "", lkpd: "" });
+const EMPTY_DOCS = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
+const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
 
 function safeLocalGet(key, fallback = "") {
   try {
@@ -1021,6 +1025,8 @@ function SiPerangkatWorkspace() {
   const [activeDocModeByTab, setActiveDocModeByTab] = useState(() => ({
     tp: "supervisi",
     atp: "supervisi",
+    prota: "supervisi",
+    promes: "supervisi",
     kktp: "supervisi",
     rpm: "supervisi",
     lkpd: "supervisi",
@@ -1676,22 +1682,36 @@ function SiPerangkatWorkspace() {
       <table>
         <tbody>
           <tr>
-            <th style="width:22%">Kode Dokumen</th>
-            <td style="width:28%">TP-${escapeHtml(kelas.replace(/\s+/g, ""))}-${tahunSafe}</td>
-            <th style="width:22%">Mata Pelajaran</th>
-            <td style="width:28%">${mapelSafe}</td>
+            <th style="width:28%">Kode Dokumen</th>
+            <td style="width:72%">TP-${escapeHtml(kelas.replace(/\s+/g, ""))}-${tahunSafe}</td>
+          </tr>
+          <tr>
+            <th>Penyusun &amp; NIP</th>
+            <td>${guruName} (${guruNip})</td>
           </tr>
           <tr>
             <th>Satuan Pendidikan</th>
             <td>${sekolahSafe}</td>
-            <th>Fase / Kelas / Smt</th>
+          </tr>
+          <tr>
+            <th>Tahun Pelajaran</th>
+            <td>${tahunSafe}</td>
+          </tr>
+          <tr>
+            <th>Mata Pelajaran</th>
+            <td>${mapelSafe}</td>
+          </tr>
+          <tr>
+            <th>Fase / Kelas / Semester</th>
             <td>${faseSafe} / ${kelasSafe} / ${semesterSafe}</td>
           </tr>
           <tr>
-            <th>Guru Penyusun</th>
-            <td>${guruName} (${guruNip})</td>
             <th>Alokasi Waktu</th>
             <td>${alokasiSafe}</td>
+          </tr>
+          <tr>
+            <th>Dimensi Profil Lulusan</th>
+            <td>${dimensiLabel}</td>
           </tr>
         </tbody>
       </table>
@@ -1935,7 +1955,44 @@ SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJ
 Struktur Wajib:
 1. Judul Utama:
    <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
-2. Tabel Identitas Dokumen (Kode Dokumen: TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Mata Pelajaran, Tahun Pelajaran, Guru Penyusun & NIP, Fase/Kelas, Semester, Alokasi Waktu).
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${semester}</td>
+       </tr>
+       <tr>
+         <th>Alokasi Waktu</th>
+         <td>${alokasiWaktu}</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
 3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>:
    Cantumkan dasar regulasi Kurikulum Merdeka Kemendikdasmen & Keputusan Kepala BSKAP tentang CP, lalu sajikan tabel 3 kolom (Elemen CP | Deskripsi Capaian Pembelajaran | Kompetensi Inti & Konten Esensial).
 4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>:
@@ -1965,7 +2022,44 @@ SUSUN DOKUMEN LENGKAP: ALUR TUJUAN PEMBELAJARAN (ATP)
 Struktur Wajib:
 1. Judul Utama:
    <h2>ALUR TUJUAN PEMBELAJARAN (ATP)<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
-2. Tabel Identitas ATP (Kode Dokumen: ATP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester, Total Alokasi Waktu).
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">ATP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${semester}</td>
+       </tr>
+       <tr>
+         <th>Total Alokasi Waktu</th>
+         <td>${alokasiWaktu}</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
 3. <h3>A. Rasional Pengurutan Alur &amp; Acuan Regulasi</h3>:
    Jelaskan prinsip pengurutan TP (dari konkret ke abstrak / dari dasar ke kompleks / prosedural) sesuai Panduan Pembelajaran dan Asesmen (PPA) & Permendikbudristek No. 16 Tahun 2022.
 4. <h3>B. Matriks Alur Tujuan Pembelajaran (ATP)</h3>:
@@ -1976,6 +2070,154 @@ Struktur Wajib:
    - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
    - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
    - Alokasi Waktu (JP) — hitung secara cermat dan cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di baris paling bawah tabel yang tepat sama dengan ${alokasiWaktu}.
+5. ${sigBlock}`;
+    }
+
+    if (tabId === "prota") {
+      const tpRef =
+        effectiveTps.length > 0
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
+          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
+      const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
+      const arsipRef =
+        arsipTpFase.length > 0
+          ? arsipTpFase.map((item, idx) => `- [${item.label}] ${item.text}`).join("\n")
+          : "Tidak ada data arsip semester lain (petakan sisa lingkup materi CP kelas secara proporsional untuk semester pasangannya).";
+
+      return `${personaInstruksi}
+
+DAFTAR TP AKTIF (${semester}):
+${tpRef}
+KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan dan alokasi JP tiap TP"}
+ARSIP TP SEMESTER LAIN (JIKA ADA):
+${arsipRef}
+
+SUSUN DOKUMEN LENGKAP: PROGRAM TAHUNAN (PROTA)
+Struktur Wajib:
+1. Judul Utama:
+   <h2>PROGRAM TAHUNAN (PROTA)<small>Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">PROTA-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas</th>
+         <td>${fase} / ${kelas}</td>
+       </tr>
+       <tr>
+         <th>Alokasi Waktu</th>
+         <td>${alokasiWaktu} per Semester</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
+3. <h3>A. Perhitungan Minggu Efektif &amp; Alokasi Jam Pelajaran (JP) Setahun</h3>:
+   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember) dan Semester 2 (Genap: Januari–Juni) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif (selaraskan dengan ${alokasiWaktu} per semester dan struktur kurikulum Permendikbudristek No. 12 Tahun 2024).
+4. <h3>B. Matriks Distribusi Program Tahunan (Semester 1 &amp; Semester 2)</h3>:
+   Sajikan tabel 6 kolom lengkap dengan <thead> dan <tbody>:
+   - Semester (Semester 1 / Ganjil & Semester 2 / Genap)
+   - Kode TP
+   - Rumusan Tujuan Pembelajaran (TP)
+   - Ruang Lingkup Materi / Pokok Bahasan
+   - Alokasi Waktu (JP)
+   - Keterangan / Perkiraan Bulan Pelaksanaan
+   Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi CP kelas ${kelas} secara proporsional, lalu cantumkan baris rekapitulasi <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.
+5. ${sigBlock}`;
+    }
+
+    if (tabId === "promes") {
+      const tpRef =
+        effectiveTps.length > 0
+          ? effectiveTps.map((t, idx) => `TP.${idx + 1}: ${toDirectKkoSentence(t)}`).join("\n")
+          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
+      const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
+      const protaContext = summarizeHtmlText(supervisiDocs.prota || templateDocs.prota, 1500);
+      const isGenap = semester.toLowerCase().includes("genap") || semester.includes("2");
+      const bulanList = isGenap
+        ? "Januari, Februari, Maret, April, Mei, Juni"
+        : "Juli, Agustus, September, Oktober, November, Desember";
+
+      return `${personaInstruksi}
+
+DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM PROMES (${semester}):
+${tpRef}
+KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan alur dan alokasi JP"}
+KONTEKS PROTA SEBELUMNYA (JIKA ADA): ${protaContext || "Selaraskan distribusi alokasi JP semester"}
+
+SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES)
+Struktur Wajib:
+1. Judul Utama:
+   <h2>PROGRAM SEMESTER (PROMES)<small>${semester} Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">PROMES-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${semester}</td>
+       </tr>
+       <tr>
+         <th>Alokasi Waktu Semester</th>
+         <td>${alokasiWaktu}</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
+3. <h3>A. Rincian Minggu Efektif &amp; Alokasi Waktu (${bulanList})</h3>:
+   Sajikan tabel 5 kolom (Bulan | Jumlah Minggu | Minggu Tidak Efektif &amp; Keterangan | Minggu Efektif | Jumlah JP Efektif) untuk seluruh bulan pada ${semester} (${bulanList}) beserta baris <strong>Total Minggu Efektif &amp; Total JP (${alokasiWaktu})</strong> di bagian bawah.
+4. <h3>B. Matriks Sebaran Program Semester (${semester})</h3>:
+   Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel matriks distribusi bulanan yang rapi dengan <thead> dan <tbody>:
+   - Kolom No / Kode TP
+   - Kolom Rumusan Tujuan Pembelajaran (TP) &amp; Materi Pokok
+   - Kolom Alokasi JP
+   - Kolom Sebaran Bulan (${bulanList}) yang dibagi menjadi kolom pekan ke-1 sampai pekan ke-4/5 pada tiap bulan, diisi distribusi angka JP per pekan secara proporsional serta penandaan jadwal <strong>Sumatif Tengah Semester (STS)</strong>, <strong>Sumatif Akhir Semester (SAS/SAT)</strong>, dan <strong>Cadangan / Pengayaan &amp; Remedial</strong>.
+   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu (${alokasiWaktu})</strong> di paling bawah tabel.
 5. ${sigBlock}`;
     }
 
@@ -1994,7 +2236,44 @@ Pendekatan Resmi Terpilih: ${pendekatanKktp} (Mengacu Permendikbudristek No. 21 
 Struktur Wajib:
 1. Judul Utama:
    <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA)</small></h2>
-2. Tabel Identitas KKTP (Kode Dokumen: KKTP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Guru Penyusun & NIP, Fase/Kelas/Semester).
+2. Tabel Identitas Dokumen:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Dokumen</th>
+         <td style="width:72%">KKTP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${semester}</td>
+       </tr>
+       <tr>
+         <th>Pendekatan KKTP</th>
+         <td>${pendekatanKktp}</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
 3. <h3>A. Penjabaran Kriteria Ketercapaian untuk Setiap Tujuan Pembelajaran</h3>:
    Jabarkan kriteria ketercapaian untuk SETIAP TP pada daftar acuan di atas (jangan ada TP yang terlewat):
    - Jika Rubrik Penilaian: Sajikan judul kecil <h4> untuk masing-masing TP diikuti tabel 5 kolom (Aspek / Indikator Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
@@ -2027,7 +2306,55 @@ Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendik
 1. Judul Utama:
    <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen</small></h2>
 2. <h3>A. Informasi Umum Modul</h3>:
-   Tabel identitas lengkap (Kode Modul: RPM-${kelas.replace(/\s+/g, "")}-${tahunPelajaran}, Penyusun & NIP, Satuan Pendidikan, Tahun Pelajaran, Mata Pelajaran, Fase/Kelas/Semester, Materi Pokok, Alokasi Waktu, Model Pembelajaran, Sarana &amp; Prasarana, serta Dimensi Profil Lulusan).
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 11 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Kode Modul</th>
+         <td style="width:72%">RPM-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Penyusun &amp; NIP</th>
+         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
+       </tr>
+       <tr>
+         <th>Satuan Pendidikan</th>
+         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
+       </tr>
+       <tr>
+         <th>Tahun Pelajaran</th>
+         <td>${tahunPelajaran || "2026/2027"}</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Fase / Kelas / Semester</th>
+         <td>${fase} / ${kelas} / ${semester}</td>
+       </tr>
+       <tr>
+         <th>Materi Pokok</th>
+         <td>[Isi materi pokok yang spesifik sesuai TP fokus]</td>
+       </tr>
+       <tr>
+         <th>Alokasi Waktu</th>
+         <td>[Hitung total JP &amp; rincian pertemuan untuk ${jumlahPertemuan} selaras dengan ${alokasiWaktu}]</td>
+       </tr>
+       <tr>
+         <th>Model Pembelajaran</th>
+         <td>${modelPembelajaran}</td>
+       </tr>
+       <tr>
+         <th>Sarana &amp; Prasarana</th>
+         <td>[Isi sarana, alat, media, &amp; sumber belajar konkret yang digunakan]</td>
+       </tr>
+       <tr>
+         <th>Dimensi Profil Lulusan</th>
+         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
+       </tr>
+     </tbody>
+   </table>
 3. <h3>B. Komponen I: Identifikasi &amp; Asesmen Awal (Diagnostik Kognitif &amp; Non-Kognitif)</h3>:
    - Sub-tabel 1: Karakteristik Peserta Didik, Kompetensi Prasyarat, dan <strong>Instrumen Asesmen Awal (Diagnostik)</strong> (3 pertanyaan/tugas pemantik awal beserta kunci/indikator jawaban).
    - Sub-tabel 2: <strong>Pemetaan Hasil Asesmen Awal &amp; Strategi Pembelajaran Berdiferensiasi</strong> (3 baris wajib: Kelompok <strong>Perlu Bimbingan</strong>, Kelompok <strong>Reguler / Cakap</strong>, dan Kelompok <strong>Mahir / Pengayaan</strong>, masing-masing dijabarkan diferensiasi <strong>Konten, Proses, dan Produk</strong>-nya).
@@ -2095,7 +2422,40 @@ SUSUN DOKUMEN LENGKAP: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
 Struktur Wajib:
 1. Kop Lembar Kerja Siswa:
    <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${semester} — TP ${tahunPelajaran})</small></h2>
-2. **Tabel Identitas Pengerjaan Siswa** (2 kolom berpasangan rapi dengan garis isian: Nama Lengkap / Kelompok, Kelas / No. Absen, Hari / Tanggal, Topik / Materi Pokok, Tujuan Pembelajaran, serta Petunjuk Belajar Siswa).
+2. **Tabel Identitas Pengerjaan Siswa**:
+   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 7 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Nama Lengkap / Kelompok</th>
+         <td style="width:72%">................................................................................</td>
+       </tr>
+       <tr>
+         <th>Kelas / No. Absen</th>
+         <td>${kelas} / ....................</td>
+       </tr>
+       <tr>
+         <th>Hari / Tanggal</th>
+         <td>................................................................................</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Topik / Materi Pokok</th>
+         <td>[Isi topik / materi pokok yang spesifik sesuai TP fokus]</td>
+       </tr>
+       <tr>
+         <th>Tujuan Pembelajaran</th>
+         <td>${toDirectKkoSentence(tpTarget)}</td>
+       </tr>
+       <tr>
+         <th>Petunjuk Belajar Siswa</th>
+         <td>[Tulis 3–4 poin petunjuk pengerjaan singkat yang ramah anak sesuai usia siswa]</td>
+       </tr>
+     </tbody>
+   </table>
 3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
 4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
    - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
@@ -2568,7 +2928,7 @@ ${rawTemplate.slice(0, 12000)}
               title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
             >
               <Package className="w-3.5 h-3.5" />
-              Paket Lengkap ({completedCount}/5)
+              Paket Lengkap ({completedCount}/{DOC_TABS.length})
             </button>
 
             <button
@@ -3067,7 +3427,7 @@ ${rawTemplate.slice(0, 12000)}
               })}
             </div>
             <div className="text-[11px] font-bold text-blue-900 pb-2">
-              Terintegrasi Antar-Dokumen (TP → ATP → KKTP → RPM → LKPD)
+              Terintegrasi Antar-Dokumen (TP → ATP → Prota → Promes → KKTP → RPM → LKPD)
             </div>
           </div>
 
@@ -3083,6 +3443,20 @@ ${rawTemplate.slice(0, 12000)}
               <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
                 <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
                 Terhubung otomatis ke seluruh daftar TP (baik hasil AI maupun TP Manual). Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Rekapitulasi JP.
+              </div>
+            )}
+
+            {activeTab === "prota" && (
+              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
+                <span className="font-bold text-blue-900">Program Tahunan (Prota — Permendikbudristek No. 16/2022 &amp; No. 12/2024): </span>
+                Terhubung otomatis ke daftar TP, ATP, dan Arsip TP Fase. Memuat Perhitungan Minggu Efektif Setahun (Semester 1 &amp; 2), Distribusi TP &amp; Lingkup Materi Tahunan, Alokasi JP, &amp; Pengesahan.
+              </div>
+            )}
+
+            {activeTab === "promes" && (
+              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
+                <span className="font-bold text-blue-900">Program Semester (Promes — {semester}): </span>
+                Otomatis menyesuaikan kalender bulanan ({semester.toLowerCase().includes("genap") || semester.includes("2") ? "Januari–Juni" : "Juli–Desember"}) dan memetakan alokasi JP tiap TP ke dalam pekan efektif belajar lengkap dengan jadwal STS &amp; SAS/SAT.
               </div>
             )}
 
@@ -3463,7 +3837,7 @@ ${rawTemplate.slice(0, 12000)}
                   </p>
                   <p className="text-xs max-w-lg mx-auto leading-relaxed">
                     Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) atau <strong>TP Manual</strong> di panel kiri, lalu susun dokumen secara berurutan dari{" "}
-                    <strong>1. TP → 2. ATP → 3. KKTP → 4. Modul Ajar / RPM → 5. LKPD Siswa</strong>.
+                    <strong>1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa</strong>.
                     <br />
                     <br />
                     Seluruh dokumen telah diselaraskan dengan <strong>Permendikbudristek No. 16 &amp; 21 Tahun 2022, No. 12 Tahun 2024, serta PPA Kemendikdasmen</strong>.
