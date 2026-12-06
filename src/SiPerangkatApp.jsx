@@ -1011,23 +1011,37 @@ function SiPerangkatWorkspace() {
   const editorRef = useRef(null);
   const templateFileInputRef = useRef(null);
 
-  const currentDocMode = activeDocModeByTab[activeTab] || "supervisi";
+  const currentDocMode = (activeDocModeByTab && activeDocModeByTab[activeTab]) || "supervisi";
   const currentDocHtml =
-    currentDocMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
+    currentDocMode === "template"
+      ? (templateDocs && templateDocs[activeTab]) || ""
+      : (supervisiDocs && supervisiDocs[activeTab]) || "";
 
   const activeTpDropdownList = React.useMemo(() => {
-    const activeTpHtml =
-      activeDocModeByTab.tp === "template"
-        ? templateDocs.tp || supervisiDocs.tp
-        : supervisiDocs.tp || templateDocs.tp;
-    const fromHtml = extractTpListFromHtml(activeTpHtml);
-    if (fromHtml.length > 0) return fromHtml;
-    const validStateTps = Array.isArray(tpList)
-      ? tpList.filter((t) => isValidTpText(t)).map((t) => toDirectKkoSentence(t))
-      : [];
-    if (validStateTps.length > 0) return validStateTps;
-    return parseManualTpLines(manualTpInput).map((t) => toDirectKkoSentence(t));
-  }, [supervisiDocs.tp, templateDocs.tp, activeDocModeByTab.tp, tpList, manualTpInput]);
+    try {
+      const activeTpHtml =
+        activeDocModeByTab?.tp === "template"
+          ? templateDocs?.tp || supervisiDocs?.tp || ""
+          : supervisiDocs?.tp || templateDocs?.tp || "";
+      const fromHtml = extractTpListFromHtml(activeTpHtml);
+      if (Array.isArray(fromHtml) && fromHtml.length > 0) {
+        return fromHtml.map((item) => String(item || "")).filter(Boolean);
+      }
+      const validStateTps = Array.isArray(tpList)
+        ? tpList
+            .map((t) => (typeof t === "string" ? t : typeof t?.text === "string" ? t.text : ""))
+            .filter((t) => isValidTpText(t))
+            .map((t) => String(toDirectKkoSentence(t) || ""))
+            .filter(Boolean)
+        : [];
+      if (validStateTps.length > 0) return validStateTps;
+      return parseManualTpLines(manualTpInput)
+        .map((t) => String(toDirectKkoSentence(t) || ""))
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }, [supervisiDocs?.tp, templateDocs?.tp, activeDocModeByTab?.tp, tpList, manualTpInput]);
 
   const safeSelectedTpIndex =
     activeTpDropdownList.length > 0 &&
@@ -3067,11 +3081,13 @@ ${rawTemplate.slice(0, 12000)}
                         })
                       )}
                     </select>
-                    {activeTpDropdownList[safeSelectedTpIndex] && (
-                      <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
-                        <strong>Acuan Terpilih:</strong> {activeTpDropdownList[safeSelectedTpIndex]}
-                      </p>
-                    )}
+                    {typeof activeTpDropdownList[safeSelectedTpIndex] === "string" &&
+                      activeTpDropdownList[safeSelectedTpIndex].trim() !== "" && (
+                        <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
+                          <strong>Acuan Terpilih:</strong>{" "}
+                          {String(activeTpDropdownList[safeSelectedTpIndex])}
+                        </p>
+                      )}
                   </div>
 
                   {activeTab === "rpm" ? (
