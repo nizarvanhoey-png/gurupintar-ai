@@ -315,11 +315,41 @@ function toDirectKkoSentence(tpSentence) {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
+function getCellCleanText(el) {
+  if (!el) return "";
+  try {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll("br").forEach((br) => br.replaceWith(" "));
+    return (clone.textContent || "").replace(/\s+/g, " ").trim();
+  } catch {
+    return (el.textContent || "").replace(/\s+/g, " ").trim();
+  }
+}
+
+function isDimensiProfilText(text) {
+  if (!text) return false;
+  const lower = text.toLowerCase();
+  const dims = [
+    "keimanan",
+    "ketakwaan",
+    "kewargaan",
+    "penalaran kritis",
+    "kreativitas",
+    "kolaborasi",
+    "kemandirian",
+    "kesehatan",
+    "komunikasi",
+  ];
+  const hitCount = dims.filter((d) => lower.includes(d)).length;
+  return hitCount >= 2 && text.length < 130 && !/\b(meng|mem|men|meny|ber|ter|di|se|me)[a-z]{4,}\b/i.test(lower.replace(/keimanan|ketakwaan|kewargaan|penalaran|kreativitas|kolaborasi|kemandirian|kesehatan|komunikasi/g, ""));
+}
+
 function isValidTpText(text) {
   if (!text) return false;
   const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length < 12) return false;
+  if (clean.length < 10) return false;
   if (/^[\.\-_=•\s]+$/.test(clean)) return false;
+  if (isDimensiProfilText(clean)) return false;
   if (
     /^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?|lingkup materi|kompetensi|dimensi profil|prinsip berkesadaran|prinsip menggembirakan|satuan pendidikan|kepala sekolah|guru mata pelajaran)$/i.test(
       clean
@@ -328,6 +358,33 @@ function isValidTpText(text) {
     return false;
   }
   return true;
+}
+
+function buildTableGrid(table) {
+  const rows = Array.from(table.querySelectorAll("tr"));
+  const grid = [];
+  rows.forEach((tr, rIdx) => {
+    if (!grid[rIdx]) grid[rIdx] = [];
+    let cIdx = 0;
+    const cellEls = Array.from(tr.querySelectorAll("th, td"));
+    cellEls.forEach((cell) => {
+      while (grid[rIdx][cIdx] !== undefined) {
+        cIdx++;
+      }
+      const rowSpan = Math.max(1, parseInt(cell.getAttribute("rowspan") || "1", 10) || 1);
+      const colSpan = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
+      const text = getCellCleanText(cell);
+      const isHeader = cell.tagName.toLowerCase() === "th";
+      for (let r = 0; r < rowSpan; r++) {
+        if (!grid[rIdx + r]) grid[rIdx + r] = [];
+        for (let c = 0; c < colSpan; c++) {
+          grid[rIdx + r][cIdx + c] = { text, isHeader, isOrigin: r === 0 && c === 0 };
+        }
+      }
+      cIdx += colSpan;
+    });
+  });
+  return grid;
 }
 
 function extractTpListFromHtml(htmlString) {
@@ -339,38 +396,35 @@ function extractTpListFromHtml(htmlString) {
     const results = [];
 
     for (const table of tables) {
-      const candidateHeaderRows = Array.from(
-        table.querySelectorAll("thead tr, tr:nth-child(1), tr:nth-child(2)")
-      );
+      const grid = buildTableGrid(table);
+      if (grid.length < 2) continue;
+
+      let headerRowIdx = -1;
       let headerCells = [];
-      for (const r of candidateHeaderRows) {
-        const cellsText = Array.from(r.querySelectorAll("th, td")).map((el) =>
-          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
-        );
+      for (let r = 0; r < Math.min(3, grid.length); r++) {
+        const rowTexts = (grid[r] || []).map((cell) => (cell?.text || "").toLowerCase());
         if (
-          cellsText.some(
+          rowTexts.some(
             (h) =>
               h.includes("tujuan pembelajaran") ||
               h.includes("kode tp") ||
-              h.includes("lingkup materi")
+              h.includes("rumusan tp") ||
+              h === "tp"
           )
         ) {
-          headerCells = cellsText;
+          headerRowIdx = r;
+          headerCells = rowTexts;
           break;
         }
       }
-      if (headerCells.length === 0 && candidateHeaderRows[0]) {
-        headerCells = Array.from(candidateHeaderRows[0].querySelectorAll("th, td")).map((el) =>
-          (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase()
-        );
-      }
+
+      if (headerRowIdx === -1) continue;
 
       const isPrinsipTable = headerCells.some(
         (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
       );
       if (isPrinsipTable) continue;
 
-      // Prioritas 1: Kolom khusus "Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)" atau "Tujuan Pembelajaran" (tanpa kata "Rumusan")
       const directKkoColIdx = headerCells.findIndex(
         (h) =>
           h.includes("ringkas") ||
@@ -382,11 +436,11 @@ function extractTpListFromHtml(htmlString) {
             !h.includes("(tp)"))
       );
 
-      // Prioritas 2: Jika tabel 6 kolom dan kolom ke-4 adalah Rumusan TP, maka kolom ke-5 (index 4) adalah Tujuan Pembelajaran KKO langsung
       const rumusanColIdx = headerCells.findIndex(
         (h) =>
           h.includes("rumusan tujuan pembelajaran") ||
-          h.includes("tujuan pembelajaran (tp)")
+          h.includes("tujuan pembelajaran (tp)") ||
+          h.includes("rumusan tp")
       );
 
       const tpColIdx =
@@ -400,22 +454,14 @@ function extractTpListFromHtml(htmlString) {
 
       if (tpColIdx !== -1 || kodeColIdx !== -1) {
         const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
-        const bodyRows =
-          table.querySelectorAll("tbody tr").length > 0
-            ? Array.from(table.querySelectorAll("tbody tr"))
-            : Array.from(table.querySelectorAll("tr")).slice(1);
+        for (let r = headerRowIdx + 1; r < grid.length; r++) {
+          const row = grid[r] || [];
+          const allHeader = row.length > 0 && row.every((c) => !c || c.isHeader);
+          if (allHeader) continue;
 
-        bodyRows.forEach((tr) => {
-          if (tr.querySelectorAll("th").length > 0 && tr.querySelectorAll("td").length === 0) return;
-          const cells = Array.from(tr.querySelectorAll("td, th")).map((td) =>
-            (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
-          );
-          if (!cells.length) return;
-
-          // Ambil persis sel pada targetCol; jika kosong atau tidak valid, fallback ke kolom valid berikutnya
-          let candidateCell = cells[targetCol] || "";
-          if (!isValidTpText(candidateCell) && cells.length >= 5 && isValidTpText(cells[4])) {
-            candidateCell = cells[4];
+          let candidateCell = row[targetCol]?.text || "";
+          if (!isValidTpText(candidateCell) && rumusanColIdx !== -1 && row[rumusanColIdx]?.text) {
+            candidateCell = row[rumusanColIdx].text;
           }
 
           const rawCandidate = toDirectKkoSentence(
@@ -427,24 +473,22 @@ function extractTpListFromHtml(htmlString) {
           if (isValidTpText(rawCandidate) && !results.includes(rawCandidate)) {
             results.push(rawCandidate);
           }
-        });
+        }
 
         if (results.length > 0) return results;
       }
     }
 
-    // Fallback akhir: cari baris yang diawali kode TP.1, TP.2, dst. dan prioritaskan kolom ke-5 (index 4) jika ada
+    // Fallback 1: cari baris tabel yang diawali kode TP.1, TP.2, dst.
     for (const table of tables) {
-      const rows = Array.from(table.querySelectorAll("tr"));
-      rows.forEach((tr) => {
-        const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
-          (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim()
-        );
-        if (cells.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(cells[0])) {
+      const grid = buildTableGrid(table);
+      grid.forEach((row) => {
+        const texts = (row || []).map((c) => c?.text || "");
+        if (texts.length >= 2 && /^TP[\.\-\s]*\d+\b/i.test(texts[0])) {
           const preferredCell =
-            cells.length >= 5 && isValidTpText(cells[4])
-              ? cells[4]
-              : cells
+            texts.length >= 5 && isValidTpText(texts[4])
+              ? texts[4]
+              : texts
                   .slice(1)
                   .filter((c) => isValidTpText(c))
                   .sort((a, b) => a.length - b.length)[0];
@@ -460,6 +504,21 @@ function extractTpListFromHtml(htmlString) {
         }
       });
     }
+    if (results.length > 0) return results;
+
+    // Fallback 2: jika dokumen TP (misal dari Templat Baku) berbentuk daftar <li> atau paragraf <p> diawali TP.1 / 1.
+    const textNodes = Array.from(doc.querySelectorAll("li, p"));
+    textNodes.forEach((el) => {
+      const txt = getCellCleanText(el);
+      if (/^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)]\s+(peserta didik|siswa|murid|meng|mem|men|meny|ber|ter))/i.test(txt)) {
+        const cleanTp = toDirectKkoSentence(
+          txt.replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)])\s*/i, "").trim()
+        );
+        if (isValidTpText(cleanTp) && !results.includes(cleanTp)) {
+          results.push(cleanTp);
+        }
+      }
+    });
 
     return results;
   } catch {
@@ -1019,17 +1078,25 @@ function SiPerangkatWorkspace() {
 
   const activeTpDropdownList = React.useMemo(() => {
     try {
-      // 1. Prioritaskan TP yang sudah dibuat di Tab 1 (baik dari hasil otomatis AI maupun setelah menerapkan TP Manual)
-      const activeTpHtml =
+      const primaryTpHtml =
         activeDocModeByTab?.tp === "template"
-          ? templateDocs?.tp || supervisiDocs?.tp || ""
-          : supervisiDocs?.tp || templateDocs?.tp || "";
-      const fromHtml = extractTpListFromHtml(activeTpHtml);
-      if (Array.isArray(fromHtml) && fromHtml.length > 0) {
-        return fromHtml.map((item) => String(item || "").trim()).filter(Boolean);
+          ? templateDocs?.tp || ""
+          : supervisiDocs?.tp || "";
+      const secondaryTpHtml =
+        activeDocModeByTab?.tp === "template"
+          ? supervisiDocs?.tp || ""
+          : templateDocs?.tp || "";
+
+      const fromPrimary = extractTpListFromHtml(primaryTpHtml);
+      if (Array.isArray(fromPrimary) && fromPrimary.length > 0) {
+        return fromPrimary.map((item) => String(item || "").trim()).filter(Boolean);
       }
 
-      // 2. Jika Tab 1 belum digenerate, cek state tpList (misal hasil muat pekerjaan tersimpan atau TP Manual yang sudah diterapkan)
+      const fromSecondary = extractTpListFromHtml(secondaryTpHtml);
+      if (Array.isArray(fromSecondary) && fromSecondary.length > 0) {
+        return fromSecondary.map((item) => String(item || "").trim()).filter(Boolean);
+      }
+
       const validStateTps = Array.isArray(tpList)
         ? tpList
             .map((t) => (typeof t === "string" ? t : typeof t?.text === "string" ? t.text : ""))
@@ -1039,7 +1106,6 @@ function SiPerangkatWorkspace() {
         : [];
       if (validStateTps.length > 0) return validStateTps;
 
-      // 3. Fallback langsung dari ketikan kotak TP Manual meskipun guru belum sempat klik "Gunakan Daftar TP Manual Ini"
       return parseManualTpLines(manualTpInput)
         .map((t) => String(toDirectKkoSentence(t) || "").trim())
         .filter(Boolean);
