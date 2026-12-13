@@ -1341,11 +1341,17 @@ function SiPerangkatWorkspace() {
   const [mataPelajaran, setMataPelajaran] = useState("");
   const [cp, setCp] = useState("");
 
-  // Pembaruan #1: Ruang Lingkup Materi terpisah Semester 1 & Semester 2
+  // Pembaruan #1: Ruang Lingkup Materi terpisah Semester 1 & Semester 2 (5 kolom per semester)
   const [lingkupSem1_1, setLingkupSem1_1] = useState("");
   const [lingkupSem1_2, setLingkupSem1_2] = useState("");
+  const [lingkupSem1_3, setLingkupSem1_3] = useState("");
+  const [lingkupSem1_4, setLingkupSem1_4] = useState("");
+  const [lingkupSem1_5, setLingkupSem1_5] = useState("");
   const [lingkupSem2_1, setLingkupSem2_1] = useState("");
   const [lingkupSem2_2, setLingkupSem2_2] = useState("");
+  const [lingkupSem2_3, setLingkupSem2_3] = useState("");
+  const [lingkupSem2_4, setLingkupSem2_4] = useState("");
+  const [lingkupSem2_5, setLingkupSem2_5] = useState("");
 
   const [tpSebelumnya, setTpSebelumnya] = useState("");
   const [manualTpInput, setManualTpInput] = useState("");
@@ -1629,8 +1635,14 @@ function SiPerangkatWorkspace() {
       cp,
       lingkupSem1_1,
       lingkupSem1_2,
+      lingkupSem1_3,
+      lingkupSem1_4,
+      lingkupSem1_5,
       lingkupSem2_1,
       lingkupSem2_2,
+      lingkupSem2_3,
+      lingkupSem2_4,
+      lingkupSem2_5,
       tpSebelumnya,
       manualTpInput,
       protaTpSem1Input,
@@ -1710,8 +1722,14 @@ function SiPerangkatWorkspace() {
     if (proj.cp !== undefined) setCp(proj.cp);
     if (proj.lingkupSem1_1 !== undefined) setLingkupSem1_1(proj.lingkupSem1_1);
     if (proj.lingkupSem1_2 !== undefined) setLingkupSem1_2(proj.lingkupSem1_2);
+    setLingkupSem1_3(proj.lingkupSem1_3 !== undefined ? proj.lingkupSem1_3 : "");
+    setLingkupSem1_4(proj.lingkupSem1_4 !== undefined ? proj.lingkupSem1_4 : "");
+    setLingkupSem1_5(proj.lingkupSem1_5 !== undefined ? proj.lingkupSem1_5 : "");
     if (proj.lingkupSem2_1 !== undefined) setLingkupSem2_1(proj.lingkupSem2_1);
     if (proj.lingkupSem2_2 !== undefined) setLingkupSem2_2(proj.lingkupSem2_2);
+    setLingkupSem2_3(proj.lingkupSem2_3 !== undefined ? proj.lingkupSem2_3 : "");
+    setLingkupSem2_4(proj.lingkupSem2_4 !== undefined ? proj.lingkupSem2_4 : "");
+    setLingkupSem2_5(proj.lingkupSem2_5 !== undefined ? proj.lingkupSem2_5 : "");
     if (proj.tpSebelumnya !== undefined) setTpSebelumnya(proj.tpSebelumnya);
     if (proj.manualTpInput !== undefined) setManualTpInput(proj.manualTpInput);
     if (proj.protaTpSem1Input !== undefined) setProtaTpSem1Input(proj.protaTpSem1Input);
@@ -1828,11 +1846,19 @@ function SiPerangkatWorkspace() {
         if (parsed.lingkupSem1_2 !== undefined) setLingkupSem1_2(parsed.lingkupSem1_2);
         else if (parsed.ruangLingkup2 !== undefined) setLingkupSem1_2(parsed.ruangLingkup2);
 
+        if (parsed.lingkupSem1_3 !== undefined) setLingkupSem1_3(parsed.lingkupSem1_3);
+        if (parsed.lingkupSem1_4 !== undefined) setLingkupSem1_4(parsed.lingkupSem1_4);
+        if (parsed.lingkupSem1_5 !== undefined) setLingkupSem1_5(parsed.lingkupSem1_5);
+
         if (parsed.lingkupSem2_1 !== undefined) setLingkupSem2_1(parsed.lingkupSem2_1);
         else if (parsed.ruangLingkup3 !== undefined) setLingkupSem2_1(parsed.ruangLingkup3);
 
         if (parsed.lingkupSem2_2 !== undefined) setLingkupSem2_2(parsed.lingkupSem2_2);
         else if (parsed.ruangLingkup4 !== undefined) setLingkupSem2_2(parsed.ruangLingkup4);
+
+        if (parsed.lingkupSem2_3 !== undefined) setLingkupSem2_3(parsed.lingkupSem2_3);
+        if (parsed.lingkupSem2_4 !== undefined) setLingkupSem2_4(parsed.lingkupSem2_4);
+        if (parsed.lingkupSem2_5 !== undefined) setLingkupSem2_5(parsed.lingkupSem2_5);
 
         if (parsed.tpSebelumnya !== undefined) setTpSebelumnya(parsed.tpSebelumnya);
         if (parsed.manualTpInput !== undefined) setManualTpInput(parsed.manualTpInput);
@@ -1934,8 +1960,14 @@ function SiPerangkatWorkspace() {
           cp,
           lingkupSem1_1,
           lingkupSem1_2,
+          lingkupSem1_3,
+          lingkupSem1_4,
+          lingkupSem1_5,
           lingkupSem2_1,
           lingkupSem2_2,
+          lingkupSem2_3,
+          lingkupSem2_4,
+          lingkupSem2_5,
           tpSebelumnya,
           manualTpInput,
           protaTpSem1Input,
@@ -1986,8 +2018,14 @@ function SiPerangkatWorkspace() {
     cp,
     lingkupSem1_1,
     lingkupSem1_2,
+    lingkupSem1_3,
+    lingkupSem1_4,
+    lingkupSem1_5,
     lingkupSem2_1,
     lingkupSem2_2,
+    lingkupSem2_3,
+    lingkupSem2_4,
+    lingkupSem2_5,
     tpSebelumnya,
     manualTpInput,
     protaTpSem1Input,
@@ -2100,8 +2138,14 @@ function SiPerangkatWorkspace() {
     setCp("");
     setLingkupSem1_1("");
     setLingkupSem1_2("");
+    setLingkupSem1_3("");
+    setLingkupSem1_4("");
+    setLingkupSem1_5("");
     setLingkupSem2_1("");
     setLingkupSem2_2("");
+    setLingkupSem2_3("");
+    setLingkupSem2_4("");
+    setLingkupSem2_5("");
     setTpSebelumnya("");
     setManualTpInput("");
     setProtaTpSem1Input("");
@@ -2197,12 +2241,12 @@ function SiPerangkatWorkspace() {
     const kotaSafe = escapeHtml(kotaSekolah.trim() || "....................");
 
     const sem1LingkupDefault = escapeHtml(
-      [lingkupSem1_1, lingkupSem1_2].filter(Boolean).join("; ") ||
+      [lingkupSem1_1, lingkupSem1_2, lingkupSem1_3, lingkupSem1_4, lingkupSem1_5].filter(Boolean).join("; ") ||
         mataPelajaran.trim() ||
         "Ruang Lingkup Semester 1"
     );
     const sem2LingkupDefault = escapeHtml(
-      [lingkupSem2_1, lingkupSem2_2].filter(Boolean).join("; ") ||
+      [lingkupSem2_1, lingkupSem2_2, lingkupSem2_3, lingkupSem2_4, lingkupSem2_5].filter(Boolean).join("; ") ||
         sem1LingkupDefault
     );
 
@@ -2642,8 +2686,8 @@ function SiPerangkatWorkspace() {
   }
 
   function buildCommonContext(forTabId = activeTab) {
-    const lingkupSem1List = [lingkupSem1_1, lingkupSem1_2].map((s) => s.trim()).filter(Boolean);
-    const lingkupSem2List = [lingkupSem2_1, lingkupSem2_2].map((s) => s.trim()).filter(Boolean);
+    const lingkupSem1List = [lingkupSem1_1, lingkupSem1_2, lingkupSem1_3, lingkupSem1_4, lingkupSem1_5].map((s) => s.trim()).filter(Boolean);
+    const lingkupSem2List = [lingkupSem2_1, lingkupSem2_2, lingkupSem2_3, lingkupSem2_4, lingkupSem2_5].map((s) => s.trim()).filter(Boolean);
 
     const dimensiLabel =
       dimensiTerpilih.length > 0
@@ -3010,7 +3054,7 @@ Struktur Wajib:
    - Daftar TP acuan di atas SUDAH mencakup daftar TP Semester 1 (${jpSemester1}) dan Semester 2 (${jpSemester2}).
    - WAJIB memasukkan seluruh TP Semester 1 dan Semester 2 di atas secara **1-banding-1 (sama persis kode TP, pembagian semester, dan rumusannya)** tanpa menghilangkan satu pun butir TP!
    - Cantumkan baris rekapitulasi <strong>Subtotal JP ${SEMESTER_GANJIL} (${escapeHtml(jpSemester1)})</strong>, <strong>Subtotal JP ${SEMESTER_GENAP} (${escapeHtml(jpSemester2)})</strong>, dan <strong>Jumlah Total JP Setahun</strong> di bagian bawah tabel.`
-          : `Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi Semester 2 (${[lingkupSem2_1, lingkupSem2_2].filter(Boolean).join("; ") || "sesuai CP"}), lalu cantumkan baris rekapitulasi <strong>Subtotal JP ${SEMESTER_GANJIL} (${escapeHtml(jpSemester1)})</strong>, <strong>Subtotal JP ${SEMESTER_GENAP} (${escapeHtml(jpSemester2)})</strong>, dan <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.`;
+          : `Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi Semester 2 (${[lingkupSem2_1, lingkupSem2_2, lingkupSem2_3, lingkupSem2_4, lingkupSem2_5].filter(Boolean).join("; ") || "sesuai CP"}), lalu cantumkan baris rekapitulasi <strong>Subtotal JP ${SEMESTER_GANJIL} (${escapeHtml(jpSemester1)})</strong>, <strong>Subtotal JP ${SEMESTER_GENAP} (${escapeHtml(jpSemester2)})</strong>, dan <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.`;
 
       return `${personaInstruksi}
 
@@ -3956,9 +4000,9 @@ ${rawTemplate.slice(0, 12000)}
       : selectedCognitiveLevels.join(", ");
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen sipa-colorful-bg text-slate-900 flex flex-col">
       {/* === HEADER MODERN & FRESH (TAHAP 4) === */}
-      <header className="bg-white/95 backdrop-blur-md text-slate-900 px-4 py-3 border-b border-slate-200 shadow-2xs sticky top-0 z-30">
+      <header className="sipa-header-gradient backdrop-blur-md text-slate-900 px-4 py-3 border-b-2 border-indigo-200/80 shadow-sm sticky top-0 z-30">
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {isEditingHeader ? (
             <div className="flex flex-wrap items-center gap-2 bg-indigo-50/80 p-2 rounded-xl border border-indigo-200 flex-1 min-w-[280px]">
@@ -3999,7 +4043,7 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           ) : (
             <div className="flex items-center gap-3 group">
-              <div className="bg-indigo-600 text-white text-[10.5px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-2xs">
+              <div className="sipa-badge-fun text-white text-[10.5px] font-extrabold px-3.5 py-1 rounded-full uppercase tracking-wider shadow-md flex items-center gap-1">
                 {appBadge}
               </div>
               <div>
@@ -4061,7 +4105,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={() => setShowCoverModal(true)}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 flex items-center gap-1.5 transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 flex items-center gap-1.5 transition"
               title="Buat & cetak sampul perangkat pembelajaran ukuran A4 dengan logo sekolah"
             >
               <ImageIcon className="w-3.5 h-3.5" />
@@ -4071,7 +4115,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleResetWorkspace}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
               title="Mulai perangkat mata pelajaran baru"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -4084,7 +4128,7 @@ ${rawTemplate.slice(0, 12000)}
                 autoSaveCurrentProjectToLocal();
                 setShowHistoryDrawer(true);
               }}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
               title="Buka kembali pekerjaan yang sudah tersimpan otomatis"
             >
               <History className="w-3.5 h-3.5" />
@@ -4094,7 +4138,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadCurrentWord}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-2xs transition"
             >
               <Download className="w-3.5 h-3.5" />
               Word (.docx)
@@ -4103,7 +4147,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadBundleWord}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
               title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
             >
               <Package className="w-3.5 h-3.5" />
@@ -4113,7 +4157,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white flex items-center gap-1.5 transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white flex items-center gap-1.5 transition"
             >
               <Printer className="w-3.5 h-3.5" />
               Cetak / PDF
@@ -4123,7 +4167,7 @@ ${rawTemplate.slice(0, 12000)}
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition"
+                className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition"
                 title={user.email || ""}
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -4133,7 +4177,7 @@ ${rawTemplate.slice(0, 12000)}
               <button
                 type="button"
                 onClick={handleLoginGoogle}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1.5 transition"
+                className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center gap-1.5 transition"
               >
                 Masuk Google
               </button>
@@ -4174,7 +4218,7 @@ ${rawTemplate.slice(0, 12000)}
 
       {statusMsg && (
         <div
-          className={`px-4 py-2 text-xs font-medium flex items-center justify-between gap-2 border-b ${
+          className={`sipa-pop-in px-4 py-2 text-xs font-semibold flex items-center justify-between gap-2 border-b ${
             statusMsg.type === "error"
               ? "bg-rose-50 text-rose-800 border-rose-200"
               : statusMsg.type === "success"
@@ -4201,20 +4245,20 @@ ${rawTemplate.slice(0, 12000)}
       )}
 
       {/* === BAR RINGKASAN IDENTITAS & TOMBOL TAMPILKAN / SEMBUNYIKAN DASBOR === */}
-      <div className="bg-white border-b border-slate-200/90 px-4 py-2 shadow-2xs">
+      <div className="bg-gradient-to-r from-indigo-50/90 via-fuchsia-50/60 to-teal-50/90 border-b border-indigo-200/70 px-4 py-2 shadow-2xs">
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
+            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
               {namaSekolah.trim() || "Satuan Pendidikan Belum Diisi"}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-semibold">
+            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-semibold">
               {mataPelajaran.trim() || "Mata Pelajaran"} • {fase} ({kelas})
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
+            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
               {semester} • Sem 1: {jpSemester1} | Sem 2: {jpSemester2}
             </span>
             {activeTpEntries.length > 0 && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+              <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
                 {activeTpEntries.length} TP Aktif
               </span>
             )}
@@ -4243,7 +4287,7 @@ ${rawTemplate.slice(0, 12000)}
       <div className="flex-1 max-w-[1480px] w-full mx-auto flex flex-col">
         {/* === AREA UTAMA KANAN (8 TAB + KONTROL + EDITOR) === */}
         <main className="flex flex-col min-w-0">
-          <div className="bg-white/95 border-b border-slate-200 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-gradient-to-r from-white via-indigo-50/50 to-pink-50/50 border-b border-indigo-200/80 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {DOC_TABS.map((t) => {
                 const Icon = t.icon;
@@ -4254,10 +4298,10 @@ ${rawTemplate.slice(0, 12000)}
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id)}
-                    className={`px-3 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap transition ${
+                    className={`sipa-tab-fun px-3 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap ${
                       isActive
-                        ? "bg-indigo-900 text-white shadow-xs"
-                        : "text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-950"
+                        ? "bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white shadow-md scale-[1.02]"
+                        : "bg-white/80 text-slate-700 border border-slate-200/80 hover:bg-gradient-to-r hover:from-indigo-50 hover:to-pink-50 hover:text-indigo-950 hover:border-indigo-300"
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -4278,7 +4322,7 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           </div>
 
-          <div className="bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-teal-50/70 border-b border-indigo-200/80 p-4 space-y-3">
+          <div className="bg-gradient-to-r from-indigo-100/80 via-fuchsia-50/80 to-amber-100/75 border-b border-indigo-200/80 p-4 space-y-3">
             {activeTab === "tp" && (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-2xs">
                 <span className="font-bold text-indigo-950">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP Kemendikdasmen): </span>
@@ -4702,7 +4746,7 @@ ${rawTemplate.slice(0, 12000)}
                   type="button"
                   disabled={isGenerating}
                   onClick={() => handleGenerate("supervisi", false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-900 to-blue-800 hover:from-indigo-800 hover:to-blue-700 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm transition"
+                  className="sipa-btn-fun px-4 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-md"
                 >
                   {isGenerating && currentDocMode === "supervisi" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -4720,7 +4764,7 @@ ${rawTemplate.slice(0, 12000)}
                   type="button"
                   disabled={isGenerating}
                   onClick={() => handleGenerate("template", false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm transition"
+                  className="sipa-btn-fun px-4 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-md"
                 >
                   {isGenerating && currentDocMode === "template" ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -4798,9 +4842,96 @@ ${rawTemplate.slice(0, 12000)}
               .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(15,23,42,0.12); margin: 0 auto; display: block; }
               .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(15,23,42,0.12)); }
               .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #1e3a8a; margin-top: 8px; }
+
+/* === TAMPILAN BERWARNA & ANIMASI SERU SIPERANGKAT AI === */
+@keyframes sipaFloat {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-4px) rotate(1.5deg); }
+}
+@keyframes sipaPopIn {
+  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.01); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sipaShimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes sipaWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+@keyframes sipaPulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.25); }
+  50% { box-shadow: 0 0 0 7px rgba(236, 72, 153, 0.14); }
+}
+
+.sipa-colorful-bg {
+  background:
+    radial-gradient(circle at 8% 12%, rgba(99, 102, 241, 0.12), transparent 36%),
+    radial-gradient(circle at 92% 10%, rgba(236, 72, 153, 0.11), transparent 34%),
+    radial-gradient(circle at 85% 85%, rgba(20, 184, 166, 0.12), transparent 38%),
+    radial-gradient(circle at 15% 88%, rgba(245, 158, 11, 0.11), transparent 35%),
+    linear-gradient(135deg, #f5f3ff 0%, #eff6ff 48%, #f0fdfa 100%);
+}
+.sipa-header-gradient {
+  background: linear-gradient(110deg, #ffffff 0%, #eef2ff 38%, #fdf2f8 72%, #f0fdfa 100%);
+  background-size: 200% 200%;
+  animation: sipaShimmer 9s ease infinite;
+}
+.sipa-badge-fun {
+  background: linear-gradient(135deg, #4f46e5, #ec4899, #f59e0b);
+  background-size: 200% 200%;
+  animation: sipaShimmer 5s ease infinite, sipaFloat 3.4s ease-in-out infinite;
+}
+.sipa-pop-in {
+  animation: sipaPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sipa-btn-fun {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, filter 0.18s ease;
+}
+.sipa-btn-fun:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.35);
+  filter: brightness(1.04);
+}
+.sipa-btn-fun:active:not(:disabled) {
+  transform: translateY(0px) scale(0.97);
+}
+.sipa-tab-fun {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, color 0.18s ease;
+}
+.sipa-tab-fun:hover {
+  transform: translateY(-2px);
+}
+.sipa-tab-fun:hover svg {
+  animation: sipaWiggle 0.45s ease;
+}
+.sipa-pill-fun {
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
+}
+.sipa-pill-fun:hover {
+  transform: translateY(-1.5px) scale(1.03);
+  box-shadow: 0 4px 10px -3px rgba(15, 23, 42, 0.14);
+}
+.sipa-card-glow {
+  animation: sipaPulseGlow 4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sipa-header-gradient,
+  .sipa-badge-fun,
+  .sipa-pop-in,
+  .sipa-card-glow,
+  .sipa-tab-fun:hover svg {
+    animation: none !important;
+  }
+}
+
             `}</style>
 
-            <div className="max-w-[980px] mx-auto bg-white border border-slate-300 border-t-4 border-t-indigo-900 rounded-xl p-9 shadow-md min-h-[620px] relative">
+            <div className="sipa-pop-in sipa-card-glow max-w-[980px] mx-auto bg-white border border-indigo-200/90 border-t-4 border-t-pink-500 rounded-2xl p-9 shadow-lg min-h-[620px] relative">
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
@@ -4836,7 +4967,7 @@ ${rawTemplate.slice(0, 12000)}
           }}
           className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-start justify-center p-3 sm:p-5 overflow-y-auto"
         >
-          <div className="bg-white rounded-2xl max-w-[1360px] w-full shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[92vh]">
+          <div className="sipa-pop-in bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 rounded-2xl max-w-[1360px] w-full shadow-2xl border-2 border-indigo-200/80 my-auto flex flex-col max-h-[92vh]">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 bg-slate-50/90 rounded-t-2xl shrink-0">
               <div>
                 <h2 className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
@@ -5101,7 +5232,7 @@ ${rawTemplate.slice(0, 12000)}
               />
             </div>
 
-            {/* === PEMBARUAN #1: BAGAN RUANG LINGKUP MATERI TERPISAH SEMESTER 1 & 2 === */}
+            {/* === PEMBARUAN #1: BAGAN RUANG LINGKUP MATERI TERPISAH SEMESTER 1 & 2 (5 KOLOM PER SEMESTER) === */}
             <div className="space-y-2">
               <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -5124,6 +5255,27 @@ ${rawTemplate.slice(0, 12000)}
                   value={lingkupSem1_2}
                   onChange={(e) => setLingkupSem1_2(e.target.value)}
                   placeholder="Lingkup Materi Semester 1 #2 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem1_3}
+                  onChange={(e) => setLingkupSem1_3(e.target.value)}
+                  placeholder="Lingkup Materi Semester 1 #3 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem1_4}
+                  onChange={(e) => setLingkupSem1_4(e.target.value)}
+                  placeholder="Lingkup Materi Semester 1 #4 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem1_5}
+                  onChange={(e) => setLingkupSem1_5(e.target.value)}
+                  placeholder="Lingkup Materi Semester 1 #5 (Opsional)"
                   className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
                 />
               </div>
@@ -5149,6 +5301,27 @@ ${rawTemplate.slice(0, 12000)}
                   value={lingkupSem2_2}
                   onChange={(e) => setLingkupSem2_2(e.target.value)}
                   placeholder="Lingkup Materi Semester 2 #2 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem2_3}
+                  onChange={(e) => setLingkupSem2_3(e.target.value)}
+                  placeholder="Lingkup Materi Semester 2 #3 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem2_4}
+                  onChange={(e) => setLingkupSem2_4(e.target.value)}
+                  placeholder="Lingkup Materi Semester 2 #4 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem2_5}
+                  onChange={(e) => setLingkupSem2_5(e.target.value)}
+                  placeholder="Lingkup Materi Semester 2 #5 (Opsional)"
                   className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
                 />
               </div>
