@@ -132,47 +132,71 @@ const MODEL_PEMBELAJARAN_OPTIONS = Object.freeze([
   "Pembelajaran Berdiferensiasi & Deep Learning",
 ]);
 
-const KKO_LEVEL_OPTIONS = Object.freeze([
+const LEVEL_KOGNITIF_LIST = Object.freeze([
   {
-    value: "Berjenjang (C1–C6: Mengingat hingga Mencipta)",
-    label: "Berjenjang (C1 → C6: Mengingat s.d. Mencipta)",
-    kkoHint:
-      "C1: menyebutkan, mengenali, menunjukkan, mendata | C2: menjelaskan, mengklasifikasikan, membedakan, menafsirkan | C3: menerapkan, menggunakan, mendemonstrasikan, mempraktikkan, menghitung | C4: menganalisis, membandingkan, menelaah, mengaitkan | C5: mengevaluasi, menilai, menyimpulkan, membuktikan | C6: merancang, menyusun, menciptakan, mengembangkan",
-  },
-  {
-    value: "C1 Mengingat (Menyebutkan, Mengenali, Mengidentifikasi)",
-    label: "C1 — Mengingat (Menyebutkan, Mengenali, Mendata)",
+    code: "C1",
+    name: "Mengingat",
+    band: "LOTS",
+    desc: "Menyebutkan, mengenali, mengidentifikasi, mendata",
     kkoHint: "menyebutkan, mengenali, mengidentifikasi, mendata, melabeli, menuliskan kembali",
   },
   {
-    value: "C2 Memahami (Menjelaskan, Mengklasifikasikan, Menafsirkan)",
-    label: "C2 — Memahami (Menjelaskan, Mengklasifikasikan, Menafsirkan)",
+    code: "C2",
+    name: "Memahami",
+    band: "LOTS",
+    desc: "Menjelaskan, mengklasifikasikan, membedakan, menafsirkan",
     kkoHint: "menjelaskan, mengklasifikasikan, membedakan, menafsirkan, menguraikan, memberi contoh",
   },
   {
-    value: "C3 Menerapkan (Menerapkan, Mendemonstrasikan, Memecahkan)",
-    label: "C3 — Menerapkan (Menerapkan, Mendemonstrasikan, Mempraktikkan)",
-    kkoHint: "menerapkan, menggunakan, mendemonstrasikan, mempraktikkan, menghitung, menyesuaikan",
+    code: "C3",
+    name: "Menerapkan",
+    band: "MOTS",
+    desc: "Menerapkan, menggunakan, mendemonstrasikan, mempraktikkan",
+    kkoHint: "menerapkan, menggunakan, mendemonstrasikan, mempraktikkan, menghitung, menyelesaikan",
   },
   {
-    value: "C4 Menganalisis (Menganalisis, Membandingkan, Menelaah)",
-    label: "C4 — Menganalisis (Menganalisis, Membandingkan, Menelaah)",
+    code: "C4",
+    name: "Menganalisis",
+    band: "HOTS",
+    desc: "Menganalisis, membandingkan, menelaah, mengaitkan",
     kkoHint: "menganalisis, membandingkan, menelaah, mengategorikan, mengaitkan, menguji",
   },
   {
-    value: "C5 Mengevaluasi (Mengevaluasi, Menilai, Menyimpulkan)",
-    label: "C5 — Mengevaluasi (Mengevaluasi, Menilai, Menyimpulkan)",
+    code: "C5",
+    name: "Mengevaluasi",
+    band: "HOTS",
+    desc: "Mengevaluasi, menilai, menyimpulkan, membuktikan",
     kkoHint: "mengevaluasi, menilai, menyimpulkan, mengkritisi, mempertahankan, membuktikan",
   },
   {
-    value: "C6 Mencipta (Merancang, Menyusun, Mengembangkan)",
-    label: "C6 — Mencipta (Merancang, Menyusun, Menciptakan)",
+    code: "C6",
+    name: "Mencipta",
+    band: "HOTS",
+    desc: "Merancang, menyusun, menciptakan, mengembangkan",
     kkoHint: "merancang, menyusun, menciptakan, mengembangkan, memproduksi, memformulasikan",
   },
+]);
+
+const LEVEL_KOGNITIF_PRESETS = Object.freeze([
   {
-    value: "HOTS Terpadu (C4–C6: Menganalisis, Mengevaluasi & Mencipta)",
-    label: "HOTS Terpadu (C4–C6: Menganalisis s.d. Mencipta)",
-    kkoHint: "menganalisis, membandingkan, mengevaluasi, menyimpulkan, merancang, menciptakan",
+    id: "berjenjang",
+    label: "Berjenjang (C1–C6)",
+    levels: ["C1", "C2", "C3", "C4", "C5", "C6"],
+  },
+  {
+    id: "lots",
+    label: "LOTS (C1–C2)",
+    levels: ["C1", "C2"],
+  },
+  {
+    id: "mots",
+    label: "MOTS (C2–C3)",
+    levels: ["C2", "C3"],
+  },
+  {
+    id: "hots",
+    label: "HOTS (C4–C6)",
+    levels: ["C4", "C5", "C6"],
   },
 ]);
 
@@ -1321,8 +1345,15 @@ function SiPerangkatWorkspace() {
   const [manualTpInput, setManualTpInput] = useState("");
   const [jumlahTp, setJumlahTp] = useState("4");
 
-  // Pembaruan #4: KKO variatif sesuai level kognitif
-  const [tingkatKko, setTingkatKko] = useState(KKO_LEVEL_OPTIONS[0].value);
+  // Pembaruan #4: Pemilihan Level Kognitif (Taksonomi Bloom Revisi C1–C6)
+  const [selectedCognitiveLevels, setSelectedCognitiveLevels] = useState([
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+  ]);
   const [dimensiTerpilih, setDimensiTerpilih] = useState([
     "Penalaran Kritis",
     "Kolaborasi",
@@ -1593,7 +1624,9 @@ function SiPerangkatWorkspace() {
       protaTpSem1Input,
       protaTpSem2Input,
       jumlahTp,
-      tingkatKko,
+      selectedCognitiveLevels: Array.isArray(selectedCognitiveLevels)
+        ? [...selectedCognitiveLevels]
+        : ["C1", "C2", "C3", "C4", "C5", "C6"],
       dimensiTerpilih: Array.isArray(dimensiTerpilih) ? [...dimensiTerpilih] : [],
       supervisiDocs: {
         ...sDocs,
@@ -1666,7 +1699,10 @@ function SiPerangkatWorkspace() {
     if (proj.protaTpSem1Input !== undefined) setProtaTpSem1Input(proj.protaTpSem1Input);
     if (proj.protaTpSem2Input !== undefined) setProtaTpSem2Input(proj.protaTpSem2Input);
     if (proj.jumlahTp) setJumlahTp(String(proj.jumlahTp));
-    if (proj.tingkatKko) setTingkatKko(proj.tingkatKko);
+    if (Array.isArray(proj.selectedCognitiveLevels) && proj.selectedCognitiveLevels.length > 0) {
+      setSelectedCognitiveLevels(proj.selectedCognitiveLevels);
+    }
+    else setSelectedKkoWords([]);
     if (Array.isArray(proj.dimensiTerpilih)) setDimensiTerpilih(proj.dimensiTerpilih);
     if (proj.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...proj.supervisiDocs });
     if (proj.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...proj.templateDocs });
@@ -1783,7 +1819,9 @@ function SiPerangkatWorkspace() {
             JUMLAH_TP_OPTIONS.includes(String(parsed.jumlahTp)) ? String(parsed.jumlahTp) : "4"
           );
         }
-        if (parsed.tingkatKko) setTingkatKko(parsed.tingkatKko);
+        if (Array.isArray(parsed.selectedCognitiveLevels) && parsed.selectedCognitiveLevels.length > 0) {
+          setSelectedCognitiveLevels(parsed.selectedCognitiveLevels);
+        }
         if (Array.isArray(parsed.dimensiTerpilih)) setDimensiTerpilih(parsed.dimensiTerpilih);
         if (parsed.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...parsed.supervisiDocs });
         if (parsed.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...parsed.templateDocs });
@@ -1873,7 +1911,7 @@ function SiPerangkatWorkspace() {
           protaTpSem1Input,
           protaTpSem2Input,
           jumlahTp,
-          tingkatKko,
+          selectedCognitiveLevels,
           dimensiTerpilih,
           supervisiDocs: lightweightSupervisi,
           templateDocs: lightweightTemplate,
@@ -1919,7 +1957,7 @@ function SiPerangkatWorkspace() {
     protaTpSem1Input,
     protaTpSem2Input,
     jumlahTp,
-    tingkatKko,
+    selectedCognitiveLevels,
     dimensiTerpilih,
     supervisiDocs,
     templateDocs,
@@ -2026,6 +2064,8 @@ function SiPerangkatWorkspace() {
     setManualTpInput("");
     setProtaTpSem1Input("");
     setProtaTpSem2Input("");
+    setSelectedKkoWords([]);
+    setCustomKkoInput("");
     setTpList([]);
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
@@ -2236,6 +2276,22 @@ function SiPerangkatWorkspace() {
     setDimensiTerpilih((prev) =>
       prev.includes(dim) ? prev.filter((item) => item !== dim) : [...prev, dim]
     );
+  }
+
+  function toggleCognitiveLevel(levelCode) {
+    setSelectedCognitiveLevels((prev) => {
+      const exists = prev.includes(levelCode);
+      if (exists && prev.length === 1) {
+        return prev;
+      }
+      const next = exists ? prev.filter((c) => c !== levelCode) : [...prev, levelCode];
+      const order = ["C1", "C2", "C3", "C4", "C5", "C6"];
+      return order.filter((c) => next.includes(c));
+    });
+  }
+
+  function applyCognitivePreset(levelsArray) {
+    setSelectedCognitiveLevels([...levelsArray]);
   }
 
   function setModeForCurrentTab(mode) {
@@ -2586,6 +2642,7 @@ IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Rincian JP per Semester: Semester 1 (Ganjil) = ${jpSemester1 || DEFAULT_JP_SEM_1} | Semester 2 (Genap) = ${jpSemester2 || DEFAULT_JP_SEM_2} (Format Pertemuan: ${durasiPertemuan || DEFAULT_FORMAT_PERTEMUAN})
 - Ruang Lingkup Materi Semester 1 (Ganjil): ${lingkupSem1List.length > 0 ? lingkupSem1List.join("; ") : "Sesuai Capaian Pembelajaran Semester 1"}
 - Ruang Lingkup Materi Semester 2 (Genap): ${lingkupSem2List.length > 0 ? lingkupSem2List.join("; ") : "Sesuai Capaian Pembelajaran Semester 2"}
+- Level Kognitif Target (Taksonomi Bloom Revisi): ${selectedCognitiveLevels.join(", ")}
 - Daftar TP & Materi Kelas/Semester Sebelumnya (WAJIB DIHINDARI — JANGAN DIULANG BAIK REDAKSI MAUPUN MAKNA SERUPA): ${combinedForbiddenTp || "Tidak ada"}
 - Dimensi Profil Lulusan: ${dimensiLabel}
 - Capaian Pembelajaran (CP) Fase:
@@ -2617,8 +2674,17 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
     const isStudentDoc = tabId === "lkpd";
     const annual = isAnnualSemester(semester);
     const alokasiDisplay = getActiveAlokasiDisplay();
-    const selectedKkoObj =
-      KKO_LEVEL_OPTIONS.find((item) => item.value === tingkatKko) || KKO_LEVEL_OPTIONS[0];
+    const activeLevelsDetail = LEVEL_KOGNITIF_LIST.filter((item) =>
+      selectedCognitiveLevels.includes(item.code)
+    );
+    const levelsSummaryLabel =
+      activeLevelsDetail.length > 0
+        ? activeLevelsDetail.map((l) => `${l.code} (${l.name} — ${l.band})`).join(", ")
+        : "C1–C6 Berjenjang (Mengingat hingga Mencipta)";
+    const levelsKkoGuidance =
+      activeLevelsDetail.length > 0
+        ? activeLevelsDetail.map((l) => `${l.code} (${l.name}): ${l.kkoHint}`).join(" | ")
+        : LEVEL_KOGNITIF_LIST.map((l) => `${l.code} (${l.name}): ${l.kkoHint}`).join(" | ");
 
     const gayaBahasaInstruksi = isStudentDoc
       ? `- Gaya Bahasa LKPD Siswa (Ramah Anak / Sesuai Usia Peserta Didik ${kelas} / ${fase}):
@@ -2665,7 +2731,7 @@ ${commonCtx}
         ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
         : escapeHtml(semester);
 
-      const kkoVarietyRule = `Gunakan variasi Kata Kerja Operasional (KKO) yang beragam dan tidak monoton pada setiap baris TP sesuai level terpilih (${selectedKkoObj.label}), contoh KKO acuan: ${selectedKkoObj.kkoHint}.`;
+      const kkoVarietyRule = `WAJIB menyusun seluruh butir TP agar selaras secara eksplisit dengan **Level Kognitif yang dipilih guru: [${levelsSummaryLabel}]**. Distribusikan butir TP secara proporsional pada level-level kognitif terpilih tersebut (berjenjang dari tingkat rendah ke tingkat lebih tinggi jika dipilih lebih dari satu level), cantumkan kode level kognitifnya (misal: ${selectedCognitiveLevels.join("/")}) pada kolom Kompetensi, serta gunakan Kata Kerja Operasional (KKO) yang terukur dan bervariasi otomatis sesuai masing-masing level (${levelsKkoGuidance}). Setiap kalimat pada kolom "TP Ringkas (Dimulai Langsung KKO)" HARUS dimulai langsung dari KKO tersebut tanpa awalan "Peserta didik mampu".`;
 
       const matriksSectionInstruksi = annual
         ? `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP) — Struktur Tahunan (Semester 1 &amp; 2)</h3>:
@@ -3812,8 +3878,13 @@ ${rawTemplate.slice(0, 12000)}
   ).length;
   const annualModeActive = isAnnualSemester(semester);
   const selectedTpEntry = activeTpEntries[safeSelectedTpIndex] || null;
-  const activeKkoDetail =
-    KKO_LEVEL_OPTIONS.find((item) => item.value === tingkatKko) || KKO_LEVEL_OPTIONS[0];
+  const activeLevelsObjects = LEVEL_KOGNITIF_LIST.filter((item) =>
+    selectedCognitiveLevels.includes(item.code)
+  );
+  const activeLevelBadgeText =
+    selectedCognitiveLevels.length === 6
+      ? "C1–C6 (Berjenjang)"
+      : selectedCognitiveLevels.join(", ");
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -4144,11 +4215,11 @@ ${rawTemplate.slice(0, 12000)}
                 <span className="font-bold text-indigo-950">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP Kemendikdasmen): </span>
                 {annualModeActive ? (
                   <>
-                    Mode <strong>Semester 1 &amp; 2 (Tahunan)</strong> aktif: Matriks TP otomatis memetakan Ruang Lingkup Materi Semester 1 (<strong>{jpSemester1}</strong>) &amp; Semester 2 (<strong>{jpSemester2}</strong>) dengan variasi KKO sesuai level kognitif terpilih.
+                    Mode <strong>Semester 1 &amp; 2 (Tahunan)</strong> aktif: Matriks TP otomatis memetakan Ruang Lingkup Materi Semester 1 (<strong>{jpSemester1}</strong>) &amp; Semester 2 (<strong>{jpSemester2}</strong>) sesuai <strong>Level Kognitif ({activeLevelBadgeText})</strong>.
                   </>
                 ) : (
                   <>
-                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional dengan KKO bervariasi, Prinsip Deep Learning, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
+                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional sesuai <strong>Level Kognitif ({activeLevelBadgeText})</strong>, Prinsip Deep Learning, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
                   </>
                 )}
               </div>
@@ -4946,7 +5017,7 @@ ${rawTemplate.slice(0, 12000)}
                 <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-teal-600" />
-              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; KKO
+              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; Level Kognitif
             </h2>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -5142,25 +5213,94 @@ ${rawTemplate.slice(0, 12000)}
                 )}
               </div>
 
-              {/* === PEMBARUAN #4: BANK KKO VARIATIF PADA LEVEL KOGNITIF === */}
-              <div className="bg-slate-100/80 border border-slate-200 rounded-xl p-2 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-800">
-                  Level Kognitif &amp; Bank KKO Variatif
-                </label>
-                <select
-                  value={tingkatKko}
-                  onChange={(e) => setTingkatKko(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
-                >
-                  {KKO_LEVEL_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-600 leading-snug">
-                  <strong>Rekomendasi KKO:</strong> {activeKkoDetail.kkoHint}
-                </p>
+              {/* === PEMBARUAN #4: PEMILIHAN LEVEL KOGNITIF (TAKSONOMI BLOOM REVISI C1–C6) === */}
+              <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-1">
+                  <label className="block text-[11px] font-extrabold text-indigo-950">
+                    Pilih Level Kognitif (Taksonomi Bloom C1–C6)
+                  </label>
+                  <span className="text-[10px] font-bold bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded-full">
+                    {activeLevelBadgeText}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {LEVEL_KOGNITIF_PRESETS.map((preset) => {
+                    const isSame =
+                      preset.levels.length === selectedCognitiveLevels.length &&
+                      preset.levels.every((lv) => selectedCognitiveLevels.includes(lv));
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyCognitivePreset(preset.levels)}
+                        className={`text-[10px] px-2 py-0.5 rounded-md border font-bold transition ${
+                          isSame
+                            ? "bg-indigo-900 text-white border-indigo-900"
+                            : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {LEVEL_KOGNITIF_LIST.map((lvl) => {
+                    const isSelected = selectedCognitiveLevels.includes(lvl.code);
+                    const bandColor =
+                      lvl.band === "HOTS"
+                        ? "bg-amber-100 text-amber-900 border-amber-300"
+                        : lvl.band === "MOTS"
+                        ? "bg-teal-100 text-teal-900 border-teal-300"
+                        : "bg-slate-100 text-slate-700 border-slate-300";
+                    return (
+                      <button
+                        key={lvl.code}
+                        type="button"
+                        onClick={() => toggleCognitiveLevel(lvl.code)}
+                        className={`text-left p-2 rounded-lg border transition flex flex-col justify-between gap-1 ${
+                          isSelected
+                            ? "bg-indigo-700 text-white border-indigo-700 shadow-2xs"
+                            : "bg-white text-slate-800 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 w-full">
+                          <span className="text-[11px] font-extrabold">
+                            {isSelected ? "✓ " : ""}
+                            {lvl.code} — {lvl.name}
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                              isSelected
+                                ? "bg-white/20 text-white border-white/30"
+                                : bandColor
+                            }`}
+                          >
+                            {lvl.band}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[9.5px] leading-tight line-clamp-1 ${
+                            isSelected ? "text-indigo-100" : "text-slate-500"
+                          }`}
+                        >
+                          {lvl.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-white border border-indigo-200 rounded-lg px-2 py-1.5 text-[10px] text-slate-700 leading-snug">
+                  <strong className="text-indigo-950">
+                    Level Kognitif Terpilih ({selectedCognitiveLevels.length}):
+                  </strong>{" "}
+                  {activeLevelsObjects
+                    .map((l) => `${l.code} ${l.name} (${l.band})`)
+                    .join(" • ")}
+                </div>
               </div>
             </div>
           </section>
