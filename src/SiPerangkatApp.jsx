@@ -4002,7 +4002,7 @@ ${rawTemplate.slice(0, 12000)}
   return (
     <div className="min-h-screen sipa-colorful-bg text-slate-900 flex flex-col">
       {/* === HEADER MODERN & FRESH (TAHAP 4) === */}
-      <header className="sipa-header-gradient backdrop-blur-md text-slate-900 px-4 py-3 border-b-2 border-indigo-200/80 shadow-sm sticky top-0 z-30">
+      <header className="sipa-header-gradient text-slate-900 px-4 py-3 border-b-2 border-indigo-200/80 shadow-sm sticky top-0 z-30">
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {isEditingHeader ? (
             <div className="flex flex-wrap items-center gap-2 bg-indigo-50/80 p-2 rounded-xl border border-indigo-200 flex-1 min-w-[280px]">
@@ -4843,87 +4843,69 @@ ${rawTemplate.slice(0, 12000)}
               .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(15,23,42,0.12)); }
               .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #1e3a8a; margin-top: 8px; }
 
-/* === TAMPILAN BERWARNA & ANIMASI SERU SIPERANGKAT AI === */
+/* === TAMPILAN BERWARNA & ANIMASI RINGAN (GPU-OPTIMIZED) === */
 @keyframes sipaFloat {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-4px) rotate(1.5deg); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -3px, 0) rotate(1deg); }
 }
 @keyframes sipaPopIn {
-  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
-  70% { opacity: 1; transform: translateY(-2px) scale(1.01); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes sipaShimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 @keyframes sipaWiggle {
   0%, 100% { transform: rotate(0deg); }
   25% { transform: rotate(-3deg); }
   75% { transform: rotate(3deg); }
 }
-@keyframes sipaPulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.25); }
-  50% { box-shadow: 0 0 0 7px rgba(236, 72, 153, 0.14); }
-}
 
 .sipa-colorful-bg {
-  background:
-    radial-gradient(circle at 8% 12%, rgba(99, 102, 241, 0.12), transparent 36%),
-    radial-gradient(circle at 92% 10%, rgba(236, 72, 153, 0.11), transparent 34%),
-    radial-gradient(circle at 85% 85%, rgba(20, 184, 166, 0.12), transparent 38%),
-    radial-gradient(circle at 15% 88%, rgba(245, 158, 11, 0.11), transparent 35%),
-    linear-gradient(135deg, #f5f3ff 0%, #eff6ff 48%, #f0fdfa 100%);
+  background-color: #f3f6ff;
+  background-image:
+    radial-gradient(circle at 10% 12%, rgba(99, 102, 241, 0.11), transparent 36%),
+    radial-gradient(circle at 90% 15%, rgba(236, 72, 153, 0.09), transparent 34%),
+    radial-gradient(circle at 85% 88%, rgba(20, 184, 166, 0.10), transparent 38%);
+  background-attachment: fixed;
 }
 .sipa-header-gradient {
-  background: linear-gradient(110deg, #ffffff 0%, #eef2ff 38%, #fdf2f8 72%, #f0fdfa 100%);
-  background-size: 200% 200%;
-  animation: sipaShimmer 9s ease infinite;
+  background: linear-gradient(110deg, #ffffff 0%, #eef2ff 45%, #fdf2f8 78%, #f0fdfa 100%);
+  contain: layout style;
 }
 .sipa-badge-fun {
   background: linear-gradient(135deg, #4f46e5, #ec4899, #f59e0b);
-  background-size: 200% 200%;
-  animation: sipaShimmer 5s ease infinite, sipaFloat 3.4s ease-in-out infinite;
+  will-change: transform;
+  animation: sipaFloat 3.6s ease-in-out infinite;
 }
 .sipa-pop-in {
-  animation: sipaPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sipaPopIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .sipa-btn-fun {
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, filter 0.18s ease;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
 }
 .sipa-btn-fun:hover:not(:disabled) {
-  transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.35);
+  transform: translate3d(0, -2px, 0) scale(1.02);
   filter: brightness(1.04);
 }
 .sipa-btn-fun:active:not(:disabled) {
-  transform: translateY(0px) scale(0.97);
+  transform: translate3d(0, 0, 0) scale(0.98);
 }
 .sipa-tab-fun {
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, color 0.18s ease;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, color 0.16s ease;
 }
 .sipa-tab-fun:hover {
-  transform: translateY(-2px);
+  transform: translate3d(0, -2px, 0);
 }
 .sipa-tab-fun:hover svg {
-  animation: sipaWiggle 0.45s ease;
+  animation: sipaWiggle 0.42s ease;
 }
 .sipa-pill-fun {
-  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .sipa-pill-fun:hover {
-  transform: translateY(-1.5px) scale(1.03);
-  box-shadow: 0 4px 10px -3px rgba(15, 23, 42, 0.14);
-}
-.sipa-card-glow {
-  animation: sipaPulseGlow 4s ease-in-out infinite;
+  transform: translate3d(0, -1px, 0) scale(1.02);
 }
 @media (prefers-reduced-motion: reduce) {
-  .sipa-header-gradient,
   .sipa-badge-fun,
   .sipa-pop-in,
-  .sipa-card-glow,
   .sipa-tab-fun:hover svg {
     animation: none !important;
   }
@@ -4931,7 +4913,7 @@ ${rawTemplate.slice(0, 12000)}
 
             `}</style>
 
-            <div className="sipa-pop-in sipa-card-glow max-w-[980px] mx-auto bg-white border border-indigo-200/90 border-t-4 border-t-pink-500 rounded-2xl p-9 shadow-lg min-h-[620px] relative">
+            <div className="sipa-pop-in max-w-[980px] mx-auto bg-white border border-indigo-200/90 border-t-4 border-t-pink-500 rounded-2xl p-9 shadow-md min-h-[620px] relative">
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
