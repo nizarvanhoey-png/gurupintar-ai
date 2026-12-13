@@ -1,4779 +1,2516 @@
-import React, { useState, useEffect, useRef } from "react";
-import { initializeApp, getApps } from "firebase/app";
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-  onAuthStateChanged,
-} from "firebase/auth";
-import {
-  getFirestore,
-  collection,
-  addDoc,
-  getDocs,
-  deleteDoc,
-  doc,
-  query,
-  where,
-  serverTimestamp,
-} from "firebase/firestore";
-import {
-  Sparkles,
-  FileCheck2,
   BookOpen,
-  ClipboardCheck,
-  Layers,
-  Download,
-  Printer,
-  History,
-  Trash2,
-  KeyRound,
-  LogOut,
+  Calendar,
   CheckCircle2,
-  AlertCircle,
-  Loader2,
-  FolderOpen,
-  RotateCcw,
-  FileText,
-  Box,
+  Layers,
+  ClipboardList,
+  HelpCircle,
+  Library,
+  Printer,
+  Download,
+  Key,
+  Sparkles,
+  Save,
+  Trash2,
+  Plus,
   Upload,
-  Package,
-  RefreshCw,
-  Wifi,
-  Pencil,
+  Image as ImageIcon,
+  AlertCircle,
   Check,
-  ListPlus,
+  RefreshCw,
+  Settings,
+  School,
+  Award,
+  Sliders,
+  FileCheck,
   ExternalLink,
-  Archive,
   X,
-  CalendarDays,
-  CalendarRange,
-} from "lucide-react";
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  Edit3
+} from 'lucide-react';
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "",
+const STORAGE_KEY = 'siperangkat_app_v3_state';
+const API_KEY_STORAGE = 'siperangkat_gemini_api_key';
+const MODEL_STORAGE = 'siperangkat_gemini_model';
+
+const KKO_REFERENCE = {
+  'C1 (Mengingat)': ['Menyebutkan', 'Mengidentifikasi', 'Menunjukkan', 'Mendaftar', 'Menandai'],
+  'C2 (Memahami)': ['Menjelaskan', 'Mengklasifikasikan', 'Merangkum', 'Membandingkan', 'Mencontohkan'],
+  'C3 (Mengaplikasikan)': ['Menerapkan', 'Menggunakan', 'Mendemonstrasikan', 'Menentukan', 'Menyelesaikan'],
+  'C4 (Menganalisis)': ['Menganalisis', 'Membedakan', 'Menelaah', 'Menguraikan', 'Menyimpulkan'],
+  'C5 (Mengevaluasi)': ['Mengevaluasi', 'Menilai', 'Membuktikan', 'Mempertimbangkan', 'Mengkritisi'],
+  'C6 (Mencipta)': ['Merancang', 'Menyusun', 'Membuat', 'Mengembangkan', 'Memproduksi']
 };
 
-const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
-let app = null;
-let auth = null;
-let db = null;
-let googleProvider = null;
+const DEFAULT_IDENTITAS = {
+  namaSekolah: 'SD Negeri 01 Nusantara',
+  kabupatenKota: 'Kabupaten Tangerang',
+  tahunAjaran: '2026/2027',
+  jenjang: 'SD / MI',
+  fase: 'Fase C',
+  kelas: 'Kelas VI (Enam)',
+  mataPelajaran: 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',
+  namaGuru: 'Guru Kelas VI, S.Pd.',
+  nipGuru: '19880512 201503 1 004',
+  namaKepalaSekolah: 'Kepala Sekolah, M.Pd.',
+  nipKepalaSekolah: '19750817 200012 1 002',
+  tanggalDokumen: 'Juli 2026',
+  materiSem1: '1. Bagaimana Tubuh Kita Bergerak? (Rangka, Sendi, Otot, Sistem Saraf)\n2. Cerita tentang Indonesia Kita (Kedatangan Bangsa Asing, Perjuangan Kemerdekaan)\n3. Pelesir Keliling Dunia (Enam Benua, Kondisi Geografis Negara)',
+  jpSem1: 72,
+  materiSem2: '4. Indonesia dan Masyarakat Dunia (Globalisasi, Kerja Sama Internasional, Budaya)\n5. Menjelajahi Bumi dan Antariksa (Rotasi, Revolusi Bumi, Tata Surya)\n6. Gawat! Benarkah Energi di Bumi Akan Habis? (Krisis Energi, Energi Terbarukan)',
+  jpSem2: 64,
+  fokusKognitif: 'Seimbang & Berjenjang (C2 Memahami hingga C6 Mencipta)',
+  pendekatanKktp: 'Kombinasi Rubrik & Interval Nilai',
+  judulCover: 'PERANGKAT PEMBELAJARAN\nKURIKULUM MERDEKA',
+  logoSekolah: ''
+};
 
-if (hasFirebaseConfig) {
-  try {
-    app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-    googleProvider = new GoogleAuthProvider();
-  } catch (err) {
-    console.error("Firebase init warning:", err);
-  }
-}
-
-const DEFAULT_APP_BADGE = "BSKAP + LKPD";
-const DEFAULT_APP_TITLE = "SiPerangkat AI — Standar Supervisi Kemendikdasmen, Templat Baku & LKPD";
-const DEFAULT_APP_SUBTITLE =
-  "Selaras Regulasi Kurikulum Merdeka, Panduan Pembelajaran & Asesmen (PPA), serta Pembelajaran Mendalam";
-
-const SEMESTER_GANJIL = "Semester 1 (Ganjil)";
-const SEMESTER_GENAP = "Semester 2 (Genap)";
-const SEMESTER_TAHUNAN = "Semester 1 & 2 (Tahunan)";
-
-const SEMESTER_OPTIONS = Object.freeze([
-  SEMESTER_GANJIL,
-  SEMESTER_GENAP,
-  SEMESTER_TAHUNAN,
-]);
-
-const DEFAULT_ALOKASI_1_SEM = "36 JP (2 x 35 Menit / Pertemuan)";
-const DEFAULT_ALOKASI_TAHUNAN = "36 JP per Semester (Total 72 JP / Tahun — 2 x 35 Menit / Pertemuan)";
-
-const DIMENSI_PROFIL_LULUSAN = Object.freeze([
-  "Keimanan dan Ketakwaan terhadap Tuhan YME",
-  "Kewargaan",
-  "Penalaran Kritis",
-  "Kreativitas",
-  "Kolaborasi",
-  "Kemandirian",
-  "Kesehatan",
-  "Komunikasi",
-]);
-
-const FASE_OPTIONS = Object.freeze([
-  "Fase Fondasi (PAUD)",
-  "Fase A (Kelas 1–2)",
-  "Fase B (Kelas 3–4)",
-  "Fase C (Kelas 5–6)",
-  "Fase D (Kelas 7–9)",
-  "Fase E (Kelas 10)",
-  "Fase F (Kelas 11–12)",
-]);
-
-const MODEL_PEMBELAJARAN_OPTIONS = Object.freeze([
-  "Problem-Based Learning (PBL)",
-  "Project-Based Learning (PjBL)",
-  "Discovery Learning",
-  "Inquiry Learning",
-  "Cooperative Learning",
-  "Pembelajaran Berdiferensiasi & Deep Learning",
-]);
-
-const PENDEKATAN_KKTP_OPTIONS = [
-  {
-    value: "Rubrik Penilaian",
-    label: "1. Rubrik Penilaian (4 Tingkat: Baru Berkembang, Layak, Cakap, Mahir)",
-  },
-  {
-    value: "Deskripsi Kriteria",
-    label: "2. Deskripsi Kriteria (Memadai / Tidak Memadai)",
-  },
-  {
-    value: "Interval Nilai",
-    label: "3. Interval Nilai (0–40%, 41–65%, 66–85%, 86–100% + Tindak Lanjut)",
-  },
-];
-
-const JUMLAH_TP_OPTIONS = [
-  "4",
-  "5",
-  "6",
-  "7",
-  "8",
-  "9",
-  "10",
-  "11",
-  "12",
-  "13",
-  "14",
-  "15",
-  "16",
-];
-
-const JUMLAH_PERTEMUAN_OPTIONS = [
-  "2 Pertemuan",
-  "3 Pertemuan",
-  "4 Pertemuan",
-  "5 Pertemuan",
-  "6 Pertemuan",
-  "7 Pertemuan",
-  "8 Pertemuan",
-  "9 Pertemuan",
-  "10 Pertemuan",
-];
-
-const DOC_TABS = Object.freeze([
-  { id: "tp", label: "1. TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
-  { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
-  { id: "prota", label: "3. Prota", fullName: "Program Tahunan (Prota)", icon: CalendarDays },
-  { id: "promes", label: "4. Promes", fullName: "Program Semester (Promes)", icon: CalendarRange },
-  { id: "kktp", label: "5. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
-  { id: "rpm", label: "6. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
-  { id: "lkpd", label: "7. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
-]);
-
-const EMPTY_DOCS = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
-const EMPTY_TEMPLATES = () => ({ tp: "", atp: "", prota: "", promes: "", kktp: "", rpm: "", lkpd: "" });
-
-function isAnnualSemester(sem) {
-  const s = String(sem || "").toLowerCase();
-  return s.includes("tahunan") || s.includes("1 & 2") || s.includes("1 dan 2");
-}
-
-function normalizeSingleSemester(rawText, fallback = SEMESTER_GANJIL) {
-  const s = String(rawText || "").toLowerCase();
-  if (!s || isAnnualSemester(s)) return fallback;
-  if (s.includes("genap") || /\bsem(ester)?[\s\.\-:]*2\b/.test(s) || /\bs2\b/.test(s)) {
-    return SEMESTER_GENAP;
-  }
-  if (s.includes("ganjil") || /\bsem(ester)?[\s\.\-:]*1\b/.test(s) || /\bs1\b/.test(s)) {
-    return SEMESTER_GANJIL;
-  }
-  return fallback;
-}
-
-function shortSemesterBadge(sem) {
-  return normalizeSingleSemester(sem) === SEMESTER_GENAP ? "Sem 2" : "Sem 1";
-}
-
-function safeLocalGet(key, fallback = "") {
-  try {
-    const val = window.localStorage.getItem(key);
-    return val !== null ? val : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function safeLocalSet(key, value) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Abaikan jika browser memblokir storage atau kuota penuh
-  }
-}
-
-function safeLocalRemove(key) {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // Abaikan
-  }
-}
-
-class AppErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, errorMessage: "" };
-  }
-
-  static getDerivedStateFromError(error) {
-    return {
-      hasError: true,
-      errorMessage: error?.message || "Terjadi kesalahan tampilan pada aplikasi.",
-    };
-  }
-
-  handleResetStorage = () => {
-    try {
-      [
-        "siperangkat_v4_draft",
-        "siperangkat_v5_draft",
-        "siperangkat_v6_draft",
-        "siperangkat_v7_draft",
-        "siperangkat_v8_draft",
-        "siperangkat_v9_draft",
-        "siperangkat_v10_draft",
-        "siperangkat_v14_3_draft",
-      ].forEach((k) => safeLocalRemove(k));
-    } catch {
-      // Abaikan
+const DEFAULT_DATA = {
+  tpList: [
+    {
+      id: 'tp-1',
+      kode: 'TP.1.1',
+      semester: 'Semester 1',
+      lingkupMateri: 'Rangka, Sendi, dan Otot',
+      rumusan: 'Mengidentifikasi organ penyusun sistem gerak manusia beserta fungsi masing-masing dalam aktivitas sehari-hari.',
+      levelKognitif: 'C2 - Memahami',
+      indikator: 'Peserta didik dapat membedakan jenis tulang, sendi, dan otot melalui pengamatan model/gambar.'
+    },
+    {
+      id: 'tp-2',
+      kode: 'TP.1.2',
+      semester: 'Semester 1',
+      lingkupMateri: 'Sistem Saraf dan Kesehatan Rangka',
+      rumusan: 'Menganalisis hubungan kerja antara sistem saraf, otot, dan rangka serta cara menjaga kesehatan sistem gerak.',
+      levelKognitif: 'C4 - Menganalisis',
+      indikator: 'Peserta didik dapat menelaah gangguan pada sistem gerak dan merumuskan pola hidup sehat.'
+    },
+    {
+      id: 'tp-3',
+      kode: 'TP.2.1',
+      semester: 'Semester 2',
+      lingkupMateri: 'Rotasi dan Revolusi Bumi',
+      rumusan: 'Mendemonstrasikan peristiwa rotasi dan revolusi Bumi serta dampaknya terhadap kehidupan di Bumi menggunakan alat peraga sederhana.',
+      levelKognitif: 'C3 - Mengaplikasikan',
+      indikator: 'Peserta didik dapat memeragakan terjadinya siang-malam dan pergantian musim.'
+    },
+    {
+      id: 'tp-4',
+      kode: 'TP.2.2',
+      semester: 'Semester 2',
+      lingkupMateri: 'Krisis Energi dan Energi Terbarukan',
+      rumusan: 'Merancang purwarupa atau kampanye hemat energi berbasis sumber energi terbarukan di lingkungan sekolah.',
+      levelKognitif: 'C6 - Mencipta',
+      indikator: 'Peserta didik menghasilkan karya poster/model pemanfaatan energi alternatif.'
     }
-    this.setState({ hasError: false, errorMessage: "" });
-    window.location.reload();
-  };
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-          <div className="bg-white border border-rose-200 rounded-2xl max-w-md w-full p-6 shadow-lg space-y-3 text-center">
-            <h2 className="text-base font-extrabold text-rose-800">
-              Terjadi Gangguan Saat Memuat Halaman
-            </h2>
-            <p className="text-xs text-slate-600">{this.state.errorMessage}</p>
-            <button
-              type="button"
-              onClick={this.handleResetStorage}
-              className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-900 text-white hover:bg-blue-800"
-            >
-              Pulihkan &amp; Muat Ulang Aplikasi
-            </button>
-          </div>
-        </div>
-      );
+  ],
+  atpList: [
+    {
+      id: 'atp-1',
+      urutan: 1,
+      semester: 'Semester 1',
+      kodeTp: 'TP.1.1',
+      rumusanTp: 'Mengidentifikasi organ penyusun sistem gerak manusia beserta fungsi masing-masing dalam aktivitas sehari-hari.',
+      jp: 12,
+      dimensiProfil: 'Penalaran Kritis, Kemandirian',
+      kataKunci: 'Rangka, Sendi, Otot, Alat Gerak Pasif & Aktif'
+    },
+    {
+      id: 'atp-2',
+      urutan: 2,
+      semester: 'Semester 1',
+      kodeTp: 'TP.1.2',
+      rumusanTp: 'Menganalisis hubungan kerja antara sistem saraf, otot, dan rangka serta cara menjaga kesehatan sistem gerak.',
+      jp: 12,
+      dimensiProfil: 'Kesehatan, Penalaran Kritis, Kolaborasi',
+      kataKunci: 'Sistem Saraf, Kelainan Tulang, Pola Hidup Sehat'
+    },
+    {
+      id: 'atp-3',
+      urutan: 3,
+      semester: 'Semester 2',
+      kodeTp: 'TP.2.1',
+      rumusanTp: 'Mendemonstrasikan peristiwa rotasi dan revolusi Bumi serta dampaknya terhadap kehidupan di Bumi menggunakan alat peraga sederhana.',
+      jp: 16,
+      dimensiProfil: 'Penalaran Kritis, Kreativitas, Komunikasi',
+      kataKunci: 'Rotasi Bumi, Revolusi Bumi, Gerhana, Zona Waktu'
+    },
+    {
+      id: 'atp-4',
+      urutan: 4,
+      semester: 'Semester 2',
+      kodeTp: 'TP.2.2',
+      rumusanTp: 'Merancang purwarupa atau kampanye hemat energi berbasis sumber energi terbarukan di lingkungan sekolah.',
+      jp: 16,
+      dimensiProfil: 'Kreativitas, Kewargaan, Kolaborasi',
+      kataKunci: 'Energi Fosil, Energi Terbarukan, Konservasi Energi'
     }
-    return this.props.children;
-  }
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function sanitizeGeneratedHtml(rawHtml) {
-  if (!rawHtml) return "";
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(rawHtml, "text/html");
-    const blockedTags = ["script", "iframe", "object", "embed", "form", "link", "meta", "style"];
-    blockedTags.forEach((tag) => {
-      doc.querySelectorAll(tag).forEach((el) => el.remove());
-    });
-    doc.querySelectorAll("*").forEach((el) => {
-      Array.from(el.attributes).forEach((attr) => {
-        const attrName = attr.name.toLowerCase();
-        const attrVal = (attr.value || "").trim().toLowerCase();
-        if (attrName.startsWith("on")) {
-          el.removeAttribute(attr.name);
-        } else if (
-          (attrName === "href" || attrName === "src") &&
-          attrVal.startsWith("javascript:")
-        ) {
-          el.removeAttribute(attr.name);
-        }
-      });
-    });
-    return doc.body.innerHTML.trim();
-  } catch {
-    return rawHtml;
-  }
-}
-
-function cleanHtmlOutput(rawText) {
-  if (!rawText) return "";
-  let cleaned = rawText
-    .replace(/^```html\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```\s*$/i, "")
-    .trim();
-  const firstTagIdx = cleaned.search(/<(h1|h2|h3|h4|p|table|div|ul|ol|section)/i);
-  if (firstTagIdx > 0) {
-    cleaned = cleaned.slice(firstTagIdx);
-  }
-  return sanitizeGeneratedHtml(cleaned);
-}
-
-function stripHeavyBase64ForStorage(htmlString) {
-  if (!htmlString) return "";
-  return htmlString.replace(
-    /<img[^>]+src=["']data:image\/[^"']+["'][^>]*>/gi,
-    '<div style="padding:10px;border:1px dashed #93c5fd;border-radius:8px;color:#1e3a8a;font-size:11px;">[Ilustrasi 3D AI — Susun ulang tab LKPD bila ingin merender gambar baru]</div>'
-  );
-}
-
-function parseManualTpEntries(rawText, currentSemester = SEMESTER_GANJIL) {
-  if (!rawText || !rawText.trim()) return [];
-  const rawLines = rawText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  const annual = isAnnualSemester(currentSemester);
-  const parsedItems = [];
-
-  rawLines.forEach((line) => {
-    let explicitSem = null;
-    let working = line;
-
-    const semPrefixMatch = working.match(
-      /^[\[\(]?\s*(semester\s*[12](?:\s*\((?:ganjil|genap)\))?|sem[\.\s]*[12]|s[12])\s*[\]\):\-\|]\s*(.+)$/i
-    );
-    if (semPrefixMatch) {
-      explicitSem = normalizeSingleSemester(semPrefixMatch[1], SEMESTER_GANJIL);
-      working = semPrefixMatch[2].trim();
+  ],
+  protaList: [
+    {
+      id: 'prota-1',
+      semester: 'Semester 1',
+      kodeTp: 'TP.1.1',
+      rumusanTp: 'Mengidentifikasi organ penyusun sistem gerak manusia beserta fungsi masing-masing dalam aktivitas sehari-hari.',
+      jp: 12,
+      bulanPelaksanaan: 'Juli - Agustus',
+      mingguKe: 'Jul (M3-M4), Agu (M1)',
+      isManual: false
+    },
+    {
+      id: 'prota-2',
+      semester: 'Semester 1',
+      kodeTp: 'TP.1.2',
+      rumusanTp: 'Menganalisis hubungan kerja antara sistem saraf, otot, dan rangka serta cara menjaga kesehatan sistem gerak.',
+      jp: 12,
+      bulanPelaksanaan: 'Agustus',
+      mingguKe: 'Agu (M2-M4)',
+      isManual: false
+    },
+    {
+      id: 'prota-3',
+      semester: 'Semester 2',
+      kodeTp: 'TP.2.1',
+      rumusanTp: 'Mendemonstrasikan peristiwa rotasi dan revolusi Bumi serta dampaknya terhadap kehidupan di Bumi menggunakan alat peraga sederhana.',
+      jp: 16,
+      bulanPelaksanaan: 'Februari - Maret',
+      mingguKe: 'Feb (M1-M4)',
+      isManual: false
+    },
+    {
+      id: 'prota-4',
+      semester: 'Semester 2',
+      kodeTp: 'TP.2.2',
+      rumusanTp: 'Merancang purwarupa atau kampanye hemat energi berbasis sumber energi terbarukan di lingkungan sekolah.',
+      jp: 16,
+      bulanPelaksanaan: 'April - Mei',
+      mingguKe: 'Apr (M1-M4)',
+      isManual: false
     }
-
-    working = working
-      .replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]\s*|\d+[\.\-\)]\s*|[•\-\*]\s*)/i, "")
-      .trim();
-
-    if (working.length >= 6 && !/^\.{3,}$/.test(working)) {
-      parsedItems.push({
-        explicitSem,
-        fullText: working,
-        text: toDirectKkoSentence(working),
-      });
+  ],
+  kktpList: [
+    {
+      id: 'kktp-1',
+      kodeTp: 'TP.1.1',
+      rumusanTp: 'Mengidentifikasi organ penyusun sistem gerak manusia beserta fungsi masing-masing dalam aktivitas sehari-hari.',
+      baruBerkembang: 'Belum mampu menyebutkan bagian rangka dan sendi dengan tepat tanpa bimbingan penuh.',
+      layak: 'Mampu menyebutkan sebagian organ penyusun sistem gerak namun fungsi sendi/otot masih tertukar.',
+      cakap: 'Mampu mengidentifikasi seluruh organ utama sistem gerak (rangka, sendi, otot) beserta fungsinya secara tepat.',
+      mahir: 'Mampu mengidentifikasi seluruh organ sistem gerak secara rinci dan menjelaskan keterkaitannya pada contoh gerakan kompleks.',
+      intervalTuntas: '66% - 100% (Minimal Cakap)'
+    },
+    {
+      id: 'kktp-2',
+      kodeTp: 'TP.1.2',
+      rumusanTp: 'Menganalisis hubungan kerja antara sistem saraf, otot, dan rangka serta cara menjaga kesehatan sistem gerak.',
+      baruBerkembang: 'Hanya menyebutkan contoh penyakit tulang tanpa menjelaskan hubungan kerja saraf dan otot.',
+      layak: 'Mampu menjelaskan hubungan sederhana otot dan tulang, namun belum menganalisis peran sistem saraf.',
+      cakap: 'Mampu menganalisis alur koordinasi saraf-otot-rangka dan memberi solusi pencegahan gangguan gerak.',
+      mahir: 'Mampu menganalisis studi kasus gangguan sistem gerak secara mendalam dan menyusun rencana kebiasaan sehat.',
+      intervalTuntas: '66% - 100% (Minimal Cakap)'
     }
-  });
-
-  const splitIndex = Math.ceil(parsedItems.length / 2);
-  return parsedItems.map((item, idx) => {
-    const assignedSem = item.explicitSem
-      ? item.explicitSem
-      : annual
-      ? idx < splitIndex
-        ? SEMESTER_GANJIL
-        : SEMESTER_GENAP
-      : normalizeSingleSemester(currentSemester, SEMESTER_GANJIL);
-
-    return {
-      code: `TP.${idx + 1}`,
-      semester: assignedSem,
-      fullText: item.fullText,
-      text: item.text,
-    };
-  });
-}
-
-function parseManualTpLines(rawText) {
-  return parseManualTpEntries(rawText, SEMESTER_GANJIL).map((item) => item.fullText);
-}
-
-function toDirectKkoSentence(tpSentence) {
-  const cleaned = (tpSentence || "")
-    .trim()
-    .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
-    .replace(
-      /^(setelah\s+[^,]+,\s*|melalui\s+[^,]+,\s*|dengan\s+[^,]+,\s*)?(peserta\s+didik|siswa|murid)\s+(diharapkan\s+)?(mampu|dapat|bisa|akan)\s+(untuk\s+)?/i,
-      ""
-    )
-    .trim();
-  if (!cleaned) return (tpSentence || "").trim();
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
-
-function getCellCleanText(el) {
-  if (!el) return "";
-  try {
-    const clone = el.cloneNode(true);
-    clone.querySelectorAll("br").forEach((br) => br.replaceWith(" "));
-    return (clone.textContent || "").replace(/\s+/g, " ").trim();
-  } catch {
-    return (el.textContent || "").replace(/\s+/g, " ").trim();
-  }
-}
-
-function isDimensiProfilText(text) {
-  if (!text) return false;
-  const lower = text.toLowerCase();
-  const dims = [
-    "keimanan",
-    "ketakwaan",
-    "kewargaan",
-    "penalaran kritis",
-    "kreativitas",
-    "kolaborasi",
-    "kemandirian",
-    "kesehatan",
-    "komunikasi",
-  ];
-  const hitCount = dims.filter((d) => lower.includes(d)).length;
-  return (
-    hitCount >= 2 &&
-    text.length < 130 &&
-    !/\b(meng|mem|men|meny|ber|ter|di|se|me)[a-z]{4,}\b/i.test(
-      lower.replace(
-        /keimanan|ketakwaan|kewargaan|penalaran kritis|kreativitas|kolaborasi|kemandirian|kesehatan|komunikasi/g,
-        ""
-      )
-    )
-  );
-}
-
-function isValidTpText(text) {
-  if (!text) return false;
-  const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length < 10) return false;
-  if (/^[\.\-_=•\s]+$/.test(clean)) return false;
-  if (isDimensiProfilText(clean)) return false;
-  if (
-    /^(rumusan tujuan pembelajaran|tujuan pembelajaran|kode tp|no\.?|lingkup materi|kompetensi|dimensi profil|semester|semester 1 \(ganjil\)|semester 2 \(genap\)|prinsip berkesadaran|prinsip menggembirakan|satuan pendidikan|kepala sekolah|guru mata pelajaran)$/i.test(
-      clean
-    )
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function buildTableGrid(table) {
-  const rows = Array.from(table.querySelectorAll("tr"));
-  const grid = [];
-  rows.forEach((tr, rIdx) => {
-    if (!grid[rIdx]) grid[rIdx] = [];
-    let cIdx = 0;
-    const cellEls = Array.from(tr.querySelectorAll("th, td"));
-    cellEls.forEach((cell) => {
-      while (grid[rIdx][cIdx] !== undefined) {
-        cIdx++;
-      }
-      const rowSpan = Math.max(1, parseInt(cell.getAttribute("rowspan") || "1", 10) || 1);
-      const colSpan = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
-      const text = getCellCleanText(cell);
-      const isHeader = cell.tagName.toLowerCase() === "th";
-      for (let r = 0; r < rowSpan; r++) {
-        if (!grid[rIdx + r]) grid[rIdx + r] = [];
-        for (let c = 0; c < colSpan; c++) {
-          grid[rIdx + r][cIdx + c] = { text, isHeader, isOrigin: r === 0 && c === 0 };
-        }
-      }
-      cIdx += colSpan;
-    });
-  });
-  return grid;
-}
-
-function extractTpEntriesFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL) {
-  if (!htmlString || typeof htmlString !== "string") return [];
-  const defaultSingleSem = normalizeSingleSemester(fallbackSemester, SEMESTER_GANJIL);
-
-  try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlString, "text/html");
-    const tables = Array.from(doc.querySelectorAll("table"));
-    const results = [];
-    const seen = new Set();
-
-    for (const table of tables) {
-      const grid = buildTableGrid(table);
-      if (grid.length < 2) continue;
-
-      let headerRowIdx = -1;
-      let headerCells = [];
-      for (let r = 0; r < Math.min(3, grid.length); r++) {
-        const rowTexts = (grid[r] || []).map((cell) => (cell?.text || "").toLowerCase());
-        if (
-          rowTexts.some(
-            (h) =>
-              h.includes("tujuan pembelajaran") ||
-              h.includes("kode tp") ||
-              h.includes("rumusan tp") ||
-              h === "tp"
-          )
-        ) {
-          headerRowIdx = r;
-          headerCells = rowTexts;
-          break;
-        }
-      }
-
-      if (headerRowIdx === -1) continue;
-
-      const isPrinsipTable = headerCells.some(
-        (h) => h.includes("berkesadaran") || h.includes("menggembirakan")
-      );
-      if (isPrinsipTable) continue;
-
-      const semColIdx = headerCells.findIndex((h) => h === "semester" || h.includes("semester"));
-      const kodeColIdx = headerCells.findIndex((h) => h.includes("kode tp") || h === "kode");
-
-      const directKkoColIdx = headerCells.findIndex(
-        (h) =>
-          h.includes("ringkas") ||
-          h.includes("dimulai langsung kko") ||
-          h.includes("langsung kko") ||
-          h === "tujuan pembelajaran" ||
-          (h.includes("tujuan pembelajaran") &&
-            !h.includes("rumusan") &&
-            !h.includes("(tp)"))
-      );
-
-      const rumusanColIdx = headerCells.findIndex(
-        (h) =>
-          h.includes("rumusan tujuan pembelajaran") ||
-          h.includes("tujuan pembelajaran (tp)") ||
-          h.includes("rumusan tp")
-      );
-
-      const tpColIdx =
-        directKkoColIdx !== -1
-          ? directKkoColIdx
-          : rumusanColIdx !== -1
-          ? rumusanColIdx
-          : kodeColIdx !== -1
-          ? kodeColIdx + 1
-          : -1;
-
-      if (tpColIdx !== -1 || kodeColIdx !== -1) {
-        const targetCol = tpColIdx !== -1 ? tpColIdx : kodeColIdx + 1;
-        let lastDetectedSem = defaultSingleSem;
-
-        for (let r = headerRowIdx + 1; r < grid.length; r++) {
-          const row = grid[r] || [];
-          const allHeader = row.length > 0 && row.every((c) => !c || c.isHeader);
-          if (allHeader) continue;
-
-          if (semColIdx !== -1 && row[semColIdx]?.text) {
-            const semCellVal = row[semColIdx].text;
-            if (/semester|ganjil|genap|\b1\b|\b2\b/i.test(semCellVal)) {
-              lastDetectedSem = normalizeSingleSemester(semCellVal, lastDetectedSem);
-            }
-          }
-
-          let candidateCell = row[targetCol]?.text || "";
-          const rumusanCell = rumusanColIdx !== -1 ? row[rumusanColIdx]?.text || "" : "";
-          if (!isValidTpText(candidateCell) && isValidTpText(rumusanCell)) {
-            candidateCell = rumusanCell;
-          }
-
-          const rawCandidate = toDirectKkoSentence(
-            candidateCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
-          );
-          const rawFull = (rumusanCell || candidateCell)
-            .replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "")
-            .trim();
-
-          if (isValidTpText(rawCandidate) && !seen.has(rawCandidate)) {
-            seen.add(rawCandidate);
-            const rawCode =
-              kodeColIdx !== -1 && /^TP[\.\-\s]*\d+/i.test(row[kodeColIdx]?.text || "")
-                ? row[kodeColIdx].text.trim()
-                : `TP.${results.length + 1}`;
-            results.push({
-              code: rawCode,
-              semester: semColIdx !== -1 ? lastDetectedSem : defaultSingleSem,
-              fullText: rawFull || rawCandidate,
-              text: rawCandidate,
-            });
-          }
-        }
-
-        if (results.length > 0) {
-          if (semColIdx === -1 && isAnnualSemester(fallbackSemester) && results.length >= 2) {
-            const half = Math.ceil(results.length / 2);
-            return results.map((item, idx) => ({
-              ...item,
-              semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
-            }));
-          }
-          return results;
-        }
-      }
-    }
-
-    // Fallback 1: cari baris tabel yang diawali kode TP.1, TP.2, dst.
-    for (const table of tables) {
-      const grid = buildTableGrid(table);
-      let lastSem = defaultSingleSem;
-      grid.forEach((row) => {
-        const texts = (row || []).map((c) => c?.text || "");
-        const semHit = texts.find((t) => /^semester\s*[12]/i.test(t));
-        if (semHit) lastSem = normalizeSingleSemester(semHit, lastSem);
-
-        const tpCodeIdx = texts.findIndex((t) => /^TP[\.\-\s]*\d+\b/i.test(t));
-        if (tpCodeIdx !== -1) {
-          const validCells = texts.slice(tpCodeIdx + 1).filter((c) => isValidTpText(c));
-          const preferredCell =
-            validCells.length >= 2
-              ? validCells[validCells.length - 1]
-              : validCells[0];
-          if (preferredCell) {
-            const cleanTp = toDirectKkoSentence(
-              preferredCell.replace(/^TP[\.\-\s]*\d+\s*[:\.\-\)]\s*/i, "").trim()
-            );
-            if (isValidTpText(cleanTp) && !seen.has(cleanTp)) {
-              seen.add(cleanTp);
-              results.push({
-                code: texts[tpCodeIdx].trim(),
-                semester: lastSem,
-                fullText: preferredCell.trim(),
-                text: cleanTp,
-              });
-            }
-          }
-        }
-      });
-    }
-    if (results.length > 0) return results;
-
-    // Fallback 2: daftar <li> atau <p> diawali TP.1 / 1.
-    const textNodes = Array.from(doc.querySelectorAll("li, p"));
-    textNodes.forEach((el) => {
-      const txt = getCellCleanText(el);
-      if (
-        /^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)]\s+(peserta didik|siswa|murid|meng|mem|men|meny|ber|ter))/i.test(
-          txt
-        )
-      ) {
-        const cleanTp = toDirectKkoSentence(
-          txt.replace(/^(TP[\.\-\s]*\d+\s*[:\.\-\)]|\d+[\.\)])\s*/i, "").trim()
-        );
-        if (isValidTpText(cleanTp) && !seen.has(cleanTp)) {
-          seen.add(cleanTp);
-          results.push({
-            code: `TP.${results.length + 1}`,
-            semester: defaultSingleSem,
-            fullText: txt,
-            text: cleanTp,
-          });
-        }
-      }
-    });
-
-    if (isAnnualSemester(fallbackSemester) && results.length >= 2) {
-      const half = Math.ceil(results.length / 2);
-      return results.map((item, idx) => ({
-        ...item,
-        semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
-      }));
-    }
-
-    return results;
-  } catch {
-    return [];
-  }
-}
-
-function extractTpListFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL) {
-  return extractTpEntriesFromHtml(htmlString, fallbackSemester).map((item) => item.text);
-}
-
-function summarizeHtmlText(htmlString, maxChars = 3200) {
-  if (!htmlString) return "";
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlString, "text/html");
-  return (doc.body.innerText || "").replace(/\s+/g, " ").trim().slice(0, maxChars);
-}
-
-async function loadExternalScript(src, globalCheck) {
-  if (globalCheck()) return globalCheck();
-  await new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      if (globalCheck()) {
-        resolve();
-        return;
-      }
-      existing.addEventListener("load", resolve, { once: true });
-      existing.addEventListener(
-        "error",
-        () => reject(new Error(`Gagal memuat pustaka: ${src}`)),
-        { once: true }
-      );
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = src;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error(`Gagal memuat pustaka: ${src}`));
-    document.head.appendChild(script);
-  });
-  return globalCheck();
-}
-
-async function extractTextFromUploadedFile(file) {
-  const name = (file.name || "").toLowerCase();
-  if (name.endsWith(".docx")) {
-    const mammoth = await loadExternalScript(
-      "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js",
-      () => window.mammoth
-    );
-    const arrayBuffer = await file.arrayBuffer();
-    const result = await mammoth.extractRawText({ arrayBuffer });
-    return (result.value || "").trim();
-  }
-  if (name.endsWith(".pdf")) {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    const decoder = new TextDecoder("latin1");
-    const rawPdf = decoder.decode(bytes);
-    const textChunks = [];
-    const matches = rawPdf.match(/\(([^()]{3,200})\)/g) || [];
-    matches.forEach((m) => {
-      const clean = m.slice(1, -1).replace(/\\[rn]/g, " ").trim();
-      if (/[a-zA-Z0-9]{2,}/.test(clean)) textChunks.push(clean);
-    });
-    const extracted = textChunks.join(" ").replace(/\s+/g, " ").trim();
-    if (extracted.length > 40) return extracted.slice(0, 10000);
-    return `[File PDF Terlampir: ${file.name}. Susun struktur dokumen yang rapi, formal, dan baku sesuai standar administrasi sekolah untuk jenis ini.]`;
-  }
-  return (await file.text()).trim();
-}
-
-function buildFallbackIso3DSvg(captionText = "Diagram Isometrik 3D") {
-  const safeCaption = escapeHtml(captionText);
-  return `
-    <svg viewBox="0 0 520 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safeCaption}">
-      <defs>
-        <linearGradient id="isoTopBlue" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#93c5fd"/>
-          <stop offset="100%" stop-color="#60a5fa"/>
-        </linearGradient>
-        <linearGradient id="isoLeftBlue" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#3b82f6"/>
-          <stop offset="100%" stop-color="#2563eb"/>
-        </linearGradient>
-        <linearGradient id="isoRightBlue" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#1d4ed8"/>
-          <stop offset="100%" stop-color="#1e3a8a"/>
-        </linearGradient>
-        <linearGradient id="isoTopAmber" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fde68a"/>
-          <stop offset="100%" stop-color="#fbbf24"/>
-        </linearGradient>
-        <linearGradient id="isoLeftAmber" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#f59e0b"/>
-          <stop offset="100%" stop-color="#d97706"/>
-        </linearGradient>
-        <linearGradient id="isoRightAmber" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#b45309"/>
-          <stop offset="100%" stop-color="#78350f"/>
-        </linearGradient>
-      </defs>
-      <ellipse cx="260" cy="182" rx="185" ry="26" fill="rgba(15,23,42,0.12)"/>
-      <polygon points="150,78 230,42 310,78 230,114" fill="url(#isoTopBlue)" stroke="#1e3a8a" stroke-width="1.5"/>
-      <polygon points="150,78 230,114 230,174 150,138" fill="url(#isoLeftBlue)" stroke="#1e3a8a" stroke-width="1.5"/>
-      <polygon points="230,114 310,78 310,138 230,174" fill="url(#isoRightBlue)" stroke="#1e3a8a" stroke-width="1.5"/>
-      <polygon points="285,96 345,70 405,96 345,122" fill="url(#isoTopAmber)" stroke="#78350f" stroke-width="1.5"/>
-      <polygon points="285,96 345,122 345,168 285,142" fill="url(#isoLeftAmber)" stroke="#78350f" stroke-width="1.5"/>
-      <polygon points="345,122 405,96 405,142 345,168" fill="url(#isoRightAmber)" stroke="#78350f" stroke-width="1.5"/>
-      <circle cx="120" cy="128" r="22" fill="#2dd4bf" stroke="#0f766e" stroke-width="2"/>
-      <text x="120" y="133" text-anchor="middle" font-size="13" font-weight="bold" fill="#042f2e">3D</text>
-    </svg>
-  `;
-}
-
-async function compressDataUrlImage(dataUrl, maxWidth = 760, quality = 0.82) {
-  try {
-    const img = new Image();
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = reject;
-      img.src = dataUrl;
-    });
-    const ratio = img.width > maxWidth ? maxWidth / img.width : 1;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.width * ratio);
-    canvas.height = Math.round(img.height * ratio);
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", quality);
-  } catch {
-    return dataUrl;
-  }
-}
-
-async function generate3DImageBase64(sceneDescription, geminiApiKey) {
-  const key = (geminiApiKey || "").trim();
-  if (!key) return null;
-
-  const imagePrompt = `Create a clean, vibrant, child-friendly 3D clay / 3D Pixar-style educational illustration on a bright white background for a school worksheet. Scene: ${sceneDescription}. High detail, soft studio lighting, clear visual objects for students to observe, no cluttered tiny text.`;
-
-  const nativeImageModels = [
-    "gemini-2.5-flash-image",
-    "gemini-2.0-flash-exp-image-generation",
-  ];
-  for (const modelName of nativeImageModels) {
-    try {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: imagePrompt }] }],
-            generationConfig: { responseModalities: ["IMAGE"] },
-          }),
-        }
-      );
-      if (resp.ok) {
-        const data = await resp.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const imgPart = parts.find((p) => p.inlineData && p.inlineData.data);
-        if (imgPart) {
-          const mime = imgPart.inlineData.mimeType || "image/png";
-          const rawUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
-          return await compressDataUrlImage(rawUrl);
-        }
-      }
-    } catch {
-      // Lanjut ke model berikutnya
-    }
-  }
-
-  try {
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(key)}`,
+  ],
+  rpmData: {
+    selectedTpId: 'tp-1',
+    jumlahPertemuan: '2 Pertemuan (4 JP x 30 Menit)',
+    modelPembelajaran: 'Discovery Learning & Pembelajaran Mendalam (Deep Learning)',
+    kesiapanMurid: 'Peserta didik telah mengenal anggota tubuh bagian luar dan aktivitas gerak dasar dalam kehidupan sehari-hari, namun memerlukan penguatan konseptual mengenai struktur rangka dalam, jenis sendi, dan mekanisme kerja otot.',
+    dimensiLulusan: ['Penalaran Kritis', 'Kolaborasi', 'Kesehatan', 'Komunikasi'],
+    praktikPedagogis: 'Eksplorasi model rangka manusia, simulasi gerak sendi berpasangan, diskusi kelompok berbasis LKPD, dan presentasi galeri.',
+    kemitraan: 'Kolaborasi antar peserta didik dalam kelompok heterogen serta keterlibatan orang tua dalam pemantauan postur duduk/belajar di rumah.',
+    lingkunganBelajar: 'Ruang kelas yang ditata fleksibel untuk kerja kelompok dan area peragaan gerak tubuh.',
+    pemanfaatanDigital: 'Penayangan video animasi 3D mekanisme sendi dan otot melalui proyektor kelas serta kuis interaktif singkat.',
+    pertemuan: [
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instances: [{ prompt: imagePrompt }],
-          parameters: { sampleCount: 1, aspectRatio: "16:9" },
-        }),
+        nomor: 1,
+        fokus: 'Mengidentifikasi Struktur Rangka dan Jenis-Jenis Sendi (2 JP)',
+        awal: '1. Guru membuka kelas dengan salam, doa, dan mengecek kehadiran (Berkesadaran).\n2. Ice breaking "Tepuk Gerak & Fokus" untuk membangun kesiapan belajar (Menggembirakan).\n3. Pertanyaan pemantik: "Mengapa lengan kita bisa menekuk di siku, tetapi tidak bisa menekuk di tengah lengan atas?" (Bermakna).',
+        memahami: '1. Peserta didik mengamati gambar/model kerangka manusia dan video singkat sistem gerak.\n2. Guru memfasilitasi diskusi terbimbing mengenai pembagian rangka (tengkorak, badan, anggota gerak) serta macam-macam sendi (engsel, peluru, putar, pelana, geser).',
+        mengaplikasi: '1. Dalam kelompok, peserta didik melakukan praktik langsung memperagakan gerakan tubuh (menoleh, memutar lengan, menekuk lutut) dan mencatat jenis sendi yang bekerja pada LKPD.\n2. Kelompok menyusun kartu pasangan antara gambar sendi, arah gerak, dan contoh aktivitas.',
+        merefleksi: '1. Perwakilan kelompok mempresentasikan hasil temuan dan mendapat umpan balik konstruktif.\n2. Peserta didik menuliskan satu hal baru yang dipahami tentang pentingnya sendi pada sticky note refleksi.',
+        penutup: '1. Guru bersama peserta didik menyimpulkan konsep rangka dan sendi.\n2. Guru menyampaikan informasi kegiatan pertemuan berikutnya dan menutup dengan doa.'
+      },
+      {
+        nomor: 2,
+        fokus: 'Menjelaskan Fungsi Otot dan Cara Menjaga Kesehatan Sistem Gerak (2 JP)',
+        awal: '1. Guru menyapa peserta didik dan mengajak melakukan peregangan ringan selama 1 menit (Berkesadaran & Menggembirakan).\n2. Mengaitkan materi sebelumnya dengan pertanyaan: "Apakah tulang bisa bergerak sendiri tanpa bantuan bagian tubuh lain?" (Bermakna).',
+        memahami: '1. Peserta didik mengamati demonstrasi kontraksi dan relaksasi otot lengan atas (bisep dan trisep).\n2. Mempelajari tiga jenis otot (otot lurik, otot polos, otot jantung) serta kebiasaan yang memengaruhi kesehatan tulang.',
+        mengaplikasi: '1. Peserta didik melakukan simulasi sederhana kerja otot bisep-trisep menggunakan bahan karton dan karet gelang.\n2. Kelompok menganalisis ilustrasi posisi duduk yang benar vs salah saat membaca/menulis.',
+        merefleksi: '1. Peserta didik mengevaluasi kebiasaan duduk dan membawa tas sekolah mereka sendiri.\n2. Menyusun komitmen pribadi menjaga kesehatan rangka dan otot.',
+        penutup: '1. Asesmen formatif singkat (exit ticket 3 pertanyaan).\n2. Apresiasi atas keaktifan belajar dan doa penutup.'
       }
-    );
-    if (resp.ok) {
-      const data = await resp.json();
-      const b64 = data?.predictions?.[0]?.bytesBase64Encoded;
-      if (b64) {
-        return await compressDataUrlImage(`data:image/png;base64,${b64}`);
+    ],
+    asesmenAwal: 'Tanya jawab lisan pemantik dan pemetaan pengetahuan awal tentang bagian tubuh yang membantu manusia bergerak.',
+    asesmenProses: 'Observasi keaktifan diskusi kelompok, ketepatan peragaan sendi, dan penilaian kinerja pengisian LKPD.',
+    asesmenAkhir: 'Tes tertulis uraian singkat dan unjuk kerja identifikasi organ sistem gerak pada diagram tubuh.'
+  },
+  lkpdData: {
+    judulLkpd: 'LKPD Eksplorasi: Rahasia di Balik Gerak Tubuh Kita',
+    petunjukBelajar: '1. Berdoalah sebelum memulai kegiatan bersama kelompokmu.\n2. Bacalah setiap langkah kerja pada LKPD ini dengan cermat.\n3. Lakukan pengamatan dan peragaan gerak secara bergantian dengan tertib.\n4. Diskusikan hasil pengamatan dan tuliskan kesimpulan dengan bahasa yang jelas.',
+    pemantik: 'Pernahkah kamu memperhatikan bagaimana pemain bulu tangkis melompat, mengayunkan raket, dan menekuk lutut dalam hitungan detik? Semua gerakan lincah itu terjadi berkat kerja sama yang kompak antara rangka, sendi, dan otot!',
+    langkahKegiatan: [
+      'Amati diagram rangka manusia yang dibagikan guru dan beri label pada 3 bagian utama rangka.',
+      'Lakukan 4 gerakan berikut secara berpasangan: (a) menggelengkan kepala, (b) memutar lengan di bahu, (c) menekuk siku, (d) menggerakkan ibu jari.',
+      'Catat arah gerakan yang terjadi dan tentukan jenis sendi yang berperan pada tabel pengamatan.',
+      'Raba bagian lengan atas saat lengan ditekuk dan diluruskan, lalu bandingkan perubahan bentuk otot bisep.'
+    ],
+    tabelPengamatan: [
+      { aktivitas: 'Memutar lengan penuh di bagian bahu', bagianTubuh: 'Bahu (Tulang lengan atas & gelang bahu)', jenisSendi: 'Sendi Peluru', arahGerak: 'Ke segala arah' },
+      { aktivitas: 'Menekuk dan meluruskan siku', bagianTubuh: 'Siku (Tulang lengan atas & hasta/pengumpil)', jenisSendi: 'Sendi Engsel', arahGerak: 'Satu arah' },
+      { aktivitas: 'Memutar kepala ke kiri dan kanan', bagianTubuh: 'Leher (Tulang tengkorak & tulang atlas)', jenisSendi: 'Sendi Putar', arahGerak: 'Gerakan memutar' }
+    ],
+    pertanyaanDiskusi: [
+      'Mengapa tulang disebut sebagai alat gerak pasif sedangkan otot disebut sebagai alat gerak aktif?',
+      'Apa yang akan terjadi apabila tubuh manusia tidak memiliki sendi pada bagian lutut dan siku?',
+      'Tuliskan 3 kebiasaan baik yang harus kamu lakukan di sekolah agar tulang belakang tetap sehat!'
+    ]
+  },
+  soalData: {
+    kisiKisi: [
+      { no: 1, kodeTp: 'TP.1.1', materi: 'Fungsi Rangka Manusia', indikator: 'Disajikan pernyataan tentang aktivitas tubuh, peserta didik dapat menentukan fungsi utama rangka dengan tepat.', level: 'C2 - Memahami', bentuk: 'Pilihan Ganda' },
+      { no: 2, kodeTp: 'TP.1.1', materi: 'Jenis-Jenis Sendi', indikator: 'Disajikan ilustrasi gerakan menekuk lutut/siku, peserta didik dapat mengidentifikasi jenis sendi yang bekerja.', level: 'C3 - Mengaplikasikan', bentuk: 'Pilihan Ganda' },
+      { no: 3, kodeTp: 'TP.1.2', materi: 'Mekanisme Kerja Otot', indikator: 'Peserta didik dapat menganalisis kondisi otot bisep dan trisep saat lengan bawah diangkat.', level: 'C4 - Menganalisis', bentuk: 'Pilihan Ganda' },
+      { no: 4, kodeTp: 'TP.1.1', materi: 'Jenis Otot Manusia', indikator: 'Peserta didik dapat menyebutkan jenis otot yang bekerja di luar kesadaran pada organ pencernaan.', level: 'C1 - Mengingat', bentuk: 'Isian Singkat' },
+      { no: 5, kodeTp: 'TP.1.2', materi: 'Kesehatan Sistem Gerak', indikator: 'Peserta didik dapat menguraikan dampak kebiasaan duduk membungkuk dan cara pencegahannya.', level: 'C4 - Menganalisis', bentuk: 'Uraian' }
+    ],
+    pilihanGanda: [
+      {
+        no: 1,
+        pertanyaan: 'Rangka manusia memiliki beberapa fungsi penting bagi tubuh. Berikut ini yang merupakan fungsi utama rangka adalah ....',
+        opsiA: 'Memompa darah ke seluruh jaringan tubuh',
+        opsiB: 'Memberi bentuk tubuh dan melindungi organ dalam yang lunak',
+        opsiC: 'Mencerna makanan secara kimiawi di dalam perut',
+        opsiD: 'Menghasilkan impuls saraf untuk menggerakkan mata',
+        kunci: 'B'
+      },
+      {
+        no: 2,
+        pertanyaan: 'Saat Beni menendang bola ke arah gawang, bagian lututnya dapat ditekuk dan diluruskan ke satu arah. Jenis sendi yang berperan pada lutut Beni adalah ....',
+        opsiA: 'Sendi peluru',
+        opsiB: 'Sendi putar',
+        opsiC: 'Sendi engsel',
+        opsiD: 'Sendi pelana',
+        kunci: 'C'
+      },
+      {
+        no: 3,
+        pertanyaan: 'Perhatikan gerakan saat seseorang mengangkat barbel dengan menekuk lengan bawah ke atas. Kondisi otot lengan atas yang benar saat gerakan tersebut terjadi adalah ....',
+        opsiA: 'Otot bisep berkontraksi (memendek) dan otot trisep berelaksasi (memanjang)',
+        opsiB: 'Otot bisep berelaksasi (memanjang) dan otot trisep berkontraksi (memendek)',
+        opsiC: 'Otot bisep dan otot trisep sama-sama berelaksasi',
+        opsiD: 'Otot bisep dan otot trisep sama-sama memanjang',
+        kunci: 'A'
       }
-    }
-  } catch {
-    // Gunakan fallback isometrik 3D
+    ],
+    isianSingkat: [
+      { no: 4, pertanyaan: 'Jenis otot yang menyusun dinding lambung dan usus serta bekerja secara tidak sadar disebut otot ....', kunci: 'Polos' }
+    ],
+    uraian: [
+      {
+        no: 5,
+        pertanyaan: 'Siti sering belajar sambil membungkukkan punggungnya di meja yang terlalu rendah. Jelaskan kelainan tulang belakang yang dapat dialami Siti dan tuliskan dua cara mencegahnya!',
+        pedoman: 'Kelainan yang dapat terjadi adalah kifosis (tulang belakang melengkung ke belakang). Cara mencegah: (1) duduk dengan posisi punggung tegak bersandar nyaman, (2) menyesuaikan tinggi meja dan kursi belajar serta rutin berolahraga. (Skor maksimal: 4)'
+      }
+    ]
+  },
+  materiData: {
+    ringkasanMateri: [
+      {
+        judul: '1. Rangka Manusia sebagai Alat Gerak Pasif',
+        konten: 'Rangka manusia tersusun atas ratusan tulang yang saling berhubungan. Rangka disebut alat gerak pasif karena tulang tidak dapat bergerak sendiri tanpa tarikan otot. Secara garis besar, rangka dibagi menjadi tiga kelompok: rangka kepala (tengkorak) yang melindungi otak, rangka badan (tulang belakang, tulang rusuk, tulang dada, gelang bahu, dan gelang panggul) yang melindungi jantung dan paru-paru, serta rangka anggota gerak (tangan dan kaki).'
+      },
+      {
+        judul: '2. Sendi sebagai Penghubung Antartulang',
+        konten: 'Sendi adalah tempat bertemunya dua tulang atau lebih sehingga rangka dapat digerakkan dengan luwes. Berdasarkan arah geraknya, sendi gerak dibagi menjadi sendi engsel (satu arah, contoh: siku dan lutut), sendi peluru (segala arah, contoh: bahu dan panggul), sendi putar (gerakan memutar, contoh: tulang leher), sendi pelana (dua arah, contoh: pangkal ibu jari), dan sendi geser (pergeseran antar tulang, contoh: pergelangan tangan).'
+      },
+      {
+        judul: '3. Otot dan Sistem Saraf sebagai Pengendali Gerak',
+        konten: 'Otot merupakan alat gerak aktif yang mampu berkontraksi (memendek dan menegang) serta berelaksasi (memanjang dan mengendur). Manusia memiliki tiga jenis otot: otot lurik yang melekat pada rangka dan bekerja sadar, otot polos pada organ dalam yang bekerja tak sadar, serta otot jantung yang bekerja terus-menerus memompa darah. Seluruh perintah gerakan dikoordinasikan oleh sistem saraf pusat (otak dan sumsum tulang belakang).'
+      }
+    ],
+    glosarium: [
+      { istilah: 'Alat Gerak Aktif', definisi: 'Organ tubuh yang memiliki kemampuan berkontraksi untuk menggerakkan tulang, yaitu otot.' },
+      { istilah: 'Alat Gerak Pasif', definisi: 'Organ penyusun rangka (tulang) yang hanya dapat bergerak apabila digerakkan oleh otot.' },
+      { istilah: 'Kifosis', definisi: 'Kelainan kelengkungan tulang belakang bagian atas yang terlalu membungkuk ke belakang.' },
+      { istilah: 'Kontraksi Otot', definisi: 'Keadaan saat otot menegang, memendek, dan membesar sehingga menarik tulang yang dilekatinya.' },
+      { istilah: 'Sendi Engsel', definisi: 'Persendian yang memungkinkan terjadinya gerakan ke satu arah saja, seperti engsel pintu.' }
+    ],
+    daftarPustaka: [
+      'Fitri, Amalia, dkk. (2022). Ilmu Pengetahuan Alam dan Sosial untuk SD/MI Kelas VI. Jakarta: Pusat Perbukuan, Badan Standar, Kurikulum, dan Asesmen Pendidikan, Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi.',
+      'Fitri, Amalia, dkk. (2022). Buku Panduan Guru Ilmu Pengetahuan Alam dan Sosial untuk SD/MI Kelas VI. Jakarta: Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi.',
+      'Kementerian Pendidikan Dasar dan Menengah. (2025). Panduan Pembelajaran dan Asesmen Pendidikan Anak Usia Dini, Pendidikan Dasar, dan Pendidikan Menengah. Jakarta: Kemendikdasmen.'
+    ]
   }
+};
 
-  return null;
+function cleanAndParseJSON(rawText) {
+  let cleaned = rawText.trim();
+  if (cleaned.startsWith('```json')) {
+    cleaned = cleaned.replace(/^```json\s*/i, '').replace(/```\s*$/, '');
+  } else if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```\s*/i, '').replace(/```\s*$/, '');
+  }
+  return JSON.parse(cleaned);
 }
 
-async function hydrate3DIllustrations(rawHtml, mode3d, geminiApiKey) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(rawHtml, "text/html");
-  const boxes = Array.from(doc.querySelectorAll(".lkpd-illustration-box"));
-  let renderedCount = 0;
+export default function SiPerangkatApp() {
+  const [activeTab, setActiveTab] = useState('tp');
+  const [identitas, setIdentitas] = useState(DEFAULT_IDENTITAS);
+  const [data, setData] = useState(DEFAULT_DATA);
+  const [apiKey, setApiKey] = useState('');
+  const [modelName, setModelName] = useState('gemini-2.5-flash');
+  const [showApiModal, setShowApiModal] = useState(false);
+  const [showCoverModal, setShowCoverModal] = useState(false);
+  const [showIdentitasPanel, setShowIdentitasPanel] = useState(true);
+  const [showKkoHelper, setShowKkoHelper] = useState(false);
+  const [showKunciJawaban, setShowKunciJawaban] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatingTarget, setGeneratingTarget] = useState('');
+  const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
+  const [lastSaved, setLastSaved] = useState('');
+  const [printMode, setPrintMode] = useState('document'); // 'document' | 'cover'
 
-  for (let i = 0; i < boxes.length && i < 2; i++) {
-    const box = boxes[i];
-    const promptScene =
-      box.getAttribute("data-3d-prompt") ||
-      "Educational 3D isometric objects related to school learning";
-    const caption =
-      box.getAttribute("data-3d-caption") || `Gambar Ilustrasi 3D ${i + 1}`;
-    const safeCaption = escapeHtml(caption);
+  // Manual Prota TP input state
+  const [manualProta, setManualProta] = useState({
+    semester: 'Semester 1',
+    kodeTp: '',
+    rumusanTp: '',
+    jp: 8,
+    bulanPelaksanaan: 'September',
+    mingguKe: 'Sep (M1-M2)'
+  });
 
-    let aiImgUrl = null;
-    if (mode3d !== "iso3d") {
-      aiImgUrl = await generate3DImageBase64(promptScene, geminiApiKey);
-    }
+  // Manual TP input state
+  const [manualTp, setManualTp] = useState({
+    semester: 'Semester 1',
+    kode: '',
+    lingkupMateri: '',
+    rumusan: '',
+    levelKognitif: 'C3 - Mengaplikasikan',
+    indikator: ''
+  });
 
-    if (aiImgUrl) {
-      box.innerHTML = `<img src="${aiImgUrl}" alt="${safeCaption}" /><div class="lkpd-img-caption">${safeCaption}</div>`;
-      renderedCount++;
-    } else {
-      const existingSvg = box.querySelector("svg");
-      const visualMarkup = existingSvg ? existingSvg.outerHTML : buildFallbackIso3DSvg(caption);
-      box.innerHTML = `${visualMarkup}<div class="lkpd-img-caption">${safeCaption}</div>`;
-    }
-  }
+  const fileInputRef = useRef(null);
 
-  return { html: doc.body.innerHTML, renderedCount };
-}
-
-async function convertSvgIllustrationsToPng(htmlString) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(htmlString, "text/html");
-  const boxes = Array.from(doc.querySelectorAll(".lkpd-illustration-box"));
-
-  for (const box of boxes) {
-    const svg = box.querySelector("svg");
-    if (!svg) continue;
+  // Load saved state on mount
+  useEffect(() => {
     try {
-      const serialized = new XMLSerializer().serializeToString(svg);
-      const svgBlob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = url;
-      });
-      const canvas = document.createElement("canvas");
-      canvas.width = 760;
-      canvas.height = 320;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      const pngUrl = canvas.toDataURL("image/png");
-      const replacementImg = doc.createElement("img");
-      replacementImg.src = pngUrl;
-      replacementImg.style.maxWidth = "100%";
-      replacementImg.style.height = "auto";
-      svg.replaceWith(replacementImg);
-    } catch {
-      // Pertahankan SVG bila gagal konversi
-    }
-  }
+      const savedKey = localStorage.getItem(API_KEY_STORAGE);
+      if (savedKey) setApiKey(savedKey);
 
-  return doc.body.innerHTML;
-}
+      const savedModel = localStorage.getItem(MODEL_STORAGE);
+      if (savedModel) setModelName(savedModel);
 
-async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
-  const fullHtml = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8" />
-<style>
-  body { font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.45; color: #0f172a; }
-  h2 { text-align: center; font-size: 14pt; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 12px; }
-  h3 { font-size: 12pt; background: #eff6ff; padding: 4px 8px; margin-top: 14px; }
-  h4 { font-size: 11.5pt; margin-top: 10px; }
-  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
-  th, td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
-  th { background: #e2e8f0; }
-  .lkpd-illustration-box { text-align: center; border: 1px solid #cbd5e1; padding: 8px; margin: 8px 0; }
-  .lkpd-img-caption { font-size: 10.5pt; font-weight: bold; margin-top: 4px; }
-  .page-break { page-break-before: always; }
-</style>
-</head>
-<body>${preparedHtml}</body>
-</html>`;
-
-  try {
-    const htmlDocx = await loadExternalScript(
-      "https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.min.js",
-      () => window.htmlDocx
-    );
-    if (htmlDocx && typeof htmlDocx.asBlob === "function") {
-      const docxBlob = htmlDocx.asBlob(fullHtml, {
-        orientation: "portrait",
-        margins: { top: 900, right: 900, bottom: 900, left: 900 },
-      });
-      const url = URL.createObjectURL(docxBlob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${fileBaseName}.docx`;
-      link.click();
-      URL.revokeObjectURL(url);
-      return `${fileBaseName}.docx`;
-    }
-  } catch {
-    // Fallback ke .doc kompatibel Word bila CDN tidak terjangkau
-  }
-
-  const wordLegacy = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">${fullHtml.replace(/^<!DOCTYPE html>\s*<html>/i, "")}`;
-  const blob = new Blob(["\ufeff", wordLegacy], { type: "application/msword" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${fileBaseName}.doc`;
-  link.click();
-  URL.revokeObjectURL(url);
-  return `${fileBaseName}.doc`;
-}
-
-async function callGeminiText(prompt, apiKey) {
-  const key = (apiKey || "").trim();
-  if (!key) throw new Error("Gemini API Key belum diisi.");
-  const candidateModels = [
-    "gemini-2.5-flash",
-    "gemini-3-flash-preview",
-    "gemini-flash-latest",
-  ];
-  let lastError = null;
-
-  for (const model of candidateModels) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.55, maxOutputTokens: 32768 },
-          }),
-        }
-      );
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error?.message || `HTTP ${response.status}`);
-      }
-      const text =
-        data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-      if (text.trim()) {
-        return { html: cleanHtmlOutput(text), providerName: `Google Gemini (${model})` };
+      const savedState = localStorage.getItem(STORAGE_KEY);
+      if (savedState) {
+        const parsed = JSON.parse(savedState);
+        if (parsed.identitas) setIdentitas((prev) => ({ ...prev, ...parsed.identitas }));
+        if (parsed.data) setData((prev) => ({ ...prev, ...parsed.data }));
+        setLastSaved('Tersimpan otomatis dari sesi sebelumnya');
       }
     } catch (err) {
-      lastError = err;
+      console.error('Gagal memuat data tersimpan:', err);
     }
-  }
+  }, []);
 
-  throw new Error(lastError?.message || "Gagal menghubungi Google Gemini.");
-}
+  // Auto-save state whenever identitas or data changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ identitas, data }));
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setLastSaved(`Tersimpan otomatis pukul ${timeStr}`);
+      } catch (err) {
+        console.error('Gagal menyimpan otomatis:', err);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [identitas, data]);
 
-async function callOpenAIText(prompt, apiKey) {
-  const key = (apiKey || "").trim();
-  if (!key) throw new Error("OpenAI API Key belum diisi.");
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0.55,
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `OpenAI HTTP ${response.status}`);
-  }
-  const text = data?.choices?.[0]?.message?.content || "";
-  if (!text.trim()) throw new Error("Respons kosong dari OpenAI.");
-  return { html: cleanHtmlOutput(text), providerName: "ChatGPT (gpt-4o-mini)" };
-}
-
-async function callClaudeText(prompt, apiKey) {
-  const key = (apiKey || "").trim();
-  if (!key) throw new Error("Claude API Key belum diisi.");
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 16384,
-      temperature: 0.55,
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `Claude HTTP ${response.status}`);
-  }
-  const text = (data?.content || []).map((b) => b.text || "").join("");
-  if (!text.trim()) throw new Error("Respons kosong dari Claude.");
-  return { html: cleanHtmlOutput(text), providerName: "Claude (Anthropic)" };
-}
-
-async function callAIWithFallback(prompt, config) {
-  const { aiOrder, geminiKey, openaiKey, claudeKey } = config;
-  const availableKeys = {
-    gemini: (geminiKey || "").trim(),
-    openai: (openaiKey || "").trim(),
-    claude: (claudeKey || "").trim(),
+  const notify = (type, text) => {
+    setStatusMessage({ type, text });
+    setTimeout(() => {
+      setStatusMessage({ type: '', text: '' });
+    }, 5000);
   };
 
-  const sequence =
-    aiOrder === "auto"
-      ? ["gemini", "openai", "claude"].filter((p) => availableKeys[p])
-      : [aiOrder];
-
-  if (sequence.length === 0) {
-    throw new Error("Silakan masukkan minimal satu API Key AI terlebih dahulu.");
-  }
-
-  let lastErr = null;
-  for (const provider of sequence) {
-    try {
-      if (provider === "gemini") return await callGeminiText(prompt, availableKeys.gemini);
-      if (provider === "openai") return await callOpenAIText(prompt, availableKeys.openai);
-      if (provider === "claude") return await callClaudeText(prompt, availableKeys.claude);
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-
-  throw new Error(lastErr?.message || "Semua mesin AI gagal merespons.");
-}
-
-function SiPerangkatWorkspace() {
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
-
-  const [appBadge, setAppBadge] = useState(
-    () => safeLocalGet("siperangkat_custom_badge") || DEFAULT_APP_BADGE
-  );
-  const [appTitle, setAppTitle] = useState(
-    () => safeLocalGet("siperangkat_custom_title") || DEFAULT_APP_TITLE
-  );
-  const [appSubtitle, setAppSubtitle] = useState(
-    () => safeLocalGet("siperangkat_custom_subtitle") || DEFAULT_APP_SUBTITLE
-  );
-  const [isEditingHeader, setIsEditingHeader] = useState(false);
-
-  const [aiOrder, setAiOrder] = useState(() => safeLocalGet("ai_order") || "auto");
-  const [geminiKey, setGeminiKey] = useState(() => safeLocalGet("gemini_api_key") || "");
-  const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
-  const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
-  const [showKeyModal, setShowKeyModal] = useState(false);
-  const [testingKeyStatus, setTestingKeyStatus] = useState(null);
-
-  const [namaSekolah, setNamaSekolah] = useState("");
-  const [kotaSekolah, setKotaSekolah] = useState("");
-  const [namaGuru, setNamaGuru] = useState("");
-  const [nipGuru, setNipGuru] = useState("");
-  const [namaKepsek, setNamaKepsek] = useState("");
-  const [nipKepsek, setNipKepsek] = useState("");
-  const [tahunPelajaran, setTahunPelajaran] = useState("2026/2027");
-  const [fase, setFase] = useState("Fase B (Kelas 3–4)");
-  const [kelas, setKelas] = useState("Kelas 4");
-  const [semester, setSemester] = useState(SEMESTER_GANJIL);
-  const [alokasiWaktu, setAlokasiWaktu] = useState(DEFAULT_ALOKASI_1_SEM);
-  const [mataPelajaran, setMataPelajaran] = useState("");
-  const [cp, setCp] = useState("");
-  const [ruangLingkup1, setRuangLingkup1] = useState("");
-  const [ruangLingkup2, setRuangLingkup2] = useState("");
-  const [ruangLingkup3, setRuangLingkup3] = useState("");
-  const [ruangLingkup4, setRuangLingkup4] = useState("");
-  const [tpSebelumnya, setTpSebelumnya] = useState("");
-  const [manualTpInput, setManualTpInput] = useState("");
-  const [jumlahTp, setJumlahTp] = useState("4");
-  const [tingkatKko, setTingkatKko] = useState("Berjenjang (C1–C6: Memahami hingga Mencipta)");
-  const [dimensiTerpilih, setDimensiTerpilih] = useState([
-    "Penalaran Kritis",
-    "Kolaborasi",
-    "Komunikasi",
-  ]);
-
-  const [activeTab, setActiveTab] = useState("tp");
-  const [supervisiDocs, setSupervisiDocs] = useState(EMPTY_DOCS);
-  const [templateDocs, setTemplateDocs] = useState(EMPTY_DOCS);
-  const [activeDocModeByTab, setActiveDocModeByTab] = useState(() => ({
-    tp: "supervisi",
-    atp: "supervisi",
-    prota: "supervisi",
-    promes: "supervisi",
-    kktp: "supervisi",
-    rpm: "supervisi",
-    lkpd: "supervisi",
-  }));
-
-  const [schoolTemplates, setSchoolTemplates] = useState(EMPTY_TEMPLATES);
-  const [templateFileNames, setTemplateFileNames] = useState(EMPTY_TEMPLATES);
-
-  const [tpList, setTpList] = useState([]);
-  const [selectedTpIndex, setSelectedTpIndex] = useState(0);
-  const [arsipTpFase, setArsipTpFase] = useState(() => {
-    try {
-      const saved = safeLocalGet("siperangkat_arsip_tp_fase");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [promesScope, setPromesScope] = useState("sem1");
-  const [pendekatanKktp, setPendekatanKktp] = useState("Rubrik Penilaian");
-  const [modelPembelajaran, setModelPembelajaran] = useState("Problem-Based Learning (PBL)");
-  const [jumlahPertemuan, setJumlahPertemuan] = useState("2 Pertemuan");
-
-  const [lkpdType, setLkpdType] = useState("soal");
-  const [levelLkpd, setLevelLkpd] = useState("Reguler / Standar Kelas");
-  const [modeGambar3d, setModeGambar3d] = useState("hybrid");
-
-  const [feedbackRevisi, setFeedbackRevisi] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [statusMsg, setStatusMsg] = useState(null);
-
-  const [currentProjectId, setCurrentProjectId] = useState(
-    () => `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-  );
-  const [localProjects, setLocalProjects] = useState(() => {
-    try {
-      const saved = safeLocalGet("siperangkat_saved_projects_v11");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [historyList, setHistoryList] = useState([]);
-  const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-
-  const editorRef = useRef(null);
-  const templateFileInputRef = useRef(null);
-
-  const currentDocMode = (activeDocModeByTab && activeDocModeByTab[activeTab]) || "supervisi";
-  const currentDocHtml =
-    currentDocMode === "template"
-      ? (templateDocs && templateDocs[activeTab]) || ""
-      : (supervisiDocs && supervisiDocs[activeTab]) || "";
-
-  const activeTpEntries = React.useMemo(() => {
-    try {
-      const primaryTpHtml =
-        activeDocModeByTab?.tp === "template"
-          ? templateDocs?.tp || ""
-          : supervisiDocs?.tp || "";
-      const secondaryTpHtml =
-        activeDocModeByTab?.tp === "template"
-          ? supervisiDocs?.tp || ""
-          : templateDocs?.tp || "";
-
-      const fromPrimary = extractTpEntriesFromHtml(primaryTpHtml, semester);
-      if (Array.isArray(fromPrimary) && fromPrimary.length > 0) {
-        return fromPrimary;
-      }
-
-      const fromSecondary = extractTpEntriesFromHtml(secondaryTpHtml, semester);
-      if (Array.isArray(fromSecondary) && fromSecondary.length > 0) {
-        return fromSecondary;
-      }
-
-      const validStateTps = Array.isArray(tpList)
-        ? tpList
-            .map((t, idx) => {
-              if (t && typeof t === "object" && typeof t.text === "string" && isValidTpText(t.text)) {
-                return {
-                  code: t.code || `TP.${idx + 1}`,
-                  semester: normalizeSingleSemester(t.semester, SEMESTER_GANJIL),
-                  fullText: t.fullText || t.text,
-                  text: String(toDirectKkoSentence(t.text) || "").trim(),
-                };
-              }
-              const str = typeof t === "string" ? t : "";
-              if (!isValidTpText(str)) return null;
-              return {
-                code: `TP.${idx + 1}`,
-                semester: normalizeSingleSemester(semester, SEMESTER_GANJIL),
-                fullText: str,
-                text: String(toDirectKkoSentence(str) || "").trim(),
-              };
-            })
-            .filter(Boolean)
-        : [];
-
-      if (validStateTps.length > 0) {
-        if (isAnnualSemester(semester) && validStateTps.length >= 2) {
-          const hasBothSem =
-            validStateTps.some((e) => e.semester === SEMESTER_GANJIL) &&
-            validStateTps.some((e) => e.semester === SEMESTER_GENAP);
-          if (!hasBothSem) {
-            const half = Math.ceil(validStateTps.length / 2);
-            return validStateTps.map((e, idx) => ({
-              ...e,
-              semester: idx < half ? SEMESTER_GANJIL : SEMESTER_GENAP,
-            }));
-          }
-        }
-        return validStateTps;
-      }
-
-      return parseManualTpEntries(manualTpInput, semester);
-    } catch {
-      return [];
-    }
-  }, [supervisiDocs?.tp, templateDocs?.tp, activeDocModeByTab?.tp, tpList, manualTpInput, semester]);
-
-  const activeTpDropdownList = React.useMemo(
-    () => activeTpEntries.map((item) => item.text).filter(Boolean),
-    [activeTpEntries]
-  );
-
-  const safeSelectedTpIndex =
-    activeTpEntries.length > 0 &&
-    Number.isInteger(selectedTpIndex) &&
-    selectedTpIndex >= 0 &&
-    selectedTpIndex < activeTpEntries.length
-      ? selectedTpIndex
-      : 0;
-
-  useEffect(() => {
-    if (selectedTpIndex !== safeSelectedTpIndex) {
-      setSelectedTpIndex(safeSelectedTpIndex);
-    }
-  }, [selectedTpIndex, safeSelectedTpIndex]);
-
-  useEffect(() => {
-    try {
-      safeLocalSet("siperangkat_saved_projects_v11", JSON.stringify(localProjects));
-    } catch {
-      // Abaikan jika quota penuh
-    }
-  }, [localProjects]);
-
-  function handleSemesterChange(newSemester) {
-    setSemester(newSemester);
-    if (isAnnualSemester(newSemester)) {
-      if (Number(jumlahTp) < 8) {
-        setJumlahTp("8");
-      }
-      if (
-        !alokasiWaktu.trim() ||
-        alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM ||
-        !/per\s*semester/i.test(alokasiWaktu)
-      ) {
-        setAlokasiWaktu(DEFAULT_ALOKASI_TAHUNAN);
-      }
-      setPromesScope("both");
-    } else {
-      if (alokasiWaktu.trim() === DEFAULT_ALOKASI_TAHUNAN) {
-        setAlokasiWaktu(DEFAULT_ALOKASI_1_SEM);
-      }
-      setPromesScope(newSemester === SEMESTER_GENAP ? "sem2" : "sem1");
-    }
-  }
-
-  function buildProjectSnapshot(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
-    const sDocs = { ...EMPTY_DOCS(), ...(overrideSupervisi || supervisiDocs) };
-    const tDocs = { ...EMPTY_DOCS(), ...(overrideTemplate || templateDocs) };
-    const activeTps = Array.isArray(overrideTpList) ? overrideTpList : activeTpDropdownList;
-    const filledTabs = DOC_TABS.filter((t) => Boolean(sDocs[t.id] || tDocs[t.id])).map((t) => t.id);
-    const titleLabel =
-      (mataPelajaran || "").trim()
-        ? `${mataPelajaran.trim()} — ${kelas} (${semester})`
-        : (ruangLingkup1 || "").trim()
-        ? `${ruangLingkup1.trim()} — ${kelas}`
-        : `Perangkat ${kelas} (${semester})`;
-
-    return {
-      id: currentProjectId,
-      title: titleLabel,
-      updatedAt: new Date().toLocaleString("id-ID", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      timestamp: Date.now(),
-      filledTabs,
-      namaSekolah,
-      kotaSekolah,
-      namaGuru,
-      nipGuru,
-      namaKepsek,
-      nipKepsek,
-      tahunPelajaran,
-      fase,
-      kelas,
-      semester,
-      promesScope,
-      alokasiWaktu,
-      mataPelajaran,
-      cp,
-      ruangLingkup1,
-      ruangLingkup2,
-      ruangLingkup3,
-      ruangLingkup4,
-      tpSebelumnya,
-      manualTpInput,
-      jumlahTp,
-      tingkatKko,
-      dimensiTerpilih: Array.isArray(dimensiTerpilih) ? [...dimensiTerpilih] : [],
-      supervisiDocs: {
-        ...sDocs,
-        lkpd: stripHeavyBase64ForStorage(sDocs.lkpd),
-      },
-      templateDocs: {
-        ...tDocs,
-        lkpd: stripHeavyBase64ForStorage(tDocs.lkpd),
-      },
-      activeDocModeByTab: { ...activeDocModeByTab },
-      tpList: Array.isArray(activeTps) ? [...activeTps] : [],
-      selectedTpIndex: safeSelectedTpIndex,
-      pendekatanKktp,
-      modelPembelajaran,
-      jumlahPertemuan,
-      lkpdType,
-      levelLkpd,
-      modeGambar3d,
-    };
-  }
-
-  function autoSaveCurrentProjectToLocal(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
-    try {
-      const sDocs = { ...EMPTY_DOCS(), ...(overrideSupervisi || supervisiDocs) };
-      const tDocs = { ...EMPTY_DOCS(), ...(overrideTemplate || templateDocs) };
-      const hasAnyContent =
-        DOC_TABS.some((t) => Boolean(sDocs[t.id] || tDocs[t.id])) ||
-        Boolean((cp || "").trim() || (manualTpInput || "").trim() || (mataPelajaran || "").trim());
-
-      if (!hasAnyContent) return;
-
-      const snapshot = buildProjectSnapshot(sDocs, tDocs, overrideTpList);
-      setLocalProjects((prev) => {
-        const safePrev = Array.isArray(prev) ? prev : [];
-        const filtered = safePrev.filter((p) => p && p.id !== snapshot.id);
-        return [snapshot, ...filtered].slice(0, 40);
-      });
-    } catch {
-      // Proteksi: kegagalan penyimpanan lokal tidak boleh mengganggu proses kerja utama
-    }
-  }
-
-  function handleLoadLocalProject(proj) {
-    if (!proj) return;
-    autoSaveCurrentProjectToLocal();
-
-    setCurrentProjectId(proj.id || `proj_${Date.now()}`);
-    if (proj.namaSekolah !== undefined) setNamaSekolah(proj.namaSekolah);
-    if (proj.kotaSekolah !== undefined) setKotaSekolah(proj.kotaSekolah);
-    if (proj.namaGuru !== undefined) setNamaGuru(proj.namaGuru);
-    if (proj.nipGuru !== undefined) setNipGuru(proj.nipGuru);
-    if (proj.namaKepsek !== undefined) setNamaKepsek(proj.namaKepsek);
-    if (proj.nipKepsek !== undefined) setNipKepsek(proj.nipKepsek);
-    if (proj.tahunPelajaran) setTahunPelajaran(proj.tahunPelajaran);
-    if (proj.fase) setFase(proj.fase);
-    if (proj.kelas) setKelas(proj.kelas);
-    if (proj.semester) setSemester(proj.semester);
-    if (proj.promesScope) setPromesScope(proj.promesScope);
-    if (proj.alokasiWaktu) setAlokasiWaktu(proj.alokasiWaktu);
-    if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
-    if (proj.cp !== undefined) setCp(proj.cp);
-    if (proj.ruangLingkup1 !== undefined) setRuangLingkup1(proj.ruangLingkup1);
-    if (proj.ruangLingkup2 !== undefined) setRuangLingkup2(proj.ruangLingkup2);
-    if (proj.ruangLingkup3 !== undefined) setRuangLingkup3(proj.ruangLingkup3);
-    if (proj.ruangLingkup4 !== undefined) setRuangLingkup4(proj.ruangLingkup4);
-    if (proj.tpSebelumnya !== undefined) setTpSebelumnya(proj.tpSebelumnya);
-    if (proj.manualTpInput !== undefined) setManualTpInput(proj.manualTpInput);
-    if (proj.jumlahTp) setJumlahTp(String(proj.jumlahTp));
-    if (proj.tingkatKko) setTingkatKko(proj.tingkatKko);
-    if (Array.isArray(proj.dimensiTerpilih)) setDimensiTerpilih(proj.dimensiTerpilih);
-    if (proj.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...proj.supervisiDocs });
-    if (proj.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...proj.templateDocs });
-    if (proj.activeDocModeByTab) {
-      setActiveDocModeByTab((prev) => ({ ...prev, ...proj.activeDocModeByTab }));
-    }
-    if (Array.isArray(proj.tpList)) setTpList(proj.tpList);
-    if (typeof proj.selectedTpIndex === "number") setSelectedTpIndex(proj.selectedTpIndex);
-    if (proj.pendekatanKktp) setPendekatanKktp(proj.pendekatanKktp);
-    if (proj.modelPembelajaran) setModelPembelajaran(proj.modelPembelajaran);
-    if (proj.jumlahPertemuan) setJumlahPertemuan(proj.jumlahPertemuan);
-    if (proj.lkpdType) setLkpdType(proj.lkpdType);
-    if (proj.levelLkpd) setLevelLkpd(proj.levelLkpd);
-    if (proj.modeGambar3d) setModeGambar3d(proj.modeGambar3d);
-
-    setShowHistoryDrawer(false);
-    notify("success", `Pekerjaan "${proj.title}" berhasil dibuka kembali!`);
-  }
-
-  function handleDeleteLocalProject(id) {
-    if (!window.confirm("Hapus pekerjaan tersimpan ini dari daftar?")) return;
-    setLocalProjects((prev) => prev.filter((p) => p.id !== id));
-    notify("info", "Pekerjaan tersimpan telah dihapus.");
-  }
-
-  useEffect(() => {
-    try {
-      safeLocalSet("siperangkat_custom_badge", appBadge);
-      safeLocalSet("siperangkat_custom_title", appTitle);
-      safeLocalSet("siperangkat_custom_subtitle", appSubtitle);
-    } catch {
-      // Abaikan
-    }
-  }, [appBadge, appTitle, appSubtitle]);
-
-  useEffect(() => {
-    try {
-      safeLocalSet("siperangkat_arsip_tp_fase", JSON.stringify(arsipTpFase));
-    } catch {
-      // Abaikan
-    }
-  }, [arsipTpFase]);
-
-  useEffect(() => {
-    if (!hasFirebaseConfig || !auth) {
-      setAuthLoading(false);
-      return;
-    }
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthLoading(false);
-      if (currentUser) {
-        fetchHistory(currentUser.uid);
-      } else {
-        setHistoryList([]);
-      }
-    });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    try {
-      const savedDraft =
-        safeLocalGet("siperangkat_v14_3_draft") ||
-        safeLocalGet("siperangkat_v10_draft") ||
-        safeLocalGet("siperangkat_v9_draft") ||
-        safeLocalGet("siperangkat_v8_draft") ||
-        safeLocalGet("siperangkat_v7_draft") ||
-        safeLocalGet("siperangkat_v6_draft") ||
-        safeLocalGet("siperangkat_v5_draft") ||
-        safeLocalGet("siperangkat_v4_draft");
-      if (savedDraft) {
-        const parsed = JSON.parse(savedDraft);
-        if (parsed.namaSekolah !== undefined) setNamaSekolah(parsed.namaSekolah);
-        if (parsed.kotaSekolah !== undefined) setKotaSekolah(parsed.kotaSekolah);
-        if (parsed.namaGuru !== undefined) setNamaGuru(parsed.namaGuru);
-        if (parsed.nipGuru !== undefined) setNipGuru(parsed.nipGuru);
-        if (parsed.namaKepsek !== undefined) setNamaKepsek(parsed.namaKepsek);
-        if (parsed.nipKepsek !== undefined) setNipKepsek(parsed.nipKepsek);
-        if (parsed.tahunPelajaran) setTahunPelajaran(parsed.tahunPelajaran);
-        if (parsed.fase) setFase(parsed.fase);
-        if (parsed.kelas) setKelas(parsed.kelas);
-        if (parsed.semester) setSemester(parsed.semester);
-        if (parsed.promesScope) {
-          setPromesScope(parsed.promesScope);
-        } else if (parsed.semester) {
-          setPromesScope(
-            isAnnualSemester(parsed.semester)
-              ? "both"
-              : parsed.semester === SEMESTER_GENAP
-              ? "sem2"
-              : "sem1"
-          );
-        }
-        if (parsed.alokasiWaktu) setAlokasiWaktu(parsed.alokasiWaktu);
-        if (parsed.mataPelajaran !== undefined) setMataPelajaran(parsed.mataPelajaran);
-        if (parsed.cp !== undefined) setCp(parsed.cp);
-        if (parsed.ruangLingkup1 !== undefined) setRuangLingkup1(parsed.ruangLingkup1);
-        if (parsed.ruangLingkup2 !== undefined) setRuangLingkup2(parsed.ruangLingkup2);
-        if (parsed.ruangLingkup3 !== undefined) setRuangLingkup3(parsed.ruangLingkup3);
-        if (parsed.ruangLingkup4 !== undefined) setRuangLingkup4(parsed.ruangLingkup4);
-        if (parsed.tpSebelumnya !== undefined) setTpSebelumnya(parsed.tpSebelumnya);
-        if (parsed.manualTpInput !== undefined) setManualTpInput(parsed.manualTpInput);
-        if (parsed.jumlahTp) {
-          setJumlahTp(
-            JUMLAH_TP_OPTIONS.includes(String(parsed.jumlahTp)) ? String(parsed.jumlahTp) : "4"
-          );
-        }
-        if (parsed.tingkatKko) setTingkatKko(parsed.tingkatKko);
-        if (Array.isArray(parsed.dimensiTerpilih)) setDimensiTerpilih(parsed.dimensiTerpilih);
-        if (parsed.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...parsed.supervisiDocs });
-        if (parsed.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...parsed.templateDocs });
-        if (parsed.activeDocModeByTab) {
-          setActiveDocModeByTab((prev) => ({ ...prev, ...parsed.activeDocModeByTab }));
-        }
-        if (parsed.schoolTemplates) {
-          setSchoolTemplates({ ...EMPTY_TEMPLATES(), ...parsed.schoolTemplates });
-        }
-        if (parsed.templateFileNames) {
-          setTemplateFileNames({ ...EMPTY_TEMPLATES(), ...parsed.templateFileNames });
-        }
-
-        const restoredSem = parsed.semester || SEMESTER_GANJIL;
-        const restoredSupervisiTp = parsed.supervisiDocs?.tp || "";
-        const restoredTemplateTp = parsed.templateDocs?.tp || "";
-        const reExtracted =
-          extractTpListFromHtml(restoredSupervisiTp, restoredSem).length > 0
-            ? extractTpListFromHtml(restoredSupervisiTp, restoredSem)
-            : extractTpListFromHtml(restoredTemplateTp, restoredSem);
-
-        if (reExtracted.length > 0) {
-          setTpList(reExtracted.map((item) => toDirectKkoSentence(item)));
-        } else if (Array.isArray(parsed.tpList)) {
-          setTpList(
-            parsed.tpList
-              .filter((item) => isValidTpText(item))
-              .map((item) => toDirectKkoSentence(item))
-          );
-        }
-
-        if (typeof parsed.selectedTpIndex === "number") setSelectedTpIndex(parsed.selectedTpIndex);
-        if (parsed.pendekatanKktp) setPendekatanKktp(parsed.pendekatanKktp);
-        if (parsed.modelPembelajaran) setModelPembelajaran(parsed.modelPembelajaran);
-        if (parsed.jumlahPertemuan) {
-          setJumlahPertemuan(
-            JUMLAH_PERTEMUAN_OPTIONS.includes(parsed.jumlahPertemuan)
-              ? parsed.jumlahPertemuan
-              : "2 Pertemuan"
-          );
-        }
-        if (parsed.lkpdType) setLkpdType(parsed.lkpdType);
-        if (parsed.levelLkpd) setLevelLkpd(parsed.levelLkpd);
-        if (parsed.modeGambar3d) setModeGambar3d(parsed.modeGambar3d);
-      }
-    } catch {
-      // Abaikan error storage
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      const lightweightSupervisi = {
-        ...supervisiDocs,
-        lkpd: stripHeavyBase64ForStorage(supervisiDocs.lkpd),
-      };
-      const lightweightTemplate = {
-        ...templateDocs,
-        lkpd: stripHeavyBase64ForStorage(templateDocs.lkpd),
-      };
-
-      safeLocalSet(
-        "siperangkat_v14_3_draft",
-        JSON.stringify({
-          namaSekolah,
-          kotaSekolah,
-          namaGuru,
-          nipGuru,
-          namaKepsek,
-          nipKepsek,
-          tahunPelajaran,
-          fase,
-          kelas,
-          semester,
-          promesScope,
-          alokasiWaktu,
-          mataPelajaran,
-          cp,
-          ruangLingkup1,
-          ruangLingkup2,
-          ruangLingkup3,
-          ruangLingkup4,
-          tpSebelumnya,
-          manualTpInput,
-          jumlahTp,
-          tingkatKko,
-          dimensiTerpilih,
-          supervisiDocs: lightweightSupervisi,
-          templateDocs: lightweightTemplate,
-          activeDocModeByTab,
-          schoolTemplates,
-          templateFileNames,
-          tpList,
-          selectedTpIndex: safeSelectedTpIndex,
-          pendekatanKktp,
-          modelPembelajaran,
-          jumlahPertemuan,
-          lkpdType,
-          levelLkpd,
-          modeGambar3d,
-        })
-      );
-    } catch {
-      // Abaikan bila quota penuh
-    }
-  }, [
-    namaSekolah,
-    kotaSekolah,
-    namaGuru,
-    nipGuru,
-    namaKepsek,
-    nipKepsek,
-    tahunPelajaran,
-    fase,
-    kelas,
-    semester,
-    promesScope,
-    alokasiWaktu,
-    mataPelajaran,
-    cp,
-    ruangLingkup1,
-    ruangLingkup2,
-    ruangLingkup3,
-    ruangLingkup4,
-    tpSebelumnya,
-    manualTpInput,
-    jumlahTp,
-    tingkatKko,
-    dimensiTerpilih,
-    supervisiDocs,
-    templateDocs,
-    activeDocModeByTab,
-    schoolTemplates,
-    templateFileNames,
-    tpList,
-    safeSelectedTpIndex,
-    pendekatanKktp,
-    modelPembelajaran,
-    jumlahPertemuan,
-    lkpdType,
-    levelLkpd,
-    modeGambar3d,
-  ]);
-
-  useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== (currentDocHtml || "")) {
-      editorRef.current.innerHTML = currentDocHtml || "";
-    }
-  }, [activeTab, currentDocMode, currentDocHtml]);
-
-  function notify(type, text) {
-    setStatusMsg({ type, text });
-  }
-
-  async function handleLoginGoogle() {
-    if (!hasFirebaseConfig || !auth || !googleProvider) {
-      notify("error", "Konfigurasi Firebase belum aktif di lingkungan aplikasi ini.");
-      return;
-    }
-    try {
-      await signInWithPopup(auth, googleProvider);
-      notify("success", "Berhasil masuk dengan akun Google.");
-    } catch (err) {
-      notify("error", `Gagal login Google: ${err.message}`);
-    }
-  }
-
-  async function handleLogout() {
-    if (!auth) return;
-    try {
-      await signOut(auth);
-      notify("success", "Anda telah keluar dari akun.");
-    } catch (err) {
-      notify("error", `Gagal keluar: ${err.message}`);
-    }
-  }
-
-  function handleSaveApiKeys(e) {
-    e.preventDefault();
-    safeLocalSet("ai_order", aiOrder);
-    safeLocalSet("gemini_api_key", geminiKey.trim());
-    safeLocalSet("openai_api_key", openaiKey.trim());
-    safeLocalSet("claude_api_key", claudeKey.trim());
-    setTestingKeyStatus(null);
-    setShowKeyModal(false);
-    notify("success", "Pengaturan API Key AI berhasil disimpan.");
-  }
-
-  async function handleTestApiConnection() {
-    setTestingKeyStatus({ type: "loading", text: "Menguji koneksi ke mesin AI..." });
-    try {
-      const res = await callAIWithFallback(
-        "Balas hanya dengan satu kalimat singkat: Koneksi API AI berhasil.",
-        { aiOrder, geminiKey, openaiKey, claudeKey }
-      );
-      setTestingKeyStatus({
-        type: "success",
-        text: `Berhasil terhubung ke ${res.providerName}!`,
-      });
-    } catch (err) {
-      setTestingKeyStatus({
-        type: "error",
-        text: `Koneksi gagal: ${err.message}`,
-      });
-    }
-  }
-
-  function handleResetWorkspace() {
-    const confirmed = window.confirm(
-      "Simpan otomatis pekerjaan saat ini ke daftar Tersimpan, lalu buka lembar kerja baru untuk mata pelajaran berikutnya? (Pekerjaan lama tetap bisa dibuka lagi kapan saja melalui menu Pekerjaan Tersimpan)"
-    );
-    if (!confirmed) return;
-    autoSaveCurrentProjectToLocal();
-    setCurrentProjectId(`proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-    setMataPelajaran("");
-    setCp("");
-    setRuangLingkup1("");
-    setRuangLingkup2("");
-    setRuangLingkup3("");
-    setRuangLingkup4("");
-    setTpSebelumnya("");
-    setManualTpInput("");
-    setTpList([]);
-    setSelectedTpIndex(0);
-    setSupervisiDocs(EMPTY_DOCS());
-    setTemplateDocs(EMPTY_DOCS());
-    setActiveTab("tp");
-    setFeedbackRevisi("");
-    notify(
-      "success",
-      "Pekerjaan sebelumnya sudah otomatis diamankan di menu 'Tersimpan', dan lembar kerja baru siap digunakan!"
-    );
-  }
-
-  function handleSaveCurrentTpToArchive() {
-    const currentEntries = getResolvedTpEntries();
-    if (currentEntries.length === 0) {
-      notify("error", "Belum ada daftar TP aktif untuk disimpan ke Arsip TP Fase.");
-      return;
-    }
-    const existingTexts = new Set(arsipTpFase.map((item) => item.text.toLowerCase()));
-    const newEntries = currentEntries
-      .map((entry) => ({
-        text: toDirectKkoSentence(entry.text),
-        sem: entry.semester || normalizeSingleSemester(semester, SEMESTER_GANJIL),
-      }))
-      .filter((item) => item.text && !existingTexts.has(item.text.toLowerCase()))
-      .map((item, idx) => ({
-        id: `${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-        text: item.text,
-        label: `${kelas} • ${item.sem}${mataPelajaran ? ` (${mataPelajaran})` : ""}`,
-      }));
-
-    if (newEntries.length === 0) {
-      notify("info", "Seluruh TP aktif tersebut sudah ada di dalam Arsip TP Fase.");
-      return;
-    }
-
-    setArsipTpFase((prev) => [...prev, ...newEntries]);
-    notify(
-      "success",
-      `${newEntries.length} butir TP disimpan ke Arsip TP Fase dan otomatis menjadi filter anti-pengulangan untuk kelas/semester berikutnya!`
-    );
-  }
-
-  function handleRemoveArchiveItem(id) {
-    setArsipTpFase((prev) => prev.filter((item) => item.id !== id));
-  }
-
-  function handleClearArchive() {
-    if (!window.confirm("Kosongkan seluruh daftar Arsip TP Fase?")) return;
-    setArsipTpFase([]);
-    notify("info", "Arsip TP Fase telah dikosongkan.");
-  }
-
-  function handleApplyManualTp() {
-    const parsedEntries = parseManualTpEntries(manualTpInput, semester);
-    if (parsedEntries.length === 0) {
-      notify("error", "Tuliskan minimal satu baris Tujuan Pembelajaran (TP) pada kotak TP Manual.");
-      return;
-    }
-
-    const annual = isAnnualSemester(semester);
-    const kkoDirectList = parsedEntries.map((item) => item.text);
-    setTpList(kkoDirectList);
-    setSelectedTpIndex(0);
-
-    const dimensiLabel = escapeHtml(
-      dimensiTerpilih.length > 0
-        ? dimensiTerpilih.join(", ")
-        : "Penalaran Kritis, Kolaborasi, Komunikasi"
-    );
-    const sekolahSafe = escapeHtml(namaSekolah.trim() || "Satuan Pendidikan");
-    const tahunSafe = escapeHtml(tahunPelajaran || "2026/2027");
-    const mapelSafe = escapeHtml(mataPelajaran.trim() || "-");
-    const faseSafe = escapeHtml(fase);
-    const kelasSafe = escapeHtml(kelas);
-    const semesterIdentitasSafe = escapeHtml(
-      annual ? `${SEMESTER_GANJIL} & ${SEMESTER_GENAP}` : semester
-    );
-    const alokasiSafe = escapeHtml(
-      annual && alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM
-        ? DEFAULT_ALOKASI_TAHUNAN
-        : alokasiWaktu
-    );
-    const kotaSafe = escapeHtml(kotaSekolah.trim() || "....................");
-    const lingkupDefault = escapeHtml(
-      ruangLingkup1.trim() || mataPelajaran.trim() || "Sesuai Ruang Lingkup Materi"
-    );
-
-    const kepsekName = escapeHtml(
-      namaKepsek.trim() || "......................................................"
-    );
-    const kepsekNip = nipKepsek.trim()
-      ? `NIP/NUPTK. ${escapeHtml(nipKepsek.trim())}`
-      : "NIP/NUPTK. ........................................";
-    const guruName = escapeHtml(
-      namaGuru.trim() || "......................................................"
-    );
-    const guruNip = nipGuru.trim()
-      ? `NIP/NUPTK. ${escapeHtml(nipGuru.trim())}`
-      : "NIP/NUPTK. ........................................";
-
-    const sem1Count = parsedEntries.filter((e) => e.semester === SEMESTER_GANJIL).length;
-    const sem2Count = parsedEntries.filter((e) => e.semester === SEMESTER_GENAP).length;
-
-    const rowsHtml = parsedEntries
-      .map(
-        (entry, i) => `
-        <tr>
-          ${annual ? `<td><strong>${escapeHtml(entry.semester)}</strong></td>` : ""}
-          <td><strong>TP.${i + 1}</strong></td>
-          <td>${lingkupDefault}</td>
-          <td>Sesuai Rumusan TP</td>
-          <td>${escapeHtml(entry.fullText)}</td>
-          <td>${escapeHtml(entry.text)}</td>
-          <td>${dimensiLabel}</td>
-        </tr>`
-      )
-      .join("");
-
-    const summaryRowHtml = annual
-      ? `
-        <tr>
-          <td colspan="7" style="background:#f1f5f9;font-weight:bold;">
-            Rekapitulasi Distribusi Tahunan: ${sem1Count} Butir TP (${SEMESTER_GANJIL}) + ${sem2Count} Butir TP (${SEMESTER_GENAP}) = Total ${parsedEntries.length} Butir TP
-          </td>
-        </tr>`
-      : "";
-
-    const manualTpDocHtml = `
-      <h2>DAFTAR TUJUAN PEMBELAJARAN (TP) MANUAL${annual ? " — PROGRAM TAHUNAN (2 SEMESTER)" : ""}<small>Tahun Pelajaran ${tahunSafe} — ${sekolahSafe}</small></h2>
-      <table>
-        <tbody>
-          <tr>
-            <th style="width:28%">Kode Dokumen</th>
-            <td style="width:72%">TP-${escapeHtml(kelas.replace(/\s+/g, ""))}-${tahunSafe}</td>
-          </tr>
-          <tr>
-            <th>Penyusun &amp; NIP</th>
-            <td>${guruName} (${guruNip})</td>
-          </tr>
-          <tr>
-            <th>Satuan Pendidikan</th>
-            <td>${sekolahSafe}</td>
-          </tr>
-          <tr>
-            <th>Tahun Pelajaran</th>
-            <td>${tahunSafe}</td>
-          </tr>
-          <tr>
-            <th>Mata Pelajaran</th>
-            <td>${mapelSafe}</td>
-          </tr>
-          <tr>
-            <th>Fase / Kelas / Semester</th>
-            <td>${faseSafe} / ${kelasSafe} / ${semesterIdentitasSafe}</td>
-          </tr>
-          <tr>
-            <th>Alokasi Waktu</th>
-            <td>${alokasiSafe}</td>
-          </tr>
-          <tr>
-            <th>Dimensi Profil Lulusan</th>
-            <td>${dimensiLabel}</td>
-          </tr>
-        </tbody>
-      </table>
-      <h3>Matriks Tujuan Pembelajaran (TP) Input Manual Guru</h3>
-      <table>
-        <thead>
-          <tr>
-            ${annual ? `<th style="width:13%">Semester</th>` : ""}
-            <th style="width:8%">Kode TP</th>
-            <th style="width:${annual ? "13%" : "15%"}">Lingkup Materi</th>
-            <th style="width:${annual ? "12%" : "13%"}">Kompetensi (KKO)</th>
-            <th style="width:${annual ? "20%" : "23%"}">Rumusan TP Lengkap</th>
-            <th style="width:${annual ? "20%" : "25%"}">TP Ringkas (Dimulai Langsung KKO)</th>
-            <th style="width:${annual ? "14%" : "16%"}">Dimensi Profil Lulusan</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}${summaryRowHtml}</tbody>
-      </table>
-      <table style="margin-top:20px;">
-        <tbody>
-          <tr>
-            <td style="width:50%;border:none;">Mengetahui,<br/>Kepala ${sekolahSafe}<br/><br/><br/><br/><strong><u>${kepsekName}</u></strong><br/>${kepsekNip}</td>
-            <td style="width:50%;border:none;">${kotaSafe}, .................... 2026<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruName}</u></strong><br/>${guruNip}</td>
-          </tr>
-        </tbody>
-      </table>
-    `.trim();
-
-    const nextSupervisi = { ...supervisiDocs, tp: manualTpDocHtml };
-    setSupervisiDocs(nextSupervisi);
-    setActiveDocModeByTab((prev) => ({ ...prev, tp: "supervisi" }));
-    autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, kkoDirectList);
-    notify(
-      "success",
-      annual
-        ? `${parsedEntries.length} butir TP manual otomatis dibagi (${sem1Count} TP Semester 1 + ${sem2Count} TP Semester 2) & tersimpan!`
-        : `${parsedEntries.length} butir TP manual berhasil diterapkan & otomatis tersimpan ke daftar pekerjaan!`
-    );
-  }
-
-  function toggleDimensi(dim) {
-    setDimensiTerpilih((prev) =>
-      prev.includes(dim) ? prev.filter((item) => item !== dim) : [...prev, dim]
-    );
-  }
-
-  function setModeForCurrentTab(mode) {
-    setActiveDocModeByTab((prev) => ({ ...prev, [activeTab]: mode }));
-  }
-
-  async function handleTemplateFileChange(e) {
+  const handleSaveApiKey = (newKey, newModel) => {
+    const trimmed = newKey.trim();
+    setApiKey(trimmed);
+    setModelName(newModel);
+    localStorage.setItem(API_KEY_STORAGE, trimmed);
+    localStorage.setItem(MODEL_STORAGE, newModel);
+    setShowApiModal(false);
+    notify('success', 'Pengaturan API Key mandiri berhasil disimpan di browser Anda.');
+  };
+
+  const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      notify("info", `Membaca file templat baku "${file.name}"...`);
-      const extractedText = await extractTextFromUploadedFile(file);
-      if (!extractedText) {
-        notify("error", "Isi file templat kosong atau tidak terbaca.");
-        return;
-      }
-      setSchoolTemplates((prev) => ({ ...prev, [activeTab]: extractedText }));
-      setTemplateFileNames((prev) => ({ ...prev, [activeTab]: file.name }));
-      notify(
-        "success",
-        `Templat baku untuk ${activeTab.toUpperCase()} (${file.name}) berhasil disimpan.`
-      );
-    } catch (err) {
-      notify("error", `Gagal membaca file templat: ${err.message}`);
-    } finally {
-      e.target.value = "";
-    }
-  }
-
-  function handleClearCurrentTemplate() {
-    setSchoolTemplates((prev) => ({ ...prev, [activeTab]: "" }));
-    setTemplateFileNames((prev) => ({ ...prev, [activeTab]: "" }));
-    notify("info", `Templat baku ${activeTab.toUpperCase()} dihapus.`);
-  }
-
-  function handleEditorBlur() {
-    if (!editorRef.current) return;
-    const editedHtml = editorRef.current.innerHTML;
-    if (currentDocMode === "template") {
-      const updated = { ...templateDocs, [activeTab]: editedHtml };
-      setTemplateDocs(updated);
-      let nextTps = tpList;
-      if (activeTab === "tp") {
-        const parsed = extractTpListFromHtml(editedHtml, semester);
-        if (parsed.length > 0) {
-          nextTps = parsed;
-          setTpList(parsed);
-          setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
-        }
-      }
-      autoSaveCurrentProjectToLocal(supervisiDocs, updated, nextTps);
-    } else {
-      const updated = { ...supervisiDocs, [activeTab]: editedHtml };
-      setSupervisiDocs(updated);
-      let nextTps = tpList;
-      if (activeTab === "tp") {
-        const parsed = extractTpListFromHtml(editedHtml, semester);
-        if (parsed.length > 0) {
-          nextTps = parsed;
-          setTpList(parsed);
-          setSelectedTpIndex((idx) => (idx < parsed.length ? idx : 0));
-        }
-      }
-      autoSaveCurrentProjectToLocal(updated, templateDocs, nextTps);
-    }
-  }
-
-  function getResolvedTpEntries() {
-    if (Array.isArray(activeTpEntries) && activeTpEntries.length > 0) {
-      return activeTpEntries;
-    }
-    const activeTpHtml =
-      activeDocModeByTab.tp === "template"
-        ? templateDocs.tp || supervisiDocs.tp
-        : supervisiDocs.tp || templateDocs.tp;
-    const fromHtml = extractTpEntriesFromHtml(activeTpHtml, semester);
-    if (fromHtml.length > 0) return fromHtml;
-    if (Array.isArray(tpList) && tpList.length > 0) {
-      const valid = tpList.filter((t) => isValidTpText(t));
-      const half = Math.ceil(valid.length / 2);
-      return valid.map((t, idx) => ({
-        code: `TP.${idx + 1}`,
-        semester: isAnnualSemester(semester)
-          ? idx < half
-            ? SEMESTER_GANJIL
-            : SEMESTER_GENAP
-          : normalizeSingleSemester(semester, SEMESTER_GANJIL),
-        fullText: t,
-        text: toDirectKkoSentence(t),
-      }));
-    }
-    return parseManualTpEntries(manualTpInput, semester);
-  }
-
-  function getResolvedTpList() {
-    return getResolvedTpEntries().map((item) => item.text);
-  }
-
-  function formatTpEntriesForPrompt(entries) {
-    if (!entries || entries.length === 0) return "";
-    return entries
-      .map(
-        (item, idx) =>
-          `  ${item.code || `TP.${idx + 1}`} [${item.semester || SEMESTER_GANJIL}]: ${toDirectKkoSentence(item.text)}`
-      )
-      .join("\n");
-  }
-
-  function buildCommonContext(forTabId = activeTab) {
-    const lingkupList = [ruangLingkup1, ruangLingkup2, ruangLingkup3, ruangLingkup4]
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const dimensiLabel =
-      dimensiTerpilih.length > 0
-        ? dimensiTerpilih.join(", ")
-        : "Penalaran Kritis, Kolaborasi, Komunikasi";
-
-    const nipGuruText = nipGuru.trim()
-      ? `NIP/NUPTK. ${nipGuru.trim()}`
-      : "NIP/NUPTK. ........................................";
-    const kepsekNamaText =
-      namaKepsek.trim() || "......................................................";
-    const nipKepsekText = nipKepsek.trim()
-      ? `NIP/NUPTK. ${nipKepsek.trim()}`
-      : "NIP/NUPTK. ........................................";
-
-    const annual = isAnnualSemester(semester);
-    const semesterLabel = annual ? `${SEMESTER_GANJIL} & ${SEMESTER_GENAP} (Tahunan)` : semester;
-
-    const resolvedEntries =
-      forTabId === "tp"
-        ? parseManualTpEntries(manualTpInput, semester)
-        : getResolvedTpEntries();
-
-    const tpContextSection =
-      resolvedEntries.length > 0
-        ? `\n- Daftar Tujuan Pembelajaran (TP) Aktif beserta Pembagian Semesternya:\n${formatTpEntriesForPrompt(resolvedEntries)}`
-        : "";
-
-    const combinedForbiddenTp = [
-      tpSebelumnya.trim(),
-      arsipTpFase.length > 0
-        ? arsipTpFase.map((item, idx) => `[Arsip ${idx + 1} - ${item.label}] ${item.text}`).join("; ")
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" | ");
-
-    return `
-IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
-- Satuan Pendidikan: ${namaSekolah || "Satuan Pendidikan"}
-- Kota / Kabupaten Sekolah: ${kotaSekolah || "...................."}
-- Tahun Pelajaran: ${tahunPelajaran || "2026/2027"}
-- Guru Penyusun: ${namaGuru || "Guru Mata Pelajaran"} (${nipGuruText})
-- Kepala Satuan Pendidikan: ${kepsekNamaText} (${nipKepsekText})
-- Mata Pelajaran: ${mataPelajaran || "Mata Pelajaran"}
-- Fase / Kelas / Semester: ${fase} / ${kelas} / ${semesterLabel}
-- Alokasi Waktu: ${alokasiWaktu}
-- Fokus Lingkup Materi: ${lingkupList.length > 0 ? lingkupList.join("; ") : "Sesuai Capaian Pembelajaran"}
-- Daftar TP & Materi Kelas/Semester Sebelumnya (WAJIB DIHINDARI — JANGAN DIULANG BAIK REDAKSI MAUPUN MAKNA SERUPA): ${combinedForbiddenTp || "Tidak ada"}
-- Dimensi Profil Lulusan: ${dimensiLabel}
-- Capaian Pembelajaran (CP) Fase:
-"${cp.trim() || "Mengacu pada daftar Tujuan Pembelajaran (TP) yang ditetapkan guru"}"${tpContextSection}
-`.trim();
-  }
-
-  function buildSignatureBlock() {
-    const kepsekName =
-      namaKepsek.trim() || "......................................................";
-    const kepsekNip = nipKepsek.trim()
-      ? `NIP/NUPTK. ${nipKepsek.trim()}`
-      : "NIP/NUPTK. ........................................";
-    const guruName =
-      namaGuru.trim() || "......................................................";
-    const guruNip = nipGuru.trim()
-      ? `NIP/NUPTK. ${nipGuru.trim()}`
-      : "NIP/NUPTK. ........................................";
-    const kotaText = kotaSekolah.trim() || "....................";
-
-    return `
-BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal pada bagian paling akhir dokumen):
-- Kolom Kiri: Mengetahui,<br/>Kepala ${namaSekolah || "Satuan Pendidikan"}<br/><br/><br/><br/><strong><u>${kepsekName}</u></strong><br/>${kepsekNip}
-- Kolom Kanan: ${kotaText}, .................... 2026<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruName}</u></strong><br/>${guruNip}`;
-  }
-
-  function buildSupervisiPrompt(tabId, commonCtx) {
-    const isStudentDoc = tabId === "lkpd";
-    const annual = isAnnualSemester(semester);
-    const gayaBahasaInstruksi = isStudentDoc
-      ? `- Gaya Bahasa LKPD Siswa (Ramah Anak / Sesuai Usia Peserta Didik ${kelas} / ${fase}):
-  * Gunakan bahasa Indonesia yang baku, hangat, sopan, jelas, dan komunikatif sesuai tingkat usia peserta didik pada ${kelas} (${fase}) sehingga siswa mudah memahami petunjuk maupun soal tanpa bingung.
-  * Hindari istilah teoretis/akademik yang berat di lembar kerja siswa (jangan menulis kata-kata seperti "mengonstruksi pemahaman", "menalar induktif", atau "menyintesis gagasan" kepada siswa); gunakan instruksi konkret seperti "Amati gambar berikut", "Diskusikan bersama teman kelompokmu", "Tuliskan jawabanmu pada tabel di bawah ini".
-  * Khusus bagian Pedoman Penskoran & Rubrik Guru di paling bawah, gunakan bahasa administrasi sekolah yang ringkas, jelas, dan mudah dipakai guru menilai.`
-      : `- Gaya Bahasa Administrasi Sekolah (Baku, Lugas, Operasional & Siap Praktik di Kelas):
-  * Gunakan bahasa Indonesia baku sesuai kaidah EYD V yang lugas, jernih, komunikatif, dan operasional — mudah dibaca guru, kepala sekolah, maupun pengawas sekolah tanpa kalimat berbelit-belit.
-  * Gunakan kalimat aktif dengan panjang efektif (10–20 kata per butir langkah) serta hindari istilah teoretis/filosofis yang berat (seperti "mengonstruksi pemahaman konseptual", "menalar secara induktif/deduktif", "menyintesis gagasan", "elaborasi kognitif", atau "internalisasi nilai"); ganti dengan kata kerja nyata yang langsung terbayang aktivitasnya di kelas (misalnya: mengamati, mendiskusikan, membandingkan, mempraktikkan, memecahkan masalah, menyimpulkan).
-  * Pastikan setiap uraian (analisis CP, rasional ATP, indikator KKTP, hingga langkah kegiatan guru dan peserta didik di Modul Ajar/RPM) tertulis konkret, runtut, dan dapat langsung dipraktikkan guru saat mengajar di kelas.`;
-
-    const personaInstruksi = `
-PERAN & STANDAR REGULASI PEMERINTAH (KEMENDIKDASMEN / BSKAP):
-Anda bertindak sebagai Guru & Penyusun Perangkat Pembelajaran Sekolah yang menyusun dokumen administrasi pembelajaran resmi selaras kebijakan Kurikulum Merdeka Kemendikdasmen:
-1. Standar Proses Pendidikan Anak Usia Dini, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 16 Tahun 2022)
-2. Standar Penilaian Pendidikan pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 21 Tahun 2022)
-3. Kurikulum pada PAUD, Jenjang Pendidikan Dasar, dan Jenjang Pendidikan Menengah (Permendikbudristek No. 12 Tahun 2024)
-4. Keputusan Kepala BSKAP tentang Capaian Pembelajaran terbaru, Panduan Pembelajaran dan Asesmen (PPA), serta Pembelajaran Mendalam (Deep Learning).
-${gayaBahasaInstruksi}
-- Prinsip Kelengkapan Mutlak: Jangan pernah memotong tabel di tengah jalan, jangan menggunakan singkatan seperti "dst." atau "..." untuk menggantikan isi baris tabel yang seharusnya dijabarkan lengkap.
-- Format Tata Letak: Kode HTML bersih berbasis tabel terstruktur, heading tegas, dan mudah dicetak/diekspor ke Word.
-- Terminologi Wajib: Gunakan istilah resmi **Dimensi Profil Lulusan**, siklus pengalaman belajar **Memahami – Mengaplikasikan – Merefleksikan**, serta 3 prinsip Pembelajaran Mendalam (**Berkesadaran, Bermakna, Menggembirakan**).
-- Keluarkan HANYA kode HTML murni tanpa blok markdown \`\`\`html, tanpa komentar pengantar, dan tanpa tag <script> atau <style>.
-
-${commonCtx}
-`.trim();
-
-    const sigBlock = buildSignatureBlock();
-    const effectiveEntries = getResolvedTpEntries();
-
-    if (tabId === "tp") {
-      const manualEntries = parseManualTpEntries(manualTpInput, semester);
-      const manualLinesCount = manualEntries.length;
-      const requestedCount = Number(jumlahTp) || (annual ? 8 : 4);
-      const targetCount = manualLinesCount > 0 ? manualLinesCount : requestedCount;
-      const sem1Target = Math.ceil(targetCount / 2);
-      const sem2Target = targetCount - sem1Target;
-
-      const manualRule =
-        manualLinesCount > 0
-          ? `wajib mempertahankan seluruh ${manualLinesCount} butir TP Manual beserta pembagian semesternya yang dicantumkan Guru di atas`
-          : `ABAIKAN jumlah TP dari percobaan sebelumnya jika berbeda; hasil akhir tabel B WAJIB berjumlah TEPAT ${targetCount} baris (TP.1 sampai TP.${targetCount} saja — dilarang keras membuat TP.${targetCount + 1} atau lebih meskipun elemen CP lebih banyak, gabungkan elemen CP secara proporsional ke dalam ${targetCount} butir TP tersebut)`;
-
-      const semesterIdentitasVal = annual
-        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
-        : escapeHtml(semester);
-      const alokasiIdentitasVal = escapeHtml(
-        annual && alokasiWaktu.trim() === DEFAULT_ALOKASI_1_SEM
-          ? DEFAULT_ALOKASI_TAHUNAN
-          : alokasiWaktu
-      );
-
-      const matriksSectionInstruksi = annual
-        ? `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP) — Struktur Tahunan (Semester 1 &amp; 2)</h3>:
-   ATURAN JUMLAH & PEMBAGIAN SEMESTER MUTLAK:
-   - Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase).
-   - Bagi secara berurutan dan proporsional untuk 1 tahun ajaran:
-     * **${SEMESTER_GANJIL}**: TP.1 sampai dengan TP.${sem1Target} (${sem1Target} butir TP — fondasi konsep awal tahun ajaran).
-     * **${SEMESTER_GENAP}**: TP.${sem1Target + 1} sampai dengan TP.${targetCount} (${sem2Target} butir TP — pengembangan & pendalaman materi semester genap).
-   - Sajikan dalam tabel **7 kolom** menyerupai struktur Prota dengan <thead> dan <tbody> dan urutan kolom PERSIS sebagai berikut:
-     1. <strong>Semester</strong> (tulis jelas "${SEMESTER_GANJIL}" untuk TP.1–TP.${sem1Target} dan "${SEMESTER_GENAP}" untuk TP.${sem1Target + 1}–TP.${targetCount})
-     2. <strong>Kode TP</strong> (TP.1 s.d. TP.${targetCount})
-     3. <strong>Lingkup Materi</strong>
-     4. <strong>Kompetensi (KKO)</strong>
-     5. <strong>Rumusan TP Lengkap</strong> (rumusan lengkap operasional memuat subjek peserta didik + kompetensi + lingkup materi)
-     6. <strong>TP Ringkas (Dimulai Langsung KKO)</strong> (WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL / KKO di awal kalimat tanpa awalan "Peserta didik mampu/dapat...")
-     7. <strong>Dimensi Profil Lulusan</strong>
-   - Cantumkan baris rekapitulasi ringkas di paling bawah tabel: <strong>Total Distribusi Tahunan: ${sem1Target} TP (${SEMESTER_GANJIL}, 36 JP) + ${sem2Target} TP (${SEMESTER_GENAP}, 36 JP) = ${targetCount} Butir TP (72 JP / Tahun)</strong>.`
-        : `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP)</h3>:
-   ATURAN JUMLAH MUTLAK: Rumuskan TEPAT ${targetCount} butir TP lengkap dari TP.1 sampai TP.${targetCount} (tingkat kognitif: ${tingkatKko}; ${manualRule}; hindari total seluruh materi/TP yang tercantum pada Daftar TP Sebelumnya/Arsip TP Fase) dalam tabel 6 kolom dengan <thead> dan <tbody>:
-   - Kode TP (TP.1 s.d. TP.${targetCount})
-   - Lingkup Materi / Topik Esensial
-   - Kompetensi & Level Kognitif (KKO)
-   - Rumusan Tujuan Pembelajaran (TP) — rumusan lengkap operasional (boleh berpola ABCD atau memuat subjek peserta didik + kompetensi + lingkup materi)
-   - Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO) — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..." (contoh: "Mengidentifikasi kosakata benda di dalam kelas secara tepat sesuai konteks gambar.")
-   - Dimensi Profil Lulusan & Fokus Pengalaman Belajar`;
-
-      return `${personaInstruksi}
-
-SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
-Struktur Wajib:
-1. Judul Utama:
-   <h2>ANALISIS CAPAIAN PEMBELAJARAN &amp; TUJUAN PEMBELAJARAN (TP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">TP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
-       </tr>
-       <tr>
-         <th>Alokasi Waktu</th>
-         <td>${alokasiIdentitasVal}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>A. Landasan Regulasi &amp; Pemetaan Capaian Pembelajaran (CP) Fase Acuan</h3>:
-   Cantumkan dasar regulasi Kurikulum Merdeka Kemendikdasmen & Keputusan Kepala BSKAP tentang CP, lalu sajikan tabel 3 kolom (Elemen CP | Deskripsi Capaian Pembelajaran | Kompetensi Inti & Konten Esensial).
-${matriksSectionInstruksi}
-5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>:
-   Jabarkan seluruh ${targetCount} TP dalam tabel 3 kolom (Kode TP | Penerapan Prinsip Berkesadaran &amp; Bermakna | Penerapan Prinsip Menggembirakan).
-6. ${sigBlock}`;
-    }
-
-    if (tabId === "atp") {
-      const tpRef =
-        effectiveEntries.length > 0
-          ? formatTpEntriesForPrompt(effectiveEntries)
-          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
-      const semesterIdentitasVal = annual
-        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
-        : escapeHtml(semester);
-
-      const annualAtpRule = annual
-        ? `
-   - Karena mode **Semester 1 & 2 (Tahunan)** aktif, pastikan seluruh TP dari **${SEMESTER_GANJIL}** dipetakan terlebih dahulu secara berurutan, diikuti seluruh TP dari **${SEMESTER_GENAP}**.
-   - Sertakan penanda semester yang jelas (misal kolom <strong>Semester</strong> di posisi paling kiri tabel ATP sehingga menjadi 7 kolom, atau label semester tegas pada kolom Kode TP).
-   - Hitung alokasi JP setiap TP secara cermat dan cantumkan **3 baris rekapitulasi** di bagian paling bawah tabel:
-     1. <strong>Subtotal Alokasi Waktu ${SEMESTER_GANJIL}</strong> (misal 36 JP sesuai ${alokasiWaktu})
-     2. <strong>Subtotal Alokasi Waktu ${SEMESTER_GENAP}</strong> (misal 36 JP sesuai ${alokasiWaktu})
-     3. <strong>Total Alokasi Waktu Setahun (${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP})</strong> (misal 72 JP)`
-        : `
-   - Hitung secara cermat dan cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di baris paling bawah tabel yang tepat sama dengan ${alokasiWaktu}.`;
-
-      return `${personaInstruksi}
-
-DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM ATP:
-${tpRef}
-
-SUSUN DOKUMEN LENGKAP: ALUR TUJUAN PEMBELAJARAN (ATP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
-Struktur Wajib:
-1. Judul Utama:
-   <h2>ALUR TUJUAN PEMBELAJARAN (ATP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen &amp; Pembelajaran Mendalam</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">ATP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
-       </tr>
-       <tr>
-         <th>Total Alokasi Waktu</th>
-         <td>${escapeHtml(alokasiWaktu)}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>A. Rasional Pengurutan Alur &amp; Acuan Regulasi</h3>:
-   Jelaskan prinsip pengurutan TP (dari konkret ke abstrak / dari dasar ke kompleks / prosedural) sesuai Panduan Pembelajaran dan Asesmen (PPA) & Permendikbudristek No. 16 Tahun 2022.
-4. <h3>B. Matriks Alur Tujuan Pembelajaran (ATP)</h3>:
-   Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel lengkap dengan <thead> dan <tbody>:
-   - ${annual ? "Semester (Semester 1 (Ganjil) / Semester 2 (Genap)) &amp; " : ""}Urutan Alur / Kode TP
-   - Rumusan Tujuan Pembelajaran (TP)
-   - Materi Pokok & Konteks Kehidupan Nyata
-   - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
-   - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
-   - Alokasi Waktu (JP)${annualAtpRule}
-5. ${sigBlock}`;
-    }
-
-    if (tabId === "prota") {
-      const tpRef =
-        effectiveEntries.length > 0
-          ? formatTpEntriesForPrompt(effectiveEntries)
-          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
-      const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
-
-      const hasBothSemestersInTp =
-        effectiveEntries.some((e) => e.semester === SEMESTER_GANJIL) &&
-        effectiveEntries.some((e) => e.semester === SEMESTER_GENAP);
-
-      const arsipRef =
-        arsipTpFase.length > 0
-          ? arsipTpFase.map((item, idx) => `- [${item.label}] ${item.text}`).join("\n")
-          : "Tidak ada data arsip semester lain.";
-
-      const distribusiInstruction =
-        annual || hasBothSemestersInTp
-          ? `ATURAN SINKRONISASI 1-BANDING-1 MUTLAK DENGAN TAB 1 (TP):
-   - Daftar TP acuan di atas SUDAH mencakup lengkap TP untuk **${SEMESTER_GANJIL}** dan **${SEMESTER_GENAP}** dari Tab 1.
-   - WAJIB mengambil seluruh TP Semester 1 dan Semester 2 secara **1-banding-1 (sama persis kode TP, pembagian semester, dan rumusannya)** dari Tab 1 tanpa perlu mengarang, menambah, atau mengurangi butir TP!
-   - Cantumkan baris rekapitulasi <strong>Subtotal JP ${SEMESTER_GANJIL}</strong>, <strong>Subtotal JP ${SEMESTER_GENAP}</strong>, dan <strong>Jumlah Total JP Setahun</strong> di bagian bawah tabel.`
-          : `Pastikan seluruh TP aktif masuk lengkap pada ${semester}, dan lengkapi semester pasangannya menggunakan Arsip TP Fase (bila tersedia) atau kelanjutan ruang lingkup materi CP kelas ${kelas} secara proporsional, lalu cantumkan baris rekapitulasi <strong>Jumlah Total JP Setahun</strong> di paling bawah tabel.`;
-
-      return `${personaInstruksi}
-
-DAFTAR TP AKTIF DARI TAB 1:
-${tpRef}
-KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan dan alokasi JP tiap TP"}
-ARSIP TP SEMESTER LAIN (JIKA ADA):
-${arsipRef}
-
-SUSUN DOKUMEN LENGKAP: PROGRAM TAHUNAN (PROTA)
-Struktur Wajib:
-1. Judul Utama:
-   <h2>PROGRAM TAHUNAN (PROTA)<small>Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">PROTA-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas</th>
-         <td>${fase} / ${kelas} (${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP})</td>
-       </tr>
-       <tr>
-         <th>Alokasi Waktu</th>
-         <td>${escapeHtml(alokasiWaktu)}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>A. Perhitungan Minggu Efektif &amp; Alokasi Jam Pelajaran (JP) Setahun</h3>:
-   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember) dan Semester 2 (Genap: Januari–Juni) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif (selaraskan dengan ${alokasiWaktu} dan struktur kurikulum Permendikbudristek No. 12 Tahun 2024).
-4. <h3>B. Matriks Distribusi Program Tahunan (Semester 1 &amp; Semester 2)</h3>:
-   Sajikan tabel 6 kolom lengkap dengan <thead> dan <tbody>:
-   - Semester (${SEMESTER_GANJIL} & ${SEMESTER_GENAP})
-   - Kode TP
-   - Rumusan Tujuan Pembelajaran (TP)
-   - Ruang Lingkup Materi / Pokok Bahasan
-   - Alokasi Waktu (JP)
-   - Keterangan / Perkiraan Bulan Pelaksanaan
-   ${distribusiInstruction}
-5. ${sigBlock}`;
-    }
-
-    if (tabId === "promes") {
-      const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 2000);
-      const protaContext = summarizeHtmlText(supervisiDocs.prota || templateDocs.prota, 1500);
-
-      const effectiveScope = promesScope || (annual ? "both" : semester === SEMESTER_GENAP ? "sem2" : "sem1");
-
-      const sem1Entries = effectiveEntries.filter((e) => e.semester === SEMESTER_GANJIL);
-      const sem2Entries = effectiveEntries.filter((e) => e.semester === SEMESTER_GENAP);
-
-      if (effectiveScope === "both") {
-        const tpSem1Ref =
-          sem1Entries.length > 0
-            ? formatTpEntriesForPrompt(sem1Entries)
-            : formatTpEntriesForPrompt(effectiveEntries);
-        const tpSem2Ref =
-          sem2Entries.length > 0
-            ? formatTpEntriesForPrompt(sem2Entries)
-            : "Lanjutkan TP Semester 2 dari daftar TP aktif";
-
-        return `${personaInstruksi}
-
-DAFTAR TP SEMESTER 1 (GANJIL — JULI–DESEMBER) DARI TAB 1:
-${tpSem1Ref}
-
-DAFTAR TP SEMESTER 2 (GENAP — JANUARI–JUNI) DARI TAB 1:
-${tpSem2Ref}
-
-KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan alur dan alokasi JP"}
-KONTEKS PROTA SEBELUMNYA (JIKA ADA): ${protaContext || "Selaraskan distribusi alokasi JP semester"}
-
-SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES) LENGKAP 2 SEMESTER (JULI–JUNI)
-Struktur Wajib:
-1. Judul Utama:
-   <h2>PROGRAM SEMESTER (PROMES) LENGKAP 2 SEMESTER<small>${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP} — Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini:
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">PROMES-TAHUNAN-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}</td>
-       </tr>
-       <tr>
-         <th>Alokasi Waktu</th>
-         <td>${escapeHtml(alokasiWaktu)}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>BAGIAN I: PROGRAM SEMESTER 1 (GANJIL — JULI s.d. DESEMBER ${tahunPelajaran.split("/")[0] || "2026"})</h3>:
-   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli, Agustus, September, Oktober, November, Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1</strong>.
-   - Sub-tabel I.B: Matriks Sebaran Program Semester 1 (Juli–Desember) yang memetakan SELURUH TP Semester 1 di atas ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAS, Cadangan/Pengayaan, dan baris <strong>Total JP Semester 1</strong>.
-4. <h3>BAGIAN II: PROGRAM SEMESTER 2 (GENAP — JANUARI s.d. JUNI ${tahunPelajaran.split("/")[1] || "2027"})</h3>:
-   - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari, Februari, Maret, April, Mei, Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2</strong>.
-   - Sub-tabel II.B: Matriks Sebaran Program Semester 2 (Januari–Juni) yang memetakan SELURUH TP Semester 2 di atas ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAT/UKK, Cadangan/Pengayaan, serta baris <strong>Total JP Semester 2</strong> dan <strong>Rekapitulasi Total JP Setahun</strong>.
-5. ${sigBlock}`;
-      }
-
-      const isGenap = effectiveScope === "sem2";
-      const targetSemLabel = isGenap ? SEMESTER_GENAP : SEMESTER_GANJIL;
-      const scopedEntries = isGenap
-        ? sem2Entries.length > 0
-          ? sem2Entries
-          : effectiveEntries
-        : sem1Entries.length > 0
-        ? sem1Entries
-        : effectiveEntries;
-
-      const tpRef =
-        scopedEntries.length > 0
-          ? formatTpEntriesForPrompt(scopedEntries)
-          : supervisiDocs.tp || "Turunkan secara berjenjang dari CP di atas";
-
-      const bulanList = isGenap
-        ? "Januari, Februari, Maret, April, Mei, Juni"
-        : "Juli, Agustus, September, Oktober, November, Desember";
-
-      return `${personaInstruksi}
-
-DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM PROMES (${targetSemLabel}):
-${tpRef}
-KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan alur dan alokasi JP"}
-KONTEKS PROTA SEBELUMNYA (JIKA ADA): ${protaContext || "Selaraskan distribusi alokasi JP semester"}
-
-SUSUN DOKUMEN LENGKAP: PROGRAM SEMESTER (PROMES) — ${targetSemLabel}
-Struktur Wajib:
-1. Judul Utama:
-   <h2>PROGRAM SEMESTER (PROMES)<small>${targetSemLabel} Tahun Pelajaran ${tahunPelajaran} — ${namaSekolah || "Satuan Pendidikan"}</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">PROMES-${isGenap ? "S2" : "S1"}-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${targetSemLabel}</td>
-       </tr>
-       <tr>
-         <th>Alokasi Waktu Semester</th>
-         <td>${escapeHtml(alokasiWaktu)}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>A. Rincian Minggu Efektif &amp; Alokasi Waktu (${bulanList})</h3>:
-   Sajikan tabel 5 kolom (Bulan | Jumlah Minggu | Minggu Tidak Efektif &amp; Keterangan | Minggu Efektif | Jumlah JP Efektif) untuk seluruh bulan pada ${targetSemLabel} (${bulanList}) beserta baris <strong>Total Minggu Efektif &amp; Total JP</strong> di bagian bawah.
-4. <h3>B. Matriks Sebaran Program Semester (${targetSemLabel})</h3>:
-   Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel matriks distribusi bulanan yang rapi dengan <thead> dan <tbody>:
-   - Kolom No / Kode TP
-   - Kolom Rumusan Tujuan Pembelajaran (TP) &amp; Materi Pokok
-   - Kolom Alokasi JP
-   - Kolom Sebaran Bulan (${bulanList}) yang dibagi menjadi kolom pekan ke-1 sampai pekan ke-4/5 pada tiap bulan, diisi distribusi angka JP per pekan secara proporsional serta penandaan jadwal <strong>Sumatif Tengah Semester (STS)</strong>, <strong>Sumatif Akhir Semester (SAS/SAT)</strong>, dan <strong>Cadangan / Pengayaan &amp; Remedial</strong>.
-   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di paling bawah tabel.
-5. ${sigBlock}`;
-    }
-
-    if (tabId === "kktp") {
-      const tpRef =
-        effectiveEntries.length > 0
-          ? formatTpEntriesForPrompt(effectiveEntries)
-          : supervisiDocs.tp || "Turunkan dari CP di atas";
-      const semesterIdentitasVal = annual
-        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
-        : escapeHtml(semester);
-
-      const annualKktpExtra = annual
-        ? `
-   - Karena mode **Semester 1 & 2 (Tahunan)** aktif, urutkan penjabaran KKTP mulai dari seluruh TP **${SEMESTER_GANJIL}** lalu dilanjutkan seluruh TP **${SEMESTER_GENAP}**, dan cantumkan label semester pada judul kecil <h4> setiap TP (contoh: <h4>[Semester 1 (Ganjil)] TP.1: ...</h4>).
-   - Pada akhir Bagian A, sertakan tabel ringkas **Rekapitulasi Pemetaan KKTP & Alokasi JP Tahunan** yang memuat seluruh TP dari Semester 1 hingga Semester 2 beserta subtotal JP Semester 1, subtotal JP Semester 2, dan Total JP Setahun.`
-        : "";
-
-      return `${personaInstruksi}
-
-DAFTAR TP YANG WAJIB DINILAI SEMUA DALAM KKTP:
-${tpRef}
-
-SUSUN DOKUMEN LENGKAP: KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
-Pendekatan Resmi Terpilih: ${pendekatanKktp} (Mengacu Permendikbudristek No. 21 Tahun 2022 tentang Standar Penilaian & Panduan Pembelajaran dan Asesmen / PPA — tanpa KKM angka tunggal).
-Struktur Wajib:
-1. Judul Utama:
-   <h2>KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)${annual ? " (TAHUNAN)" : ""}<small>Tahun Pelajaran ${tahunPelajaran} — Pendekatan: ${pendekatanKktp} (Permendikbudristek No. 21/2022 &amp; PPA)</small></h2>
-2. Tabel Identitas Dokumen:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 8 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Dokumen</th>
-         <td style="width:72%">KKTP-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${semesterIdentitasVal}</td>
-       </tr>
-       <tr>
-         <th>Pendekatan KKTP</th>
-         <td>${pendekatanKktp}</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>A. Penjabaran Kriteria Ketercapaian untuk Setiap Tujuan Pembelajaran</h3>:
-   Jabarkan kriteria ketercapaian untuk SETIAP TP pada daftar acuan di atas (jangan ada TP yang terlewat):
-   - Jika Rubrik Penilaian: Sajikan judul kecil <h4> untuk masing-masing TP diikuti tabel 5 kolom (Aspek / Indikator Penilaian | Baru Berkembang (Skor 1) | Layak (Skor 2) | Cakap / Batas Tuntas (Skor 3) | Mahir (Skor 4)).
-   - Jika Deskripsi Kriteria: Sajikan judul kecil <h4> untuk masing-masing TP diikuti tabel 4 kolom (Dimensi Belajar | Kriteria / Indikator Ketercapaian Konkret | Memadai (✓) | Tidak Memadai (✓)).
-   - Jika Interval Nilai: Sajikan tabel rentang skor (0–40%, 41–65%, 66–85%, 86–100%) diikuti tabel indikator dan bobot skor untuk setiap TP.${annualKktpExtra}
-4. <h3>B. Tabel Konversi Ketuntasan &amp; Program Tindak Lanjut Pedagogik</h3>:
-   Tabel 4 kolom (Rentang Nilai / Kategori | Status Ketuntasan | Strategi Remedial &amp; Pengayaan Berdiferensiasi | Bentuk Bukti Belajar).
-5. <h3>C. Instrumen Penilaian Diri (Self-Assessment) &amp; Penilaian Antarteman (Assessment as Learning)</h3>:
-   Tabel checklist operasional bagi peserta didik untuk merefleksikan ketercapaian belajarnya sendiri sesuai Permendikbudristek No. 21/2022.
-6. ${sigBlock}`;
-    }
-
-    if (tabId === "rpm") {
-      const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
-      const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
-      const specificSemester =
-        selectedEntry?.semester ||
-        (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
-      const totalPertemuanNum = parseInt(jumlahPertemuan, 10) || 2;
-      const atpContext = summarizeHtmlText(supervisiDocs.atp || templateDocs.atp, 1800);
-      const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
-
-      return `${personaInstruksi}
-
-TP FOKUS RPM (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
-SEMESTER SPESIFIK DARI TP YANG DIPILIH: ${specificSemester}
-MODEL PEMBELAJARAN: ${modelPembelajaran}
-JUMLAH PERTEMUAN WAJIB: ${jumlahPertemuan} (Pertemuan 1 sampai dengan Pertemuan ${totalPertemuanNum})
-KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan alokasi waktu dan tahapan belajar"}
-KONTEKS KKTP SEBELUMNYA (JIKA ADA): ${kktpContext || "Selaraskan rubrik penilaian skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
-
-SUSUN DOKUMEN LENGKAP: RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR
-Struktur Wajib Sesuai Permendikbudristek No. 16/2022 (Standar Proses), Permendikbudristek No. 21/2022 (Standar Penilaian), & PPA Kemendikdasmen:
-1. Judul Utama:
-   <h2>RENCANA PEMBELAJARAN MENDALAM (RPM) / MODUL AJAR<small>${specificSemester} Tahun Pelajaran ${tahunPelajaran} — Standar Supervisi Kemendikdasmen</small></h2>
-2. <h3>A. Informasi Umum Modul</h3>:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 11 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Kode Modul</th>
-         <td style="width:72%">RPM-${kelas.replace(/\s+/g, "")}-${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Penyusun &amp; NIP</th>
-         <td>${namaGuru.trim() || "Guru Mata Pelajaran"} (${nipGuru.trim() ? `NIP/NUPTK. ${nipGuru.trim()}` : "NIP/NUPTK. ........................................"})</td>
-       </tr>
-       <tr>
-         <th>Satuan Pendidikan</th>
-         <td>${namaSekolah.trim() || "Satuan Pendidikan"}</td>
-       </tr>
-       <tr>
-         <th>Tahun Pelajaran</th>
-         <td>${tahunPelajaran || "2026/2027"}</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Fase / Kelas / Semester</th>
-         <td>${fase} / ${kelas} / ${specificSemester}</td>
-       </tr>
-       <tr>
-         <th>Materi Pokok</th>
-         <td>[Isi materi pokok yang spesifik sesuai TP fokus]</td>
-       </tr>
-       <tr>
-         <th>Alokasi Waktu</th>
-         <td>[Hitung total JP &amp; rincian pertemuan untuk ${jumlahPertemuan} selaras dengan ${alokasiWaktu}]</td>
-       </tr>
-       <tr>
-         <th>Model Pembelajaran</th>
-         <td>${modelPembelajaran}</td>
-       </tr>
-       <tr>
-         <th>Sarana &amp; Prasarana</th>
-         <td>[Isi sarana, alat, media, &amp; sumber belajar konkret yang digunakan]</td>
-       </tr>
-       <tr>
-         <th>Dimensi Profil Lulusan</th>
-         <td>${dimensiTerpilih.length > 0 ? dimensiTerpilih.join(", ") : "Penalaran Kritis, Kolaborasi, Komunikasi"}</td>
-       </tr>
-     </tbody>
-   </table>
-3. <h3>B. Komponen I: Identifikasi &amp; Asesmen Awal (Diagnostik Kognitif &amp; Non-Kognitif)</h3>:
-   - Sub-tabel 1: Karakteristik Peserta Didik, Kompetensi Prasyarat, dan <strong>Instrumen Asesmen Awal (Diagnostik)</strong> (3 pertanyaan/tugas pemantik awal beserta kunci/indikator jawaban).
-   - Sub-tabel 2: <strong>Pemetaan Hasil Asesmen Awal &amp; Strategi Pembelajaran Berdiferensiasi</strong> (3 baris wajib: Kelompok <strong>Perlu Bimbingan</strong>, Kelompok <strong>Reguler / Cakap</strong>, dan Kelompok <strong>Mahir / Pengayaan</strong>, masing-masing dijabarkan diferensiasi <strong>Konten, Proses, dan Produk</strong>-nya).
-   - Daftar Tujuan Pembelajaran Harian yang terukur untuk masing-masing pertemuan (Pertemuan 1 s.d. Pertemuan ${totalPertemuanNum}).
-4. <h3>C. Komponen II: Desain Pembelajaran (4 Kerangka Deep Learning)</h3>:
-   Tabel 2 kolom (1. Praktik Pedagogis &amp; Strategi Berdiferensiasi, 2. Kemitraan Pembelajaran, 3. Lingkungan Pembelajaran, 4. Pemanfaatan Digital &amp; Media Konkret).
-5. <h3>D. Komponen III: Pengalaman Belajar (Langkah Pembelajaran Rinci per Pertemuan)</h3>:
-   WAJIB menjabarkan secara terpisah, lengkap, dan berurutan mulai dari <h4>Pertemuan 1</h4> hingga <h4>Pertemuan ${totalPertemuanNum}</h4> (jangan menggabung atau meringkas pertemuan!). Setiap pertemuan disajikan dalam tabel 3 kolom (Tahap &amp; Alokasi Waktu | Rincian Kegiatan Guru &amp; Peserta Didik | Prinsip Deep Learning &amp; Diferensiasi) dengan alur lengkap:
-   - Tulis seluruh rincian kegiatan dengan bahasa administrasi sekolah yang lugas, baku, operasional, dan memakai kalimat aktif yang langsung bisa dipraktikkan guru di kelas (misal: "Guru menayangkan contoh...", "Peserta didik berdiskusi kelompok untuk...").
-   - Pendahuluan (Orientasi, Apersepsi, Motivasi, Penyampaian Tujuan &amp; Asesmen Awal).
-   - Inti (<strong>Memahami</strong>, <strong>Mengaplikasikan</strong>, <strong>Merefleksikan</strong> — cantumkan sintaks ${modelPembelajaran} serta perlakuan diferensiasi bagi murid perlu bimbingan, reguler, dan mahir).
-   - Penutup (Kesimpulan, Umpan Balik Konstruktif, Refleksi Murid, Rencana Tindak Lanjut).
-6. <h3>E. Komponen IV: Asesmen Pembelajaran (Awal, Formatif &amp; Sumatif)</h3>:
-   - Tabel Rencana Asesmen lengkap meliputi <strong>Asesmen Awal (Diagnostik)</strong>, <strong>Asesmen Formatif (Assessment for &amp; as Learning — Observasi, Penilaian Diri, Penilaian Antarteman)</strong>, dan <strong>Asesmen Sumatif (Assessment of Learning)</strong>.
-   - Lampirkan contoh soal/tugas sumatif singkat beserta <strong>Rubrik Penilaian Skala 4 (Baru Berkembang, Layak, Cakap, Mahir)</strong> yang selaras dengan KKTP.
-7. <h3>F. Refleksi Guru (Evaluasi Pelaksanaan Pembelajaran)</h3>:
-   Tabel 4 pertanyaan reflektif wajib bagi guru sesuai PPA (ketercapaian tujuan, efektivitas diferensiasi, keterlibatan aktif murid, dan rencana perbaikan pertemuan berikutnya) dengan kolom catatan hasil refleksi.
-8. ${sigBlock}`;
-    }
-
-    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
-    const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
-    const specificSemester =
-      selectedEntry?.semester ||
-      (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
-    const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2800);
-    const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
-
-    let jenisInstruksi = "";
-    if (lkpdType === "ilustrasi3d") {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD GAMBAR ILUSTRASI 3D & VISUAL INTERAKTIF**
-- Wajib menyertakan **2 blok visual 3D** dengan format khusus berikut:
-  <div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
-    <!-- Sekaligus sertakan SVG Isometrik 3D kaya detail (menggunakan <defs><linearGradient> 3 sisi terang-sedang-gelap, balok/objek isometrik 3D berlapis) di dalam div ini sebagai tampilan vektor 3D tajam -->
-  </div>
-- Pastikan SVG di dalamnya benar-benar bergaya **Isometrik 3D** (punya sisi atas terang, sisi kiri sedang, sisi kanan gelap, bayangan bawah oval elips semi-transparan, serta sudut pandang perspektif 3D — BUKAN gambar garis datar 2D biasa).
-- Sediakan tabel pengamatan visual 3D, aktivitas melabeli bagian objek 3D, mencocokkan adegan 3D dengan konsep, serta ruang sketsa perspektif siswa.`;
-    } else if (lkpdType === "soal") {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD TULISAN SOAL & LATIHAN TERSTRUKTUR (MEMAHAMI – MENGAPLIKASIKAN – MEREFLEKSIKAN)**
-- Sajikan wacana/stimulus bacaan kontekstual yang menarik di awal lembar kerja.
-- Susun butir-butir soal latihan bertingkat dalam tabel kerja siswa yang rapi dan menyediakan ruang jawaban luas:
-  - Bagian A (Memahami): 5 soal identifikasi konsep / menjodohkan / melengkapi tabel konsep dasar.
-  - Bagian B (Mengaplikasikan): 4 soal analisis situasi nyata / studi kasus / pemecahan masalah.
-  - Bagian C (Merefleksikan): 2 pertanyaan refleksi pemahaman diri dan penerapan nilai karakter dalam kehidupan sehari-hari.`;
-    } else {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
-- Susun panduan projek kolaboratif yang operasional dan mudah dikerjakan siswa:
-  - Bagian A: Tantangan & Pertanyaan Mendasar Projek (konteks masalah nyata di sekolah/rumah).
-  - Bagian B: Tabel Perencanaan Projek (Nama Kelompok, Pembagian Tugas Anggota, Daftar Alat & Bahan, serta Linimasa Langkah Kerja Tahap demi Tahap).
-  - Bagian C: Lembar Pencatatan Hasil Pengamatan / Uji Coba Produk & Laporan Singkat.
-  - Bagian D: Lembar Refleksi Kelompok & Presentasi Karya.`;
-    }
-
-    return `${personaInstruksi}
-
-KONTEKS KETERHUBUNGAN PERANGKAT SEBELUMNYA (WAJIB SELARAS):
-- Tujuan Pembelajaran (TP) Acuan (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
-- Semester Spesifik dari TP yang Dipilih: ${specificSemester}
-- Tingkat Diferensiasi LKPD: ${levelLkpd}
-- Ringkasan Skenario RPM Sebelumnya (Jika Ada): ${rpmContext || "Selaraskan dengan pendekatan Pembelajaran Mendalam"}
-- Ringkasan Indikator KKTP Sebelumnya (Jika Ada): ${kktpContext || "Gunakan rubrik skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
-
-${jenisInstruksi}
-
-SUSUN DOKUMEN LENGKAP: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
-Struktur Wajib:
-1. Kop Lembar Kerja Siswa:
-   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${specificSemester} — TP ${tahunPelajaran})</small></h2>
-2. **Tabel Identitas Pengerjaan Siswa**:
-   WAJIB tampilkan tabel identitas 2 kolom dengan urutan 7 baris dan nama label kolom kiri (&lt;th&gt;) PERSIS seperti templat HTML berikut ini (dilarang menggabungkan menjadi 4 kolom, dilarang mengubah nama label kolom kiri, dan dilarang mengubah data identitas yang sudah terisi):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Nama Lengkap / Kelompok</th>
-         <td style="width:72%">................................................................................</td>
-       </tr>
-       <tr>
-         <th>Kelas / Semester / No. Absen</th>
-         <td>${kelas} / ${specificSemester} / ....................</td>
-       </tr>
-       <tr>
-         <th>Hari / Tanggal</th>
-         <td>................................................................................</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Topik / Materi Pokok</th>
-         <td>[Isi topik / materi pokok yang spesifik sesuai TP fokus]</td>
-       </tr>
-       <tr>
-         <th>Tujuan Pembelajaran</th>
-         <td>${toDirectKkoSentence(tpTarget)}</td>
-       </tr>
-       <tr>
-         <th>Petunjuk Belajar Siswa</th>
-         <td>[Tulis 3–4 poin petunjuk pengerjaan singkat yang ramah anak sesuai usia siswa]</td>
-       </tr>
-     </tbody>
-   </table>
-3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
-4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
-   - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
-   - Kunci jawaban lengkap / contoh produk yang diharapkan untuk semua nomor soal/aktivitas.
-   - Tabel Rubrik Penilaian Skala 4 yang selaras dengan KKTP (${levelLkpd}) beserta rumus perhitungan nilai akhir siswa.`;
-  }
-
-  function buildTemplatePrompt(tabId, commonCtx) {
-    const rawTemplate = schoolTemplates[tabId] || "";
-    const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
-    const effectiveEntries = getResolvedTpEntries();
-    const tpRef =
-      effectiveEntries.length > 0
-        ? formatTpEntriesForPrompt(effectiveEntries)
-        : summarizeHtmlText(supervisiDocs.tp || templateDocs.tp, 1800) || "Turunkan dari CP";
-
-    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
-    const specificSemesterNote =
-      (tabId === "rpm" || tabId === "lkpd") && selectedEntry
-        ? `\nTP Fokus Terpilih: ${selectedEntry.code} (${selectedEntry.semester}): ${selectedEntry.text}`
-        : "";
-
-    const extra3dInstruction =
-      tabId === "lkpd" && lkpdType === "ilustrasi3d"
-        ? `
-Tambahkan juga 2 blok ilustrasi 3D pada bagian aktivitas visual LKPD dengan format:
-<div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
-  ${buildFallbackIso3DSvg("Ilustrasi 3D")}
-</div>`
-        : "";
-
-    return `
-PERAN & TUGAS:
-Anda bertugas mengisi dan menyusun dokumen **${tabId.toUpperCase()}** dengan mengikuti **secara ketat struktur, urutan bagian, nama kolom/tabel, istilah, dan format baku dari file templat sekolah** berikut ini, sambil mengisi seluruh isinya secara lengkap menggunakan data kurikulum & TP yang tersedia.
-- Gunakan bahasa Indonesia baku yang lugas, jernih, operasional, dan mudah langsung dipraktikkan guru di kelas (untuk LKPD siswa, gunakan bahasa yang komunikatif dan ramah sesuai usia peserta didik ${kelas}).
-- Jangan menghapus atau mengganti struktur/bagian/kolom baku yang diminta oleh templat sekolah.
-- Jangan meringkas atau memotong isi baris tabel.
-- Keluarkan HANYA kode HTML murni yang rapi dan siap cetak/diunduh ke Word (tanpa tag <script> atau <style>).
-${extra3dInstruction}
-
-${commonCtx}
-
-DATA TP & KONTEKS PEMBELAJARAN ACUAN:
-${tpRef}${specificSemesterNote}
-Jumlah Butir TP: ${jumlahTp} Butir TP | Model Pembelajaran: ${modelPembelajaran} | Jumlah Pertemuan: ${jumlahPertemuan} | Pendekatan KKTP: ${pendekatanKktp}
-
-ISI FILE TEMPLAT BAKU SEKOLAH (${fileLabel}):
-"""
-${rawTemplate.slice(0, 12000)}
-"""
-`.trim();
-  }
-
-  async function handleGenerate(targetMode, isRevision = false) {
-    const hasManualTp = parseManualTpLines(manualTpInput).length > 0;
-    if (!cp.trim() && !hasManualTp && activeTab === "tp") {
-      notify(
-        "error",
-        "Harap isi teks Capaian Pembelajaran (CP) atau masukkan TP Manual terlebih dahulu."
-      );
+    if (file.size > 1024 * 1024 * 2) {
+      notify('error', 'Ukuran logo maksimal 2 MB agar penyimpanan tetap ringan.');
       return;
     }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setIdentitas((prev) => ({ ...prev, logoSekolah: reader.result }));
+      notify('success', 'Logo sekolah berhasil diunggah dan tersimpan otomatis.');
+    };
+    reader.readAsDataURL(file);
+  };
 
-    if (targetMode === "template" && !(schoolTemplates[activeTab] || "").trim()) {
-      notify(
-        "error",
-        `Templat baku untuk ${activeTab.toUpperCase()} belum diunggah. Silakan unggah file templatnya terlebih dahulu.`
-      );
-      templateFileInputRef.current?.click();
-      return;
+  const handleIdentitasChange = (field, value) => {
+    setIdentitas((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const totalJpTahunan = (Number(identitas.jpSem1) || 0) + (Number(identitas.jpSem2) || 0);
+
+  // Call Gemini API with user's personal API Key
+  const callGeminiJSON = async (promptText) => {
+    if (!apiKey) {
+      setShowApiModal(true);
+      throw new Error('Silakan masukkan Gemini API Key Anda terlebih dahulu pada menu Pengaturan API Key.');
     }
 
-    setIsGenerating(true);
-    setActiveDocModeByTab((prev) => ({ ...prev, [activeTab]: targetMode }));
-
-    try {
-      const commonCtx = buildCommonContext(activeTab);
-      let prompt =
-        targetMode === "template"
-          ? buildTemplatePrompt(activeTab, commonCtx)
-          : buildSupervisiPrompt(activeTab, commonCtx);
-
-      const previousHtml =
-        targetMode === "template" ? templateDocs[activeTab] : supervisiDocs[activeTab];
-
-      if (isRevision && feedbackRevisi.trim() && previousHtml) {
-        prompt += `\n\nINSTRUKSI REVISI DARI GURU/PENGAWAS:\nDokumen sebelumnya:\n${previousHtml}\n\nPermintaan penyempurnaan: "${feedbackRevisi.trim()}"\nPerbarui dokumen di atas dengan tetap mempertahankan bahasa yang baku, lugas, operasional, dan mudah dipraktikkan di kelas (serta ramah anak khusus LKPD siswa), tanpa merusak kerapian tabel maupun memotong bagian lain.`;
-      }
-
-      notify(
-        "info",
-        `Menyusun ${activeTab.toUpperCase()} (${
-          targetMode === "template" ? "Sesuai Templat Baku" : "Standar Pemerintah / Kemendikdasmen"
-        })...`
-      );
-
-      let { html, providerName } = await callAIWithFallback(prompt, {
-        aiOrder,
-        geminiKey,
-        openaiKey,
-        claudeKey,
-      });
-
-      let extra3dInfo = "";
-      if (activeTab === "lkpd" && lkpdType === "ilustrasi3d") {
-        notify("info", "Merender Ilustrasi 3D untuk LKPD...");
-        const hydrated = await hydrate3DIllustrations(html, modeGambar3d, geminiKey);
-        html = hydrated.html;
-        extra3dInfo =
-          hydrated.renderedCount > 0
-            ? ` + ${hydrated.renderedCount} Render Ilustrasi 3D AI`
-            : " (menggunakan Vektor Isometrik 3D)";
-      }
-
-      if (targetMode === "template") {
-        const nextTemplate = { ...templateDocs, [activeTab]: html };
-        setTemplateDocs(nextTemplate);
-        let nextTps = tpList;
-        if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(html, semester);
-          if (parsed.length > 0) {
-            nextTps = parsed;
-            setTpList(parsed);
-            setSelectedTpIndex(0);
-          }
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: promptText }] }],
+        generationConfig: {
+          temperature: 0.7,
+          responseMimeType: 'application/json'
         }
-        autoSaveCurrentProjectToLocal(supervisiDocs, nextTemplate, nextTps);
-      } else {
-        const nextSupervisi = { ...supervisiDocs, [activeTab]: html };
-        setSupervisiDocs(nextSupervisi);
-        let nextTps = tpList;
-        if (activeTab === "tp") {
-          const parsed = extractTpListFromHtml(html, semester);
-          if (parsed.length > 0) {
-            nextTps = parsed;
-            setTpList(parsed);
-            setSelectedTpIndex(0);
-          }
-        }
-        autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, nextTps);
-      }
-
-      if (isRevision) setFeedbackRevisi("");
-
-      if (user && db) {
-        try {
-          await addDoc(collection(db, "perangkat_pembelajaran"), {
-            uid: user.uid,
-            docType: activeTab,
-            docMode: targetMode,
-            title: `${activeTab.toUpperCase()} (${
-              targetMode === "template" ? "Templat Baku" : "Standar Supervisi"
-            }) — ${mataPelajaran || fase}`,
-            namaSekolah,
-            kotaSekolah,
-            namaGuru,
-            nipGuru,
-            namaKepsek,
-            nipKepsek,
-            tahunPelajaran,
-            fase,
-            kelas,
-            semester,
-            mataPelajaran,
-            htmlContent: stripHeavyBase64ForStorage(html),
-            createdAt: serverTimestamp(),
-          });
-          await fetchHistory(user.uid);
-        } catch {
-          // Dokumen tetap tampil meski riwayat cloud gagal disimpan
-        }
-      }
-
-      notify(
-        "success",
-        `Dokumen ${activeTab.toUpperCase()} (${
-          targetMode === "template" ? "Templat Baku" : "Standar Pemerintah / Kemendikdasmen"
-        }) selesai disusun oleh ${providerName}${extra3dInfo}!`
-      );
-    } catch (err) {
-      notify("error", err.message || "Terjadi kesalahan saat menyusun dokumen.");
-    } finally {
-      setIsGenerating(false);
-    }
-  }
-
-  async function fetchHistory(uid) {
-    if (!db) return;
-    setLoadingHistory(true);
-    try {
-      const q = query(collection(db, "perangkat_pembelajaran"), where("uid", "==", uid));
-      const snap = await getDocs(q);
-      const items = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      setHistoryList(items);
-    } catch {
-      // Abaikan bila gagal memuat riwayat
-    } finally {
-      setLoadingHistory(false);
-    }
-  }
-
-  function handleLoadHistoryItem(item) {
-    const tab =
-      item.docType && Object.prototype.hasOwnProperty.call(EMPTY_DOCS(), item.docType)
-        ? item.docType
-        : "tp";
-    const mode = item.docMode === "template" ? "template" : "supervisi";
-    const safeHtml = sanitizeGeneratedHtml(item.htmlContent || "");
-    const itemSem = item.semester || semester;
-    setActiveTab(tab);
-    setActiveDocModeByTab((prev) => ({ ...prev, [tab]: mode }));
-    if (mode === "template") {
-      setTemplateDocs((prev) => ({ ...prev, [tab]: safeHtml }));
-      if (tab === "tp") {
-        const parsed = extractTpListFromHtml(safeHtml, itemSem);
-        if (parsed.length > 0) {
-          setTpList(parsed);
-          setSelectedTpIndex(0);
-        }
-      }
-    } else {
-      setSupervisiDocs((prev) => ({ ...prev, [tab]: safeHtml }));
-      if (tab === "tp") {
-        const parsed = extractTpListFromHtml(safeHtml, itemSem);
-        if (parsed.length > 0) {
-          setTpList(parsed);
-          setSelectedTpIndex(0);
-        }
-      }
-    }
-    if (item.namaSekolah) setNamaSekolah(item.namaSekolah);
-    if (item.kotaSekolah) setKotaSekolah(item.kotaSekolah);
-    if (item.namaGuru) setNamaGuru(item.namaGuru);
-    if (item.nipGuru) setNipGuru(item.nipGuru);
-    if (item.namaKepsek) setNamaKepsek(item.namaKepsek);
-    if (item.nipKepsek) setNipKepsek(item.nipKepsek);
-    if (item.tahunPelajaran) setTahunPelajaran(item.tahunPelajaran);
-    if (item.fase) setFase(item.fase);
-    if (item.kelas) setKelas(item.kelas);
-    if (item.semester) setSemester(item.semester);
-    if (item.mataPelajaran) setMataPelajaran(item.mataPelajaran);
-    setShowHistoryDrawer(false);
-    notify("success", `Riwayat "${item.title}" dimuat ke editor.`);
-  }
-
-  async function handleDeleteHistoryItem(id) {
-    if (!db) return;
-    try {
-      await deleteDoc(doc(db, "perangkat_pembelajaran", id));
-      setHistoryList((prev) => prev.filter((item) => item.id !== id));
-      notify("success", "Riwayat dihapus.");
-    } catch (err) {
-      notify("error", `Gagal menghapus riwayat: ${err.message}`);
-    }
-  }
-
-  async function handleDownloadCurrentWord() {
-    const rawHtml = editorRef.current?.innerHTML || currentDocHtml;
-    if (!rawHtml || !rawHtml.trim()) {
-      notify("error", "Belum ada dokumen di tab aktif untuk diunduh.");
-      return;
-    }
-
-    notify("info", "Menyiapkan file Word (.docx)...");
-    const preparedHtml = await convertSvgIllustrationsToPng(rawHtml);
-    const modeSuffix =
-      currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
-    const savedName = await exportHtmlToRealDocxOrFallback(
-      preparedHtml,
-      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`
-    );
-    notify("success", `File Word (${savedName}) berhasil diunduh!`);
-  }
-
-  async function handleDownloadBundleWord() {
-    const sections = [];
-    DOC_TABS.forEach((t) => {
-      const htmlContent =
-        t.id === activeTab
-          ? editorRef.current?.innerHTML || currentDocHtml
-          : activeDocModeByTab[t.id] === "template"
-          ? templateDocs[t.id] || supervisiDocs[t.id]
-          : supervisiDocs[t.id] || templateDocs[t.id];
-
-      if (htmlContent && htmlContent.trim()) {
-        sections.push(htmlContent);
-      }
+      })
     });
 
-    if (sections.length === 0) {
-      notify("error", "Belum ada dokumen yang disusun untuk digabungkan ke dalam paket lengkap.");
-      return;
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => ({}));
+      const msg = errBody?.error?.message || `HTTP Error ${response.status}`;
+      throw new Error(`Gagal terhubung ke Gemini API: ${msg}`);
     }
 
-    notify("info", `Menggabungkan ${sections.length} dokumen ke dalam 1 file Word (.docx)...`);
-    const combinedRaw = sections.join(
-      '<br clear="all" style="page-break-before:always" /><hr style="margin:24px 0;border:1px dashed #94a3b8;" />'
-    );
-    const preparedHtml = await convertSvgIllustrationsToPng(combinedRaw);
-    const safeMapel = (mataPelajaran || fase || "Perangkat").replace(/[^a-zA-Z0-9_-]+/g, "_");
-    const savedName = await exportHtmlToRealDocxOrFallback(
-      preparedHtml,
-      `Paket_Lengkap_${safeMapel}_SiPerangkat`
-    );
-    notify("success", `Paket lengkap (${sections.length} dokumen) berhasil diunduh: ${savedName}`);
-  }
-
-  function handlePrintPdf() {
-    const rawHtml = editorRef.current?.innerHTML || currentDocHtml;
-    if (!rawHtml || !rawHtml.trim()) {
-      notify("error", "Belum ada dokumen untuk dicetak.");
-      return;
+    const result = await response.json();
+    const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) {
+      throw new Error('Respons AI kosong. Silakan coba lagi.');
     }
-    const win = window.open("", "_blank");
-    if (!win) {
-      notify("error", "Izinkan pop-up browser untuk mencetak atau menyimpan PDF.");
-      return;
-    }
-    const safeTitle = escapeHtml(`Cetak ${activeTab.toUpperCase()} — ${appTitle}`);
-    win.document.write(`
-      <html>
-        <head>
-          <title>${safeTitle}</title>
-          <style>
-            body { font-family: "Times New Roman", serif; font-size: 11pt; line-height: 1.45; padding: 20px; color: #0f172a; }
-            h2 { text-align: center; font-size: 14pt; border-bottom: 3px double #0f172a; padding-bottom: 8px; }
-            h3 { font-size: 11.5pt; background: #eff6ff; border-left: 4px solid #1e3a8a; padding: 5px 8px; }
-            h4 { font-size: 11pt; margin-top: 10px; }
-            table { border-collapse: collapse; width: 100%; margin: 10px 0; }
-            tr { page-break-inside: avoid; }
-            th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; }
-            th { background: #e2e8f0; }
-            .lkpd-illustration-box { border: 1px solid #93c5fd; padding: 10px; text-align: center; margin: 10px 0; }
-            .lkpd-illustration-box img { max-width: 90%; max-height: 320px; }
-            @media print { @page { margin: 1.5cm; } }
-          </style>
-        </head>
-        <body>${rawHtml}</body>
-      </html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
-  }
+    return cleanAndParseJSON(rawText);
+  };
 
-  const activeKeyCount = [geminiKey, openaiKey, claudeKey].filter((k) => k.trim()).length;
-  const completedCount = DOC_TABS.filter((t) =>
-    Boolean(supervisiDocs[t.id] || templateDocs[t.id])
-  ).length;
-  const annualModeActive = isAnnualSemester(semester);
-  const selectedTpEntry = activeTpEntries[safeSelectedTpIndex] || null;
+  // Generate handlers per module
+  const generateTP = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('tp');
+    try {
+      const prompt = `Anda adalah ahli kurikulum dan guru kelas profesional sesuai standar Kurikulum Merdeka & Kemendikdasmen Indonesia.
+Susun daftar Tujuan Pembelajaran (TP) yang komprehensif untuk:
+- Jenjang/Fase/Kelas: ${identitas.jenjang} / ${identitas.fase} / ${identitas.kelas}
+- Mata Pelajaran: ${identitas.mataPelajaran}
+- Ruang Lingkup Materi Semester 1 (${identitas.jpSem1} JP):
+${identitas.materiSem1}
+- Ruang Lingkup Materi Semester 2 (${identitas.jpSem2} JP):
+${identitas.materiSem2}
+- Fokus Level Kognitif: ${identitas.fokusKognitif}
+
+ATURAN WAJIB:
+1. Setiap kalimat "rumusan" TP HARUS DIAWALI LANGSUNG DENGAN KATA KERJA OPERASIONAL (KKO) yang terukur (contoh: "Mengidentifikasi...", "Menganalisis...", "Menerapkan...", "Merancang..."). JANGAN diawali kata "Peserta didik mampu..." atau "Siswa dapat...".
+2. Variasikan level kognitif KKO secara berjenjang (C2, C3, C4, C5, C6) sesuai karakteristik materi.
+3. Pisahkan secara jelas antara Semester 1 dan Semester 2 (minimal 3-4 TP per semester).
+
+Kembalikan HANYA JSON valid dengan struktur:
+{
+  "tpList": [
+    {
+      "id": "tp-1",
+      "kode": "TP.1.1",
+      "semester": "Semester 1",
+      "lingkupMateri": "Nama topik",
+      "rumusan": "KKO + konten + konteks...",
+      "levelKognitif": "C3 - Mengaplikasikan",
+      "indikator": "Indikator ketercapaian operasional"
+    }
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      if (Array.isArray(parsed.tpList) && parsed.tpList.length > 0) {
+        setData((prev) => ({
+          ...prev,
+          tpList: parsed.tpList.map((item, idx) => ({
+            ...item,
+            id: item.id || `tp-${Date.now()}-${idx}`
+          }))
+        }));
+        notify('success', `Berhasil menyusun ${parsed.tpList.length} Tujuan Pembelajaran (TP) bervariasi KKO untuk Semester 1 & 2.`);
+      }
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateATP = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('atp');
+    try {
+      const prompt = `Susun Alur Tujuan Pembelajaran (ATP) yang logis dari konkret ke abstrak / sederhana ke kompleks berdasarkan daftar TP berikut:
+Mapel: ${identitas.mataPelajaran} (${identitas.fase} - ${identitas.kelas})
+Total JP Semester 1: ${identitas.jpSem1} JP | Total JP Semester 2: ${identitas.jpSem2} JP
+Daftar TP:
+${JSON.stringify(data.tpList, null, 2)}
+
+Pastikan jumlah total JP di ATP mendekati alokasi JP Semester 1 (${identitas.jpSem1} JP) dan Semester 2 (${identitas.jpSem2} JP), serta sertakan 8 Dimensi Profil Lulusan (Keimanan & Ketakwaan, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi).
+Kembalikan HANYA JSON valid:
+{
+  "atpList": [
+    {
+      "id": "atp-1",
+      "urutan": 1,
+      "semester": "Semester 1",
+      "kodeTp": "TP.1.1",
+      "rumusanTp": "...",
+      "jp": 16,
+      "dimensiProfil": "Penalaran Kritis, Kolaborasi",
+      "kataKunci": "Kata kunci materi"
+    }
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      if (Array.isArray(parsed.atpList)) {
+        setData((prev) => ({
+          ...prev,
+          atpList: parsed.atpList.map((item, idx) => ({ ...item, id: item.id || `atp-${idx + 1}` }))
+        }));
+        notify('success', 'Alur Tujuan Pembelajaran (ATP) Semester 1 & 2 berhasil disusun.');
+      }
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateProta = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('prota');
+    try {
+      const prompt = `Susun Program Tahunan (Prota) dan distribusi Program Semester (Promes) untuk:
+Mapel: ${identitas.mataPelajaran} (${identitas.kelas}, Tahun Ajaran ${identitas.tahunAjaran})
+JP Semester 1: ${identitas.jpSem1} JP (Bulan Juli - Desember)
+JP Semester 2: ${identitas.jpSem2} JP (Bulan Januari - Juni)
+Referensi ATP/TP:
+${JSON.stringify(data.atpList.length ? data.atpList : data.tpList, null, 2)}
+
+Kembalikan HANYA JSON valid:
+{
+  "protaList": [
+    {
+      "id": "prota-1",
+      "semester": "Semester 1",
+      "kodeTp": "TP.1.1",
+      "rumusanTp": "...",
+      "jp": 18,
+      "bulanPelaksanaan": "Juli - Agustus",
+      "mingguKe": "Jul (M3-M4), Agu (M1-M2)",
+      "isManual": false
+    }
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      if (Array.isArray(parsed.protaList)) {
+        const manualRows = data.protaList.filter((r) => r.isManual);
+        const generatedRows = parsed.protaList.map((r, i) => ({
+          ...r,
+          id: `prota-${Date.now()}-${i}`,
+          isManual: false
+        }));
+        setData((prev) => ({
+          ...prev,
+          protaList: [...generatedRows, ...manualRows]
+        }));
+        notify('success', 'Prota & Promes berhasil diperbarui (input TP manual tetap dipertahankan).');
+      }
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateKKTP = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('kktp');
+    try {
+      const prompt = `Susun Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) menggunakan pendekatan "${identitas.pendekatanKktp}" untuk seluruh TP berikut:
+Mapel: ${identitas.mataPelajaran} (${identitas.kelas})
+Daftar TP:
+${JSON.stringify(data.tpList, null, 2)}
+
+Buat rubrik 4 tingkat ketercapaian (Baru Berkembang, Layak, Cakap, Mahir) serta interval nilai ketuntasan untuk masing-masing TP.
+Kembalikan HANYA JSON valid:
+{
+  "kktpList": [
+    {
+      "id": "kktp-1",
+      "kodeTp": "TP.1.1",
+      "rumusanTp": "...",
+      "baruBerkembang": "Deskripsi capaian...",
+      "layak": "Deskripsi capaian...",
+      "cakap": "Deskripsi capaian...",
+      "mahir": "Deskripsi capaian...",
+      "intervalTuntas": "66% - 100% (Minimal Cakap)"
+    }
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      if (Array.isArray(parsed.kktpList)) {
+        setData((prev) => ({
+          ...prev,
+          kktpList: parsed.kktpList.map((item, i) => ({ ...item, id: `kktp-${i + 1}` }))
+        }));
+        notify('success', 'KKTP terintegrasi berhasil disusun untuk seluruh TP.');
+      }
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateRPM = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('rpm');
+    try {
+      const allTpOptions = [
+        ...data.tpList,
+        ...data.protaList
+          .filter((p) => p.isManual)
+          .map((p) => ({ id: p.id, kode: p.kodeTp, semester: p.semester, lingkupMateri: 'TP Manual Prota', rumusan: p.rumusanTp }))
+      ];
+      const chosenTp = allTpOptions.find((t) => t.id === data.rpmData.selectedTpId) || allTpOptions[0];
+
+      const prompt = `Susun Rencana Pembelajaran Mendalam (RPM / Modul Ajar) sesuai panduan Kemendikdasmen dengan prinsip Berkesadaran (Mindful), Bermakna (Meaningful), dan Menggembirakan (Joyful).
+Identitas:
+- Satuan Pendidikan: ${identitas.namaSekolah}
+- Mata Pelajaran: ${identitas.mataPelajaran}
+- Fase / Kelas: ${identitas.fase} / ${identitas.kelas}
+- Alokasi Waktu: ${data.rpmData.jumlahPertemuan}
+- Tujuan Pembelajaran (TP): [${chosenTp?.kode}] ${chosenTp?.rumusan}
+
+WAJIB memuat 3 tahapan pengalaman belajar pada kegiatan inti setiap pertemuan: Memahami, Mengaplikasi, dan Merefleksi.
+Kembalikan HANYA JSON valid:
+{
+  "modelPembelajaran": "Nama model pembelajaran",
+  "kesiapanMurid": "Analisis kesiapan peserta didik",
+  "dimensiLulusan": ["Penalaran Kritis", "Kolaborasi", "Kreativitas", "Komunikasi"],
+  "praktikPedagogis": "Strategi dan metode...",
+  "kemitraan": "Kemitraan belajar...",
+  "lingkunganBelajar": "Pengaturan lingkungan belajar...",
+  "pemanfaatanDigital": "Integrasi media digital...",
+  "pertemuan": [
+    {
+      "nomor": 1,
+      "fokus": "Subtopik Pertemuan 1",
+      "awal": "Langkah kegiatan awal (Berkesadaran & Menggembirakan)...",
+      "memahami": "Langkah tahap Memahami...",
+      "mengaplikasi": "Langkah tahap Mengaplikasi...",
+      "merefleksi": "Langkah tahap Merefleksi...",
+      "penutup": "Langkah penutup..."
+    },
+    {
+      "nomor": 2,
+      "fokus": "Subtopik Pertemuan 2",
+      "awal": "...",
+      "memahami": "...",
+      "mengaplikasi": "...",
+      "merefleksi": "...",
+      "penutup": "..."
+    }
+  ],
+  "asesmenAwal": "Teknik dan instrumen asesmen awal",
+  "asesmenProses": "Teknik dan instrumen asesmen proses",
+  "asesmenAkhir": "Teknik dan instrumen asesmen sumatif"
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      setData((prev) => ({
+        ...prev,
+        rpmData: {
+          ...prev.rpmData,
+          ...parsed,
+          selectedTpId: chosenTp?.id || prev.rpmData.selectedTpId
+        }
+      }));
+      notify('success', 'Rencana Pembelajaran Mendalam (RPM / Modul Ajar) berhasil disusun.');
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateLKPD = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('lkpd');
+    try {
+      const allTpOptions = [
+        ...data.tpList,
+        ...data.protaList
+          .filter((p) => p.isManual)
+          .map((p) => ({ id: p.id, kode: p.kodeTp, semester: p.semester, lingkupMateri: 'TP Manual Prota', rumusan: p.rumusanTp }))
+      ];
+      const chosenTp = allTpOptions.find((t) => t.id === data.rpmData.selectedTpId) || allTpOptions[0];
+
+      const prompt = `Susun Lembar Kerja Peserta Didik (LKPD) aktif, kontekstual, dan siap cetak untuk:
+Mapel: ${identitas.mataPelajaran} (${identitas.kelas})
+Tujuan Pembelajaran: [${chosenTp?.kode}] ${chosenTp?.rumusan}
+
+Kembalikan HANYA JSON valid:
+{
+  "judulLkpd": "Judul LKPD menarik",
+  "petunjukBelajar": "Langkah petunjuk pengerjaan untuk siswa...",
+  "pemantik": "Studi kasus / fenomena nyata pemantik rasa ingin tahu...",
+  "langkahKegiatan": ["Langkah 1...", "Langkah 2...", "Langkah 3...", "Langkah 4..."],
+  "tabelPengamatan": [
+    { "aktivitas": "...", "bagianTubuh": "...", "jenisSendi": "...", "arahGerak": "..." }
+  ],
+  "pertanyaanDiskusi": ["Pertanyaan analisis 1...", "Pertanyaan analisis 2...", "Pertanyaan refleksi 3..."]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      setData((prev) => ({
+        ...prev,
+        lkpdData: { ...prev.lkpdData, ...parsed }
+      }));
+      notify('success', 'LKPD siap cetak berhasil disusun selaras dengan TP terpilih.');
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateSoal = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('soal');
+    try {
+      const prompt = `Susun Bank Soal Sumatif dan Kisi-Kisi Otomatis untuk:
+Mapel: ${identitas.mataPelajaran} (${identitas.fase} / ${identitas.kelas})
+Referensi TP:
+${JSON.stringify(data.tpList, null, 2)}
+
+Buat:
+- 5 soal Pilihan Ganda (opsiA, opsiB, opsiC, opsiD, kunci) dengan variasi C1-C4
+- 3 soal Isian Singkat
+- 2 soal Uraian HOTS (C4-C5) beserta pedoman penskoran
+- Kisi-kisi lengkap untuk semua 10 soal tersebut.
+
+Kembalikan HANYA JSON valid:
+{
+  "kisiKisi": [
+    { "no": 1, "kodeTp": "TP.1.1", "materi": "...", "indikator": "...", "level": "C2 - Memahami", "bentuk": "Pilihan Ganda" }
+  ],
+  "pilihanGanda": [
+    { "no": 1, "pertanyaan": "...", "opsiA": "...", "opsiB": "...", "opsiC": "...", "opsiD": "...", "kunci": "A" }
+  ],
+  "isianSingkat": [
+    { "no": 6, "pertanyaan": "...", "kunci": "..." }
+  ],
+  "uraian": [
+    { "no": 9, "pertanyaan": "...", "pedoman": "..." }
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      setData((prev) => ({
+        ...prev,
+        soalData: { ...prev.soalData, ...parsed }
+      }));
+      notify('success', 'Kisi-Kisi & Bank Soal Sumatif (10 soal + kunci) berhasil disusun.');
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  const generateMateri = async () => {
+    setIsGenerating(true);
+    setGeneratingTarget('materi');
+    try {
+      const prompt = `Susun Bahan Bacaan / Materi Ajar Guru & Siswa, Glosarium, dan Daftar Pustaka untuk:
+Mapel: ${identitas.mataPelajaran} (${identitas.fase} / ${identitas.kelas})
+Materi Semester 1: ${identitas.materiSem1}
+Materi Semester 2: ${identitas.materiSem2}
+
+Kembalikan HANYA JSON valid:
+{
+  "ringkasanMateri": [
+    { "judul": "Topik 1...", "konten": "Uraian materi komprehensif, runtut, dan edukatif..." }
+  ],
+  "glosarium": [
+    { "istilah": "Istilah kunci", "definisi": "Penjelasan operasional..." }
+  ],
+  "daftarPustaka": [
+    "Penulis. (Tahun). Judul Buku. Kota: Penerbit."
+  ]
+}`;
+      const parsed = await callGeminiJSON(prompt);
+      setData((prev) => ({
+        ...prev,
+        materiData: { ...prev.materiData, ...parsed }
+      }));
+      notify('success', 'Materi Ajar, Glosarium, dan Daftar Pustaka berhasil disusun.');
+    } catch (err) {
+      notify('error', err.message);
+    } finally {
+      setIsGenerating(false);
+      setGeneratingTarget('');
+    }
+  };
+
+  // Add manual TP to Tab TP
+  const handleAddManualTp = (e) => {
+    e.preventDefault();
+    if (!manualTp.rumusan.trim()) return;
+    const newItem = {
+      id: `tp-manual-${Date.now()}`,
+      kode: manualTp.kode.trim() || `TP.${manualTp.semester === 'Semester 1' ? '1' : '2'}.${data.tpList.length + 1}`,
+      semester: manualTp.semester,
+      lingkupMateri: manualTp.lingkupMateri.trim() || 'Materi Tambahan',
+      rumusan: manualTp.rumusan.trim(),
+      levelKognitif: manualTp.levelKognitif,
+      indikator: manualTp.indikator.trim() || 'Peserta didik menunjukkan ketercapaian sesuai kriteria.'
+    };
+    setData((prev) => ({ ...prev, tpList: [...prev.tpList, newItem] }));
+    setManualTp({
+      semester: 'Semester 1',
+      kode: '',
+      lingkupMateri: '',
+      rumusan: '',
+      levelKognitif: 'C3 - Mengaplikasikan',
+      indikator: ''
+    });
+    notify('success', 'TP baru berhasil ditambahkan ke daftar Tujuan Pembelajaran.');
+  };
+
+  // Add manual TP directly in Prota
+  const handleAddManualProta = (e) => {
+    e.preventDefault();
+    if (!manualProta.rumusanTp.trim()) return;
+    const newProtaRow = {
+      id: `prota-manual-${Date.now()}`,
+      semester: manualProta.semester,
+      kodeTp: manualProta.kodeTp.trim() || `TP.${manualProta.semester === 'Semester 1' ? '1' : '2'}.M${data.protaList.length + 1}`,
+      rumusanTp: manualProta.rumusanTp.trim(),
+      jp: Number(manualProta.jp) || 4,
+      bulanPelaksanaan: manualProta.bulanPelaksanaan.trim() || 'Oktober',
+      mingguKe: manualProta.mingguKe.trim() || 'M1-M2',
+      isManual: true
+    };
+    setData((prev) => ({
+      ...prev,
+      protaList: [...prev.protaList, newProtaRow]
+    }));
+    setManualProta({
+      semester: 'Semester 1',
+      kodeTp: '',
+      rumusanTp: '',
+      jp: 8,
+      bulanPelaksanaan: 'September',
+      mingguKe: 'Sep (M1-M2)'
+    });
+    notify('success', 'Baris TP manual berhasil ditambahkan ke Prota & Promes.');
+  };
+
+  // Print Document or Cover A4
+  const triggerPrint = (mode) => {
+    setPrintMode(mode);
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
+  // Export current printable area to Word (.doc)
+  const exportToWord = () => {
+    const contentEl = document.getElementById('printable-document-area');
+    if (!contentEl) return;
+    const htmlContent = `
+      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+      <head><meta charset='utf-8'><title>Perangkat Pembelajaran - ${identitas.mataPelajaran}</title>
+      <style>
+        body { font-family: 'Times New Roman', serif; font-size: 11pt; line-height: 1.4; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        th, td { border: 1px solid #333; padding: 6px 8px; vertical-align: top; text-align: left; }
+        th { background-color: #f1f5f9; font-weight: bold; }
+        h1, h2, h3 { color: #0f172a; }
+      </style>
+      </head>
+      <body>${contentEl.innerHTML}</body></html>
+    `;
+    const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Perangkat_${activeTab.toUpperCase()}_${identitas.kelas.replace(/\s+/g, '_')}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify('success', 'Dokumen berhasil diunduh dalam format Microsoft Word (.doc).');
+  };
+
+  const handleResetAll = () => {
+    if (window.confirm('Kembalikan seluruh data ke contoh awal? Data yang belum dicadangkan akan diganti.')) {
+      setIdentitas(DEFAULT_IDENTITAS);
+      setData(DEFAULT_DATA);
+      localStorage.removeItem(STORAGE_KEY);
+      notify('success', 'Data berhasil dikembalikan ke pengaturan awal.');
+    }
+  };
+
+  const tabs = [
+    { id: 'tp', label: '1. TP', fullLabel: 'Tujuan Pembelajaran (TP)', icon: CheckCircle2 },
+    { id: 'atp', label: '2. ATP', fullLabel: 'Alur Tujuan Pembelajaran (ATP)', icon: Layers },
+    { id: 'prota', label: '3. Prota & Promes', fullLabel: 'Program Tahunan & Semester', icon: Calendar },
+    { id: 'kktp', label: '4. KKTP', fullLabel: 'Kriteria Ketercapaian TP', icon: Award },
+    { id: 'rpm', label: '5. RPM / Modul Ajar', fullLabel: 'Rencana Pembelajaran Mendalam', icon: BookOpen },
+    { id: 'lkpd', label: '6. LKPD', fullLabel: 'Lembar Kerja Peserta Didik', icon: ClipboardList },
+    { id: 'soal', label: '7. Bank Soal', fullLabel: 'Bank Soal & Kisi-Kisi Sumatif', icon: HelpCircle },
+    { id: 'materi', label: '8. Materi & Pustaka', fullLabel: 'Materi Ajar, Glosarium & Daftar Pustaka', icon: Library }
+  ];
+
+  // Combine TP from Tab 1 and manual TP from Prota for RPM/LKPD selector
+  const combinedTpOptions = [
+    ...data.tpList,
+    ...data.protaList
+      .filter((p) => p.isManual)
+      .map((p) => ({
+        id: p.id,
+        kode: p.kodeTp,
+        semester: p.semester,
+        lingkupMateri: 'TP Manual Prota',
+        rumusan: p.rumusanTp
+      }))
+  ];
+
+  const selectedTpForRpm =
+    combinedTpOptions.find((t) => t.id === data.rpmData.selectedTpId) || combinedTpOptions[0];
+
+  const renderUniformMetadataTable = (dokumenTitle, semesterInfo = 'Semester 1 & 2 (Ganjil / Genap)') => (
+    <div className="mb-6">
+      <div className="text-center border-b-2 border-slate-800 pb-3 mb-4">
+        <h2 className="text-lg font-bold uppercase tracking-wide text-slate-900">{dokumenTitle}</h2>
+        <p className="text-xs font-medium text-slate-600 uppercase mt-0.5">
+          KURIKULUM MERDEKA • {identitas.namaSekolah} • TAHUN AJARAN {identitas.tahunAjaran}
+        </p>
+      </div>
+      <table className="w-full text-xs border-collapse border border-slate-400">
+        <tbody>
+          <tr>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5 w-1/5">Satuan Pendidikan</td>
+            <td className="border border-slate-400 px-3 py-1.5 w-3/10">{identitas.namaSekolah}</td>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5 w-1/5">Fase / Kelas</td>
+            <td className="border border-slate-400 px-3 py-1.5 w-3/10">{identitas.fase} / {identitas.kelas}</td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5">Mata Pelajaran</td>
+            <td className="border border-slate-400 px-3 py-1.5">{identitas.mataPelajaran}</td>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5">Semester</td>
+            <td className="border border-slate-400 px-3 py-1.5">{semesterInfo}</td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5">Guru Penyusun</td>
+            <td className="border border-slate-400 px-3 py-1.5">{identitas.namaGuru}</td>
+            <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5">Alokasi Waktu</td>
+            <td className="border border-slate-400 px-3 py-1.5">
+              Sem 1: {identitas.jpSem1} JP | Sem 2: {identitas.jpSem2} JP (Total {totalJpTahunan} JP)
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const renderSignatureBlock = () => (
+    <div className="mt-10 pt-4 grid grid-cols-2 gap-8 text-xs text-slate-800 break-inside-avoid">
+      <div className="text-center">
+        <p>Mengetahui,</p>
+        <p className="font-semibold">Kepala {identitas.namaSekolah}</p>
+        <div className="h-16" />
+        <p className="font-bold underline">{identitas.namaKepalaSekolah}</p>
+        <p>NIP. {identitas.nipKepalaSekolah}</p>
+      </div>
+      <div className="text-center">
+        <p>{identitas.kabupatenKota}, {identitas.tanggalDokumen}</p>
+        <p className="font-semibold">Guru Kelas / Mata Pelajaran</p>
+        <div className="h-16" />
+        <p className="font-bold underline">{identitas.namaGuru}</p>
+        <p>NIP. {identitas.nipGuru}</p>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
-      <header className="bg-gradient-to-r from-slate-900 via-blue-900 to-teal-800 text-white px-4 py-3 shadow-md sticky top-0 z-30">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          {isEditingHeader ? (
-            <div className="flex flex-wrap items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/25 flex-1 min-w-[280px]">
-              <input
-                type="text"
-                value={appBadge}
-                onChange={(e) => setAppBadge(e.target.value)}
-                placeholder="Label Badge"
-                className="w-28 px-2 py-1 text-[11px] font-bold rounded bg-amber-300 text-slate-950"
-              />
-              <div className="flex-1 min-w-[200px] space-y-1">
-                <input
-                  type="text"
-                  value={appTitle}
-                  onChange={(e) => setAppTitle(e.target.value)}
-                  placeholder="Judul Utama Dashboard..."
-                  className="w-full px-2.5 py-1 text-xs font-bold rounded bg-white text-slate-900"
-                />
-                <input
-                  type="text"
-                  value={appSubtitle}
-                  onChange={(e) => setAppSubtitle(e.target.value)}
-                  placeholder="Subjudul Dashboard..."
-                  className="w-full px-2.5 py-0.5 text-[11px] rounded bg-white/90 text-slate-800"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingHeader(false);
-                  notify("success", "Judul dashboard atas berhasil diperbarui.");
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white flex items-center gap-1"
-              >
-                <Check className="w-3.5 h-3.5" />
-                Selesai
-              </button>
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
+      {/* Print Stylesheet */}
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          ${
+            printMode === 'cover'
+              ? `#printable-cover-a4, #printable-cover-a4 * { visibility: visible; }
+                 #printable-cover-a4 {
+                   position: fixed;
+                   left: 0;
+                   top: 0;
+                   width: 210mm;
+                   height: 297mm;
+                   margin: 0;
+                   padding: 18mm;
+                   box-shadow: none !important;
+                   border: none !important;
+                   background: white !important;
+                 }`
+              : `#printable-document-area, #printable-document-area * { visibility: visible; }
+                 #printable-document-area {
+                   position: absolute;
+                   left: 0;
+                   top: 0;
+                   width: 100%;
+                   padding: 10mm;
+                   box-shadow: none !important;
+                   border: none !important;
+                   background: white !important;
+                 }`
+          }
+          .no-print { display: none !important; }
+          @page { size: A4 portrait; margin: 12mm; }
+        }
+      `}</style>
+
+      {/* Top Navigation Bar */}
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-indigo-900 via-indigo-800 to-teal-800 text-white shadow-md no-print">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
+              <School className="w-6 h-6 text-teal-200" />
             </div>
-          ) : (
-            <div className="flex items-center gap-2.5 group">
-              <span className="bg-amber-400 text-slate-950 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
-                {appBadge}
-              </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1
-                    onClick={() => setIsEditingHeader(true)}
-                    title="Klik untuk mengedit judul dashboard atas"
-                    className="text-base font-extrabold leading-tight cursor-pointer hover:underline decoration-amber-300"
-                  >
-                    {appTitle}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingHeader(true)}
-                    title="Edit tulisan judul dashboard"
-                    className="p-1 rounded bg-white/10 hover:bg-white/25 text-amber-300 transition"
-                  >
-                    <Pencil className="w-3 h-3" />
-                  </button>
-                </div>
-                <p
-                  onClick={() => setIsEditingHeader(true)}
-                  className="text-[11px] text-slate-200 cursor-pointer"
-                >
-                  {appSubtitle}
-                </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight">SiPerangkat AI</h1>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-400/20 text-teal-200 border border-teal-300/30">
+                  v3.0 Kurikulum Merdeka
+                </span>
               </div>
+              <p className="text-xs text-indigo-100">
+                Generator Perangkat Ajar Terintegrasi (TP • ATP • Prota/Promes • KKTP • RPM • LKPD • Soal • Materi)
+              </p>
             </div>
-          )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowKeyModal(true)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 ${
-                activeKeyCount > 0
-                  ? "bg-white/15 hover:bg-white/25 border-white/25"
-                  : "bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 font-bold"
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              {activeKeyCount > 0 ? `${activeKeyCount} Mesin AI Aktif` : "Atur API Key AI"}
-            </button>
+            {lastSaved && (
+              <span className="hidden lg:inline-flex items-center gap-1.5 text-xs text-emerald-200 bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-400/20">
+                <Save className="w-3.5 h-3.5" />
+                {lastSaved}
+              </span>
+            )}
 
             <button
-              type="button"
-              onClick={handleResetWorkspace}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
-              title="Mulai perangkat mata pelajaran baru"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Lembar Baru
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                autoSaveCurrentProjectToLocal();
-                setShowHistoryDrawer(true);
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/25 flex items-center gap-1.5"
-              title="Buka kembali pekerjaan yang sudah tersimpan otomatis"
-            >
-              <History className="w-3.5 h-3.5" />
-              Tersimpan ({localProjects.length + historyList.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadCurrentWord}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Word Tab Ini (.docx)
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadBundleWord}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-700 flex items-center gap-1.5"
-              title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
-            >
-              <Package className="w-3.5 h-3.5" />
-              Paket Lengkap ({completedCount}/{DOC_TABS.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-800 flex items-center gap-1.5"
+              onClick={() => setShowCoverModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs shadow transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              Cetak / PDF
+              Cetak Cover A4
             </button>
 
-            {authLoading ? null : user ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 flex items-center gap-1.5"
-                title={user.email || ""}
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Keluar
-              </button>
-            ) : hasFirebaseConfig ? (
-              <button
-                type="button"
-                onClick={handleLoginGoogle}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 flex items-center gap-1.5"
-              >
-                Masuk Google
-              </button>
-            ) : null}
+            <button
+              onClick={() => setShowApiModal(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                apiKey
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border-emerald-300/40'
+                  : 'bg-rose-500 hover:bg-rose-600 text-white border-rose-400 animate-pulse'
+              }`}
+            >
+              <Key className="w-3.5 h-3.5" />
+              {apiKey ? 'API Key Aktif' : 'Atur API Key'}
+            </button>
+
+            <button
+              onClick={handleResetAll}
+              title="Reset ke Contoh Awal"
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 transition cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </header>
 
-      {activeKeyCount === 0 && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-950">
-          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      {/* Notification Banner */}
+      {statusMessage.text && (
+        <div className="max-w-7xl mx-auto px-4 pt-3 no-print">
+          <div
+            className={`flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-medium border shadow-sm ${
+              statusMessage.type === 'error'
+                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>
-                <strong>Langkah Awal:</strong> Aplikasi ini menggunakan API Key masing-masing guru. Silakan{" "}
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-bold text-blue-800 underline inline-flex items-center gap-0.5 hover:text-blue-950"
-                >
-                  ambil Google Gemini API Key gratis di sini
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                , lalu tempelkan ke menu pengaturan.
+              {statusMessage.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              ) : (
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+              <span>{statusMessage.text}</span>
+            </div>
+            <button onClick={() => setStatusMessage({ type: '', text: '' })} className="text-slate-400 hover:text-slate-600">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 py-5 space-y-5">
+        {/* Identitas & Ruang Lingkup Semester 1 & 2 Card */}
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden no-print">
+          <div
+            onClick={() => setShowIdentitasPanel(!showIdentitasPanel)}
+            className="px-5 py-3.5 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between cursor-pointer hover:bg-slate-100 transition"
+          >
+            <div className="flex items-center gap-2.5">
+              <Settings className="w-4 h-4 text-indigo-700" />
+              <h2 className="text-sm font-bold text-slate-800">
+                Identitas Satuan Pendidikan & Pemetaan Materi Semester 1 dan Semester 2
+              </h2>
+              <span className="text-xs px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 font-semibold">
+                Total {totalJpTahunan} JP/Tahun
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowKeyModal(true)}
-              className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shrink-0"
-            >
-              Masukkan API Key Sekarang
-            </button>
-          </div>
-        </div>
-      )}
-
-      {statusMsg && (
-        <div
-          className={`px-4 py-2 text-xs font-medium flex items-center justify-between gap-2 border-b ${
-            statusMsg.type === "error"
-              ? "bg-rose-50 text-rose-800 border-rose-200"
-              : statusMsg.type === "success"
-              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-              : "bg-blue-50 text-blue-800 border-blue-200"
-          }`}
-        >
-          <div className="flex items-center gap-2 max-w-[1440px] mx-auto w-full">
-            {statusMsg.type === "error" ? (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            )}
-            <span className="flex-1">{statusMsg.text}</span>
-            <button
-              type="button"
-              onClick={() => setStatusMsg(null)}
-              className="text-[11px] underline ml-2"
-            >
-              Tutup
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex-1 max-w-[1440px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[380px_1fr]">
-        <aside className="bg-white border-r border-slate-200 p-4 space-y-4 overflow-y-auto">
-          <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-blue-900">
-              1. Identitas Satuan Pendidikan &amp; Pengesahan
-            </h2>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Sekolah / Madrasah
-                </label>
-                <input
-                  type="text"
-                  value={namaSekolah}
-                  onChange={(e) => setNamaSekolah(e.target.value)}
-                  placeholder="Contoh: SD Negeri 1 Tigaraksa"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Tahun Pelajaran
-                </label>
-                <input
-                  type="text"
-                  value={tahunPelajaran}
-                  onChange={(e) => setTahunPelajaran(e.target.value)}
-                  placeholder="2026/2027"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Kota / Kabupaten (Untuk Tanggal Pengesahan)
-              </label>
-              <input
-                type="text"
-                value={kotaSekolah}
-                onChange={(e) => setKotaSekolah(e.target.value)}
-                placeholder="Contoh: Tangerang"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Guru &amp; Gelar
-                </label>
-                <input
-                  type="text"
-                  value={namaGuru}
-                  onChange={(e) => setNamaGuru(e.target.value)}
-                  placeholder="Nama lengkap guru"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  NIP / NUPTK Guru
-                </label>
-                <input
-                  type="text"
-                  value={nipGuru}
-                  onChange={(e) => setNipGuru(e.target.value)}
-                  placeholder="Opsional"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Kepala Sekolah
-                </label>
-                <input
-                  type="text"
-                  value={namaKepsek}
-                  onChange={(e) => setNamaKepsek(e.target.value)}
-                  placeholder="Untuk pengesahan"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  NIP / NUPTK Kepsek
-                </label>
-                <input
-                  type="text"
-                  value={nipKepsek}
-                  onChange={(e) => setNipKepsek(e.target.value)}
-                  placeholder="Opsional"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Fase</label>
-                <select
-                  value={fase}
-                  onChange={(e) => setFase(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  {FASE_OPTIONS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Kelas Target
-                </label>
-                <input
-                  type="text"
-                  value={kelas}
-                  onChange={(e) => setKelas(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Semester
-                </label>
-                <select
-                  value={semester}
-                  onChange={(e) => handleSemesterChange(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-blue-950"
-                >
-                  {SEMESTER_OPTIONS.map((semOpt) => (
-                    <option key={semOpt} value={semOpt}>
-                      {semOpt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Alokasi Waktu
-                </label>
-                <input
-                  type="text"
-                  value={alokasiWaktu}
-                  onChange={(e) => setAlokasiWaktu(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            {annualModeActive && (
-              <div className="bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5 text-[10.5px] text-teal-950 leading-snug">
-                <strong>Mode Tahunan Aktif (Semester 1 &amp; 2):</strong> Tab 1 (TP) menyusun matriks 2 semester (disarankan minimal 8 TP, misal 4 TP Semester 1 + 4 TP Semester 2) yang langsung tersinkron 1-banding-1 ke ATP, Prota, Promes, KKTP, RPM, &amp; LKPD.
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Mata Pelajaran
-              </label>
-              <input
-                type="text"
-                value={mataPelajaran}
-                onChange={(e) => setMataPelajaran(e.target.value)}
-                placeholder="Contoh: Bahasa Inggris / IPAS / Matematika"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-            </div>
-          </section>
-
-          <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-blue-900">
-              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; TP Manual
-            </h2>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Teks Capaian Pembelajaran (CP Fase)
-              </label>
-              <textarea
-                rows={3}
-                value={cp}
-                onChange={(e) => setCp(e.target.value)}
-                placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-            </div>
-
-            <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="block text-[11px] font-bold text-blue-950">
-                  Input / Tempel TP Manual (1 Baris = 1 TP)
-                </label>
-                {activeTpEntries.length > 0 && (
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    {activeTpEntries.length} TP Aktif
-                  </span>
-                )}
-              </div>
-              <textarea
-                rows={3}
-                value={manualTpInput}
-                onChange={(e) => setManualTpInput(e.target.value)}
-                placeholder={
-                  annualModeActive
-                    ? "Mode Tahunan: separuh awal otomatis masuk Semester 1 & separuh akhir masuk Semester 2 (atau awali [Sem 1] / [Sem 2])..."
-                    : "Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."
-                }
-                className="w-full px-2.5 py-1.5 text-xs border border-blue-300 rounded-lg bg-white"
-              />
-              <button
-                type="button"
-                onClick={handleApplyManualTp}
-                className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white flex items-center justify-center gap-1.5"
-              >
-                <ListPlus className="w-3.5 h-3.5" />
-                Gunakan Daftar TP Manual Ini
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-700">
-                {annualModeActive
-                  ? "Fokus Ruang Lingkup Materi (Semester 1 & 2)"
-                  : "Fokus Ruang Lingkup Materi Semester Ini"}
-              </label>
-              <input
-                type="text"
-                value={ruangLingkup1}
-                onChange={(e) => setRuangLingkup1(e.target.value)}
-                placeholder="Topik / Lingkup Materi 1 (Utama)"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-              <input
-                type="text"
-                value={ruangLingkup2}
-                onChange={(e) => setRuangLingkup2(e.target.value)}
-                placeholder="Topik / Lingkup Materi 2 (Opsional)"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-              <input
-                type="text"
-                value={ruangLingkup3}
-                onChange={(e) => setRuangLingkup3(e.target.value)}
-                placeholder="Topik / Lingkup Materi 3 (Opsional)"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-              <input
-                type="text"
-                value={ruangLingkup4}
-                onChange={(e) => setRuangLingkup4(e.target.value)}
-                placeholder="Topik / Lingkup Materi 4 (Opsional)"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-            </div>
-
-            <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <label className="block text-[11px] font-bold text-amber-950">
-                  Arsip TP Fase &amp; Filter Anti-Pengulangan
-                </label>
-                <span className="text-[10px] font-bold bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full">
-                  {arsipTpFase.length} Tersimpan
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSaveCurrentTpToArchive}
-                className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1.5"
-              >
-                <Archive className="w-3.5 h-3.5" />
-                Simpan TP Aktif ke Arsip TP Fase
-              </button>
-
-              {arsipTpFase.length > 0 && (
-                <div className="space-y-1 max-h-32 overflow-y-auto pr-0.5">
-                  {arsipTpFase.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start justify-between gap-1.5 bg-white border border-amber-200 rounded px-2 py-1 text-[10px]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="font-bold text-amber-900 block truncate">
-                          {item.label}
-                        </span>
-                        <span className="text-slate-700 line-clamp-2">{item.text}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveArchiveItem(item.id)}
-                        title="Hapus dari arsip"
-                        className="text-rose-600 hover:bg-rose-50 rounded p-0.5 shrink-0"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handleClearArchive}
-                    className="text-[10px] font-semibold text-rose-700 hover:underline"
-                  >
-                    Kosongkan Semua Arsip TP Fase
-                  </button>
-                </div>
+            <button className="text-xs font-semibold text-indigo-700 flex items-center gap-1">
+              {showIdentitasPanel ? (
+                <>
+                  Sembunyikan <ChevronUp className="w-4 h-4" />
+                </>
+              ) : (
+                <>
+                  Tampilkan Form <ChevronDown className="w-4 h-4" />
+                </>
               )}
-
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-700 mb-1">
-                  Catatan Tambahan Materi/TP Sebelumnya (Opsional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={tpSebelumnya}
-                  onChange={(e) => setTpSebelumnya(e.target.value)}
-                  placeholder="Opsional: tempel catatan TP lain yang tidak boleh diulang..."
-                  className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Jumlah Butir TP (4–16)
-                </label>
-                <select
-                  value={jumlahTp}
-                  onChange={(e) => setJumlahTp(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  {JUMLAH_TP_OPTIONS.map((n) => {
-                    const num = Number(n);
-                    const s1 = Math.ceil(num / 2);
-                    const s2 = num - s1;
-                    return (
-                      <option key={n} value={n}>
-                        {annualModeActive
-                          ? `${n} TP (${s1} Sem 1 + ${s2} Sem 2)`
-                          : `${n} Butir TP`}
-                      </option>
-                    );
-                  })}
-                </select>
-                {annualModeActive && Number(jumlahTp) < 8 && (
-                  <p className="text-[10px] text-amber-700 mt-0.5 font-semibold">
-                    Saran mode 2 semester: minimal 8 butir TP.
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Level Kognitif (KKO)
-                </label>
-                <select
-                  value={tingkatKko}
-                  onChange={(e) => setTingkatKko(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  <option value="Berjenjang (C1–C6: Memahami hingga Mencipta)">
-                    Berjenjang (C1 → C6)
-                  </option>
-                  <option value="LOTS (C1–C2: Mengingat & Memahami)">
-                    Ringan — LOTS (C1–C2)
-                  </option>
-                  <option value="MOTS (C3: Menerapkan)">Sedang — MOTS (C3)</option>
-                  <option value="HOTS (C4–C6: Menganalisis, Mengevaluasi, Mencipta)">
-                    Berat — HOTS (C4–C6)
-                  </option>
-                </select>
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-blue-900">
-              3. Dimensi Profil Lulusan (8 Dimensi Resmi)
-            </h2>
-            <div className="flex flex-wrap gap-1.5">
-              {DIMENSI_PROFIL_LULUSAN.map((dim) => {
-                const active = dimensiTerpilih.includes(dim);
-                return (
-                  <button
-                    key={dim}
-                    type="button"
-                    onClick={() => toggleDimensi(dim)}
-                    className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold transition ${
-                      active
-                        ? "bg-blue-900 text-white border-blue-900"
-                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                    }`}
-                  >
-                    {active ? "✓ " : "+ "}
-                    {dim}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
-
-        <main className="flex flex-col min-w-0">
-          <div className="bg-white border-b border-slate-200 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {DOC_TABS.map((t) => {
-                const Icon = t.icon;
-                const isActive = activeTab === t.id;
-                const hasAnyDoc = Boolean(supervisiDocs[t.id] || templateDocs[t.id]);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveTab(t.id)}
-                    className={`px-3 py-2 text-xs font-bold rounded-t-lg border-b-2 flex items-center gap-1.5 whitespace-nowrap transition ${
-                      isActive
-                        ? "bg-blue-50 text-blue-900 border-blue-900"
-                        : "text-slate-600 hover:bg-slate-100 border-transparent"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {t.label}
-                    {hasAnyDoc && (
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="text-[11px] font-bold text-blue-900 pb-2">
-              Terintegrasi Antar-Dokumen (TP → ATP → Prota → Promes → KKTP → RPM → LKPD)
-            </div>
+            </button>
           </div>
 
-          <div className="bg-blue-50/80 border-b border-blue-200 p-4 space-y-3">
-            {activeTab === "tp" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP Kemendikdasmen): </span>
-                {annualModeActive ? (
-                  <>
-                    Mode <strong>Semester 1 &amp; 2 (Tahunan)</strong> aktif: Matriks TP otomatis menyertakan kolom <strong>Semester (Semester 1 Ganjil &amp; Semester 2 Genap)</strong> menyerupai Prota dengan alokasi <strong>{alokasiWaktu}</strong>.
-                  </>
-                ) : (
-                  <>
-                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional, KKO Terukur, Prinsip Deep Learning, Kode Dokumen, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
-                  </>
-                )}
-              </div>
-            )}
-
-            {activeTab === "atp" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
-                Terhubung otomatis ke seluruh daftar TP{annualModeActive ? " (Semester 1 hingga Semester 2 berurutan lengkap dengan rekapitulasi total JP per semester & setahun)" : " (baik hasil AI maupun TP Manual)"}. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen Awal/Formatif/Sumatif, &amp; Rekapitulasi JP.
-              </div>
-            )}
-
-            {activeTab === "prota" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 text-xs text-slate-700">
-                <span className="font-bold text-blue-900">Program Tahunan (Prota — Permendikbudristek No. 16/2022 &amp; No. 12/2024): </span>
-                {annualModeActive ? (
-                  <>
-                    Sinkron <strong>1-banding-1</strong> dengan seluruh daftar TP Semester 1 &amp; Semester 2 dari Tab 1 tanpa perlu mengarang TP tambahan, lengkap dengan perhitungan minggu efektif dan alokasi JP setahun.
-                  </>
-                ) : (
-                  <>
-                    Terhubung otomatis ke daftar TP, ATP, dan Arsip TP Fase. Memuat Perhitungan Minggu Efektif Setahun (Semester 1 &amp; 2), Distribusi TP &amp; Lingkup Materi Tahunan, Alokasi JP, &amp; Pengesahan.
-                  </>
-                )}
-              </div>
-            )}
-
-            {activeTab === "promes" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 space-y-2 text-xs text-slate-700">
+          {showIdentitasPanel && (
+            <div className="p-5 space-y-5">
+              {/* Row 1: Identitas Sekolah & Guru */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 text-xs">
                 <div>
-                  <span className="font-bold text-blue-900">Program Semester (Promes): </span>
-                  Pilih cakupan semester Promes yang ingin disusun (otomatis memfilter &amp; memetakan TP sesuai pembagian semester pada Tab 1):
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {[
-                    {
-                      id: "sem1",
-                      title: "1. Promes Semester 1 (Juli–Desember)",
-                      desc: "Memetakan TP Semester 1 (Ganjil) ke pekan efektif Juli–Desember.",
-                    },
-                    {
-                      id: "sem2",
-                      title: "2. Promes Semester 2 (Januari–Juni)",
-                      desc: "Memetakan TP Semester 2 (Genap) ke pekan efektif Januari–Juni.",
-                    },
-                    {
-                      id: "both",
-                      title: "3. Promes Lengkap 2 Semester (Juli–Juni)",
-                      desc: "Menyusun Promes Semester 1 & Semester 2 sekaligus dalam 1 dokumen.",
-                    },
-                  ].map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPromesScope(opt.id)}
-                      className={`text-left p-2 rounded-lg border transition ${
-                        promesScope === opt.id
-                          ? "border-blue-900 bg-blue-50 ring-2 ring-blue-900/15"
-                          : "border-slate-200 bg-slate-50 hover:bg-slate-100"
-                      }`}
-                    >
-                      <div className="text-[11px] font-bold text-blue-950">{opt.title}</div>
-                      <div className="text-[10px] text-slate-600 mt-0.5 leading-snug">
-                        {opt.desc}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activeTab === "kktp" && (
-              <div className="bg-white border border-blue-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-bold text-blue-900">Pendekatan Resmi KKTP (Permendikbudristek No. 21/2022):</span>
-                <select
-                  value={pendekatanKktp}
-                  onChange={(e) => setPendekatanKktp(e.target.value)}
-                  className="px-2.5 py-1 border border-slate-300 rounded-lg text-xs bg-white"
-                >
-                  {PENDEKATAN_KKTP_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {annualModeActive && (
-                  <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
-                    Memetakan seluruh TP Semester 1 &amp; Semester 2 + rekapitulasi JP
-                  </span>
-                )}
-              </div>
-            )}
-
-            {(activeTab === "rpm" || activeTab === "lkpd") && (
-              <div className="bg-white border border-blue-200 rounded-lg p-3 space-y-2.5">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                  <div className="md:col-span-1">
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        TP Acuan (Kolom KKO Langsung)
-                      </label>
-                      <div className="flex items-center gap-1">
-                        {activeTpEntries.length > 0 && (
-                          <span className="text-[10px] font-bold text-blue-800 bg-blue-100 px-1.5 py-0.5 rounded">
-                            {activeTpEntries.length} TP
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const activeTpHtml =
-                              activeDocModeByTab?.tp === "template"
-                                ? templateDocs?.tp || supervisiDocs?.tp || ""
-                                : supervisiDocs?.tp || templateDocs?.tp || "";
-                            const freshFromHtml = extractTpListFromHtml(activeTpHtml, semester);
-                            const freshFromManual = parseManualTpEntries(manualTpInput, semester).map(
-                              (e) => e.text
-                            );
-                            const fresh = freshFromHtml.length > 0 ? freshFromHtml : freshFromManual;
-                            if (fresh.length > 0) {
-                              setTpList(fresh);
-                              setSelectedTpIndex(0);
-                              notify(
-                                "success",
-                                `${fresh.length} TP acuan (${
-                                  freshFromHtml.length > 0 ? "dari Tab 1 TP" : "dari TP Manual"
-                                }) berhasil dimuat ke dropdown.`
-                              );
-                            } else {
-                              notify(
-                                "info",
-                                "Belum ada TP yang dibuat. Susun TP di Tab 1 atau tulis TP Manual di panel kiri."
-                              );
-                            }
-                          }}
-                          title="Segarkan daftar TP dari kolom Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO)"
-                          className="text-[10px] font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-1.5 py-0.5 rounded"
-                        >
-                          Segarkan
-                        </button>
-                      </div>
-                    </div>
-                    <select
-                      value={String(safeSelectedTpIndex)}
-                      onChange={(e) => {
-                        const parsedIdx = parseInt(e.target.value, 10);
-                        setSelectedTpIndex(Number.isNaN(parsedIdx) ? 0 : parsedIdx);
-                      }}
-                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                    >
-                      {activeTpEntries.length === 0 ? (
-                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di kiri</option>
-                      ) : (
-                        activeTpEntries.map((tpEntry, idx) => {
-                          const safeText = String(tpEntry?.text || "");
-                          const badge = shortSemesterBadge(tpEntry?.semester);
-                          return (
-                            <option key={`tp_opt_${idx}`} value={String(idx)}>
-                              {tpEntry?.code || `TP.${idx + 1}`} [{badge}]: {safeText.slice(0, 68)}
-                              {safeText.length > 68 ? "..." : ""}
-                            </option>
-                          );
-                        })
-                      )}
-                    </select>
-                    {selectedTpEntry && selectedTpEntry.text && (
-                      <p className="mt-1 text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 leading-snug">
-                        <strong>
-                          Acuan Terpilih ({selectedTpEntry.semester}):
-                        </strong>{" "}
-                        {String(selectedTpEntry.text)}
-                      </p>
-                    )}
-                  </div>
-
-                  {activeTab === "rpm" ? (
-                    <>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Model Pembelajaran
-                        </label>
-                        <select
-                          value={modelPembelajaran}
-                          onChange={(e) => setModelPembelajaran(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                        >
-                          {MODEL_PEMBELAJARAN_OPTIONS.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Jumlah Pertemuan (2–10)
-                        </label>
-                        <select
-                          value={jumlahPertemuan}
-                          onChange={(e) => setJumlahPertemuan(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                        >
-                          {JUMLAH_PERTEMUAN_OPTIONS.map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Tingkat Diferensiasi Murid
-                        </label>
-                        <select
-                          value={levelLkpd}
-                          onChange={(e) => setLevelLkpd(e.target.value)}
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                        >
-                          <option value="Reguler / Standar Kelas">Reguler (Standar Kelas)</option>
-                          <option value="Pendampingan / Scaffolding (Visual & Bertahap)">
-                            Pendampingan / Scaffolding
-                          </option>
-                          <option value="Pengayaan / Tantangan HOTS">
-                            Pengayaan / Tantangan HOTS
-                          </option>
-                        </select>
-                      </div>
-                      {lkpdType === "ilustrasi3d" && (
-                        <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Mesin Gambar Ilustrasi 3D
-                          </label>
-                          <select
-                            value={modeGambar3d}
-                            onChange={(e) => setModeGambar3d(e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                          >
-                            <option value="hybrid">
-                              Otomatis: Render 3D AI → Cadangan Isometrik 3D
-                            </option>
-                            <option value="ai3d">
-                              Render 3D Fotorealistik (Gemini Image)
-                            </option>
-                            <option value="iso3d">
-                              Vektor Isometrik 3D Tajam (Hemat Kuota)
-                            </option>
-                          </select>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {activeTab === "lkpd" && (
-                  <div className="pt-1 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-slate-700">
-                      Pilih Format / Jenis LKPD yang Akan Dibuat:
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {[
-                        {
-                          id: "soal",
-                          title: "📝 1. LKPD Tulisan Soal & Latihan Bertingkat",
-                          desc: "Lembar kerja terstruktur berisi wacana pemantik, isian konsep (Memahami), soal analisis (Mengaplikasikan), & refleksi.",
-                        },
-                        {
-                          id: "ilustrasi3d",
-                          title: "🧊 2. LKPD Gambar Ilustrasi 3D",
-                          desc: "Menampilkan visual 3D edukatif (render 3D AI / diagram isometrik 3D berlapis bayangan), tabel pengamatan visual, & pelabelan objek.",
-                        },
-                        {
-                          id: "projek",
-                          title: "🛠️ 3. LKPD Berbasis Projek (PjBL)",
-                          desc: "Panduan kerja kelompok: rumusan masalah nyata, alat & bahan, linimasa langkah pembuatan produk, lembar observasi, & rubrik.",
-                        },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setLkpdType(opt.id)}
-                          className={`text-left p-2.5 rounded-lg border transition ${
-                            lkpdType === opt.id
-                              ? "border-blue-900 bg-blue-50 ring-2 ring-blue-900/15"
-                              : "border-slate-200 bg-slate-50 hover:bg-slate-100"
-                          }`}
-                        >
-                          <div className="text-xs font-bold text-blue-950">{opt.title}</div>
-                          <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                            {opt.desc}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="bg-white border border-blue-200 rounded-lg p-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-slate-800">
-                    File Templat Baku ({activeTab.toUpperCase()}):
-                  </span>
-                  {templateFileNames[activeTab] ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold border border-amber-300">
-                      {templateFileNames[activeTab]}
-                    </span>
-                  ) : (
-                    <span className="text-slate-500 italic">
-                      Belum ada file templat khusus untuk {activeTab.toUpperCase()}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
+                  <label className="block font-semibold text-slate-700 mb-1">Nama Satuan Pendidikan</label>
                   <input
-                    ref={templateFileInputRef}
-                    type="file"
-                    accept=".docx,.pdf,.txt,.md,.html"
-                    onChange={handleTemplateFileChange}
-                    className="hidden"
+                    type="text"
+                    value={identitas.namaSekolah}
+                    onChange={(e) => handleIdentitasChange('namaSekolah', e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                   />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Kabupaten / Kota</label>
+                  <input
+                    type="text"
+                    value={identitas.kabupatenKota}
+                    onChange={(e) => handleIdentitasChange('kabupatenKota', e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
+                  <input
+                    type="text"
+                    value={identitas.mataPelajaran}
+                    onChange={(e) => handleIdentitasChange('mataPelajaran', e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Fase</label>
+                    <select
+                      value={identitas.fase}
+                      onChange={(e) => handleIdentitasChange('fase', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                    >
+                      <option value="Fase A">Fase A (Kls 1-2)</option>
+                      <option value="Fase B">Fase B (Kls 3-4)</option>
+                      <option value="Fase C">Fase C (Kls 5-6)</option>
+                      <option value="Fase D">Fase D (SMP)</option>
+                      <option value="Fase E">Fase E (Kls 10)</option>
+                      <option value="Fase F">Fase F (Kls 11-12)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Kelas</label>
+                    <input
+                      type="text"
+                      value={identitas.kelas}
+                      onChange={(e) => handleIdentitasChange('kelas', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-2 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: Guru, Kepala Sekolah, Tahun Ajaran, Variasi KKO */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Nama Guru Penyusun & NIP</label>
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      placeholder="Nama Guru"
+                      value={identitas.namaGuru}
+                      onChange={(e) => handleIdentitasChange('namaGuru', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="NIP Guru"
+                      value={identitas.nipGuru}
+                      onChange={(e) => handleIdentitasChange('nipGuru', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Nama Kepala Sekolah & NIP</label>
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      placeholder="Nama Kepala Sekolah"
+                      value={identitas.namaKepalaSekolah}
+                      onChange={(e) => handleIdentitasChange('namaKepalaSekolah', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="NIP Kepala Sekolah"
+                      value={identitas.nipKepalaSekolah}
+                      onChange={(e) => handleIdentitasChange('nipKepalaSekolah', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Tahun Ajaran & Tanggal TTD</label>
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      placeholder="2026/2027"
+                      value={identitas.tahunAjaran}
+                      onChange={(e) => handleIdentitasChange('tahunAjaran', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Juli 2026"
+                      value={identitas.tanggalDokumen}
+                      onChange={(e) => handleIdentitasChange('tanggalDokumen', e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-1.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Variasi Level Kognitif (KKO)</label>
+                  <select
+                    value={identitas.fokusKognitif}
+                    onChange={(e) => handleIdentitasChange('fokusKognitif', e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 bg-white focus:ring-2 focus:ring-indigo-500 outline-none mb-1.5"
+                  >
+                    <option value="Seimbang & Berjenjang (C2 Memahami hingga C6 Mencipta)">
+                      Seimbang Berjenjang (C2 - C6)
+                    </option>
+                    <option value="Penguatan Literasi & Dasar Konseptual (C1 - C4)">
+                      Konseptual & Aplikasi (C1 - C4)
+                    </option>
+                    <option value="Berpikir Tingkat Tinggi / HOTS & Proyek (C4 - C6)">
+                      Fokus HOTS & Proyek (C4 - C6)
+                    </option>
+                  </select>
                   <button
                     type="button"
-                    onClick={() => templateFileInputRef.current?.click()}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center gap-1"
+                    onClick={() => setShowKkoHelper(!showKkoHelper)}
+                    className="text-[11px] font-semibold text-indigo-700 hover:underline flex items-center gap-1"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    Unggah Templat (.docx / .pdf / .txt)
+                    <Sliders className="w-3 h-3" />
+                    {showKkoHelper ? 'Tutup Panduan KKO' : 'Lihat Daftar KKO Taksonomi Bloom'}
                   </button>
-                  {schoolTemplates[activeTab] && (
-                    <button
-                      type="button"
-                      onClick={handleClearCurrentTemplate}
-                      className="px-2 py-1 rounded-lg text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                    >
-                      Hapus Templat
-                    </button>
-                  )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isGenerating}
-                  onClick={() => handleGenerate("supervisi", false)}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                >
-                  {isGenerating && currentDocMode === "supervisi" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-4 h-4" />
-                  )}
-                  {activeTab === "lkpd"
-                    ? "1. Susun LKPD Siswa Siap Cetak"
-                    : "1. Susun Standar Pemerintah / Kemendikdasmen"}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={isGenerating}
-                  onClick={() => handleGenerate("template", false)}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                >
-                  {isGenerating && currentDocMode === "template" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <FileText className="w-4 h-4" />
-                  )}
-                  2. Susun Sesuai Templat Baku
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 items-center">
-              <input
-                type="text"
-                value={feedbackRevisi}
-                onChange={(e) => setFeedbackRevisi(e.target.value)}
-                placeholder="Catatan revisi (misal: Tambahkan soal HOTS / pertajam kegiatan inti)..."
-                className="flex-1 min-w-[220px] px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-              <button
-                type="button"
-                disabled={isGenerating || !currentDocHtml}
-                onClick={() => handleGenerate(currentDocMode, true)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-40 flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Revisi AI
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-slate-200/70 border-b border-slate-300 px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">Versi Ditampilkan:</span>
-              <button
-                type="button"
-                onClick={() => setModeForCurrentTab("supervisi")}
-                className={`px-3 py-1 rounded-md font-bold transition ${
-                  currentDocMode === "supervisi"
-                    ? "bg-blue-900 text-white"
-                    : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
-                }`}
-              >
-                Standar Pemerintah / Kemendikdasmen {supervisiDocs[activeTab] ? "✓" : ""}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModeForCurrentTab("template")}
-                className={`px-3 py-1 rounded-md font-bold transition ${
-                  currentDocMode === "template"
-                    ? "bg-amber-600 text-white"
-                    : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
-                }`}
-              >
-                Templat Baku {templateDocs[activeTab] ? "✓" : ""}
-              </button>
-            </div>
-            <span className="text-[11px] text-slate-600">
-              Dokumen dapat diedit langsung di lembar kerja sebelum diunduh atau dicetak.
-            </span>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-6">
-            <style>{`
-              .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin: 0 0 14px 0; }
-              .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
-              .doc-paper h3 { font-size: 13.5px; background: #eff6ff; color: #1e3a8a; border-left: 4px solid #1e3a8a; padding: 6px 10px; margin: 20px 0 8px 0; text-transform: uppercase; }
-              .doc-paper h4 { font-size: 12.5px; color: #0f766e; margin: 14px 0 6px 0; font-weight: 800; }
-              .doc-paper p, .doc-paper li { font-size: 12.5px; line-height: 1.55; }
-              .doc-paper table { width: 100%; border-collapse: collapse; margin: 10px 0 16px 0; font-size: 12px; }
-              .doc-paper th, .doc-paper td { border: 1px solid #334155; padding: 7px 9px; vertical-align: top; text-align: left; }
-              .doc-paper th { background: #e2e8f0; color: #0f172a; font-weight: 700; }
-              .doc-paper ul, .doc-paper ol { margin: 4px 0; padding-left: 18px; }
-              .doc-paper .lkpd-illustration-box { border: 1.5px solid #93c5fd; background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%); border-radius: 10px; padding: 14px; margin: 12px 0; text-align: center; box-shadow: 0 4px 12px rgba(30,58,138,0.06); }
-              .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(15,23,42,0.12); margin: 0 auto; display: block; }
-              .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(15,23,42,0.12)); }
-              .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #1e3a8a; margin-top: 8px; }
-            `}</style>
-
-            <div className="max-w-[960px] mx-auto bg-white border border-slate-300 border-t-4 border-t-blue-900 rounded-md p-9 shadow-sm min-h-[620px] relative">
-              {!currentDocHtml && (
-                <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
-                  <p className="text-base font-bold text-blue-950 mb-2">
-                    Pratinjau Dokumen Perangkat Pembelajaran &amp; LKPD Siswa
+              {/* Optional KKO Helper Drawer */}
+              {showKkoHelper && (
+                <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs">
+                  <p className="font-bold text-indigo-900 mb-2">
+                    Panduan Kata Kerja Operasional (KKO) — Setiap TP wajib diawali langsung dengan KKO:
                   </p>
-                  <p className="text-xs max-w-lg mx-auto leading-relaxed">
-                    Lengkapi identitas sekolah, NIP/NUPTK, Tahun Pelajaran, dan Capaian Pembelajaran (CP) atau <strong>TP Manual</strong> di panel kiri (mendukung mode 1 Semester maupun <strong>Semester 1 &amp; 2 Tahunan</strong>), lalu susun dokumen secara berurutan dari{" "}
-                    <strong>1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa</strong>.
-                    <br />
-                    <br />
-                    Seluruh dokumen telah diselaraskan dengan <strong>Permendikbudristek No. 16 &amp; 21 Tahun 2022, No. 12 Tahun 2024, serta PPA Kemendikdasmen</strong>.
-                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {Object.entries(KKO_REFERENCE).map(([level, verbs]) => (
+                      <div key={level} className="bg-white p-2 rounded-lg border border-indigo-100">
+                        <span className="font-bold text-indigo-800 block mb-0.5">{level}</span>
+                        <span className="text-slate-600">{verbs.join(', ')}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <div
-                ref={editorRef}
-                contentEditable
-                suppressContentEditableWarning
-                onBlur={handleEditorBlur}
-                className="doc-paper focus:outline-none min-h-[540px]"
-              />
-            </div>
-          </div>
-        </main>
-      </div>
+              {/* Row 3: Pemisahan Ruang Lingkup Materi & JP Semester 1 dan Semester 2 */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-200 text-xs">
+                <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-blue-900 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-blue-600" />
+                      Semester 1 (Ganjil) — Ruang Lingkup Materi
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <label className="font-semibold text-blue-900">Alokasi JP:</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="300"
+                        value={identitas.jpSem1}
+                        onChange={(e) => handleIdentitasChange('jpSem1', Number(e.target.value))}
+                        className="w-16 rounded-md border border-blue-300 bg-white px-2 py-1 text-center font-bold text-blue-900"
+                      />
+                      <span className="font-semibold text-blue-800">JP</span>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={identitas.materiSem1}
+                    onChange={(e) => handleIdentitasChange('materiSem1', e.target.value)}
+                    placeholder="Tuliskan pokok materi Semester 1..."
+                    className="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none"
+                  />
+                </div>
 
-      {showKeyModal && (
-        <div className="fixed inset-0 bg-slate-950/55 z-50 flex items-center justify-center p-4">
+                <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-200/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-teal-900 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-teal-600" />
+                      Semester 2 (Genap) — Ruang Lingkup Materi
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <label className="font-semibold text-teal-900">Alokasi JP:</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="300"
+                        value={identitas.jpSem2}
+                        onChange={(e) => handleIdentitasChange('jpSem2', Number(e.target.value))}
+                        className="w-16 rounded-md border border-teal-300 bg-white px-2 py-1 text-center font-bold text-teal-900"
+                      />
+                      <span className="font-semibold text-teal-800">JP</span>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={identitas.materiSem2}
+                    onChange={(e) => handleIdentitasChange('materiSem2', e.target.value)}
+                    placeholder="Tuliskan pokok materi Semester 2..."
+                    className="w-full rounded-lg border border-teal-200 bg-white px-3 py-2 focus:ring-2 focus:ring-teal-500 outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 8-Tab Navigation Bar */}
+        <nav className="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200 overflow-x-auto no-print">
+          <div className="flex items-center gap-1 min-w-max">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    isActive
+                      ? 'bg-indigo-700 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-teal-200' : 'text-slate-400'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Action Toolbar for Active Tab */}
+        <div className="bg-white px-5 py-3.5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {tabs.find((t) => t.id === activeTab)?.fullLabel}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {activeTab === 'tp' && 'Rumusan TP diawali langsung Kata Kerja Operasional (KKO) dengan variasi level kognitif Semester 1 & 2.'}
+              {activeTab === 'atp' && 'Pengurutan alur belajar logis beserta distribusi JP dan 8 Dimensi Profil Lulusan.'}
+              {activeTab === 'prota' && 'Distribusi Program Tahunan & Program Semester dilengkapi fitur tambah baris TP manual.'}
+              {activeTab === 'kktp' && 'Kriteria ketercapaian terintegrasi dengan pilihan pendekatan Rubrik, Deskripsi, dan Interval Nilai.'}
+              {activeTab === 'rpm' && 'Rencana Pembelajaran Mendalam (Berkesadaran, Bermakna, Menggembirakan) berbasis referensi TP terpilih.'}
+              {activeTab === 'lkpd' && 'Lembar kerja eksplorasi peserta didik siap cetak selaras dengan tujuan pembelajaran.'}
+              {activeTab === 'soal' && 'Kisi-kisi asesmen sumatif otomatis beserta paket soal PG, Isian, Uraian, dan kunci jawaban.'}
+              {activeTab === 'materi' && 'Ringkasan bahan bacaan guru & siswa, glosarium istilah kunci, dan daftar pustaka resmi.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Tab-specific controls */}
+            {activeTab === 'kktp' && (
+              <select
+                value={identitas.pendekatanKktp}
+                onChange={(e) => handleIdentitasChange('pendekatanKktp', e.target.value)}
+                className="text-xs font-semibold rounded-xl border border-slate-300 px-3 py-2 bg-slate-50 text-slate-800"
+              >
+                <option value="Kombinasi Rubrik & Interval Nilai">Pendekatan: Rubrik + Interval Nilai</option>
+                <option value="Rubrik Penilaian 4 Kategori">Pendekatan: Rubrik 4 Kategori</option>
+                <option value="Deskripsi Kriteria Ketuntasan">Pendekatan: Deskripsi Kriteria</option>
+                <option value="Interval Nilai Kuantitatif">Pendekatan: Interval Nilai</option>
+              </select>
+            )}
+
+            {(activeTab === 'rpm' || activeTab === 'lkpd') && (
+              <select
+                value={data.rpmData.selectedTpId}
+                onChange={(e) =>
+                  setData((prev) => ({
+                    ...prev,
+                    rpmData: { ...prev.rpmData, selectedTpId: e.target.value }
+                  }))
+                }
+                className="max-w-xs text-xs font-semibold rounded-xl border border-indigo-300 px-3 py-2 bg-indigo-50 text-indigo-900"
+              >
+                {combinedTpOptions.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    [{tp.kode}] {tp.rumusan.slice(0, 55)}...
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {activeTab === 'soal' && (
+              <button
+                onClick={() => setShowKunciJawaban(!showKunciJawaban)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {showKunciJawaban ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {showKunciJawaban ? 'Sembunyikan Kunci' : 'Tampilkan Kunci'}
+              </button>
+            )}
+
+            {/* Generate AI Button */}
+            <button
+              disabled={isGenerating}
+              onClick={() => {
+                if (activeTab === 'tp') generateTP();
+                else if (activeTab === 'atp') generateATP();
+                else if (activeTab === 'prota') generateProta();
+                else if (activeTab === 'kktp') generateKKTP();
+                else if (activeTab === 'rpm') generateRPM();
+                else if (activeTab === 'lkpd') generateLKPD();
+                else if (activeTab === 'soal') generateSoal();
+                else if (activeTab === 'materi') generateMateri();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
+              {isGenerating && generatingTarget === activeTab ? 'Menyusun Dokumen...' : 'Susun Otomatis (AI)'}
+            </button>
+
+            <button
+              onClick={exportToWord}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-blue-600" />
+              Unduh Word (.doc)
+            </button>
+
+            <button
+              onClick={() => triggerPrint('document')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak / PDF A4
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Manual Input Panels (Specific to TP and Prota tabs, hidden on print) */}
+        {activeTab === 'tp' && (
           <form
-            onSubmit={handleSaveApiKeys}
-            className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-3"
+            onSubmit={handleAddManualTp}
+            className="bg-indigo-50/60 border border-indigo-200 rounded-2xl p-4 text-xs space-y-3 no-print"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-slate-900">
-                Pengaturan Mesin AI (Gemini / ChatGPT / Claude)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowKeyModal(false)}
-                className="text-xs text-slate-500 hover:text-slate-800"
-              >
-                ✕
-              </button>
+              <span className="font-bold text-indigo-950 flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-indigo-700" />
+                Tambah Tujuan Pembelajaran (TP) Secara Manual
+              </span>
+              <span className="text-[11px] text-indigo-700">
+                Pastikan rumusan diawali langsung Kata Kerja Operasional (KKO)
+              </span>
             </div>
-
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-[11px] text-slate-700 space-y-1">
-              <p className="font-bold text-blue-950">
-                Belum punya API Key? Buat gratis dalam 1 menit:
-              </p>
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-700 font-bold underline inline-flex items-center gap-0.5 hover:text-blue-900"
-                >
-                  1. Google AI Studio (Gemini)
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                <a
-                  href="https://platform.openai.com/api-keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-slate-700 font-semibold underline inline-flex items-center gap-0.5 hover:text-slate-950"
-                >
-                  2. OpenAI API Keys
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                <a
-                  href="https://console.anthropic.com/settings/keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-slate-700 font-semibold underline inline-flex items-center gap-0.5 hover:text-slate-950"
-                >
-                  3. Anthropic Console
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-              <p className="text-[10px] text-slate-500">
-                API Key hanya tersimpan di browser perangkat Anda sendiri.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Urutan Mesin AI
-              </label>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <select
-                value={aiOrder}
-                onChange={(e) => setAiOrder(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                value={manualTp.semester}
+                onChange={(e) => setManualTp({ ...manualTp, semester: e.target.value })}
+                className="md:col-span-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-2 font-semibold"
               >
-                <option value="auto">Otomatis Cadangan (Gemini → ChatGPT → Claude)</option>
-                <option value="gemini">Hanya Google Gemini</option>
-                <option value="openai">Hanya ChatGPT (OpenAI)</option>
-                <option value="claude">Hanya Claude (Anthropic)</option>
+                <option value="Semester 1">Semester 1</option>
+                <option value="Semester 2">Semester 2</option>
               </select>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  1. Google Gemini API Key (Utama + Gambar 3D)
-                </label>
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] font-bold text-blue-700 hover:underline inline-flex items-center gap-0.5"
-                >
-                  Ambil Key
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
               <input
-                type="password"
-                value={geminiKey}
-                onChange={(e) => setGeminiKey(e.target.value)}
-                placeholder="AIzaSy..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                type="text"
+                placeholder="Kode (mis. TP.1.3)"
+                value={manualTp.kode}
+                onChange={(e) => setManualTp({ ...manualTp, kode: e.target.value })}
+                className="md:col-span-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-2"
               />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  2. OpenAI / ChatGPT API Key (Cadangan 1 — Opsional)
-                </label>
-                <a
-                  href="https://platform.openai.com/api-keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-blue-700 hover:underline inline-flex items-center gap-0.5"
-                >
-                  Ambil Key
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
               <input
-                type="password"
-                value={openaiKey}
-                onChange={(e) => setOpenaiKey(e.target.value)}
-                placeholder="sk-proj-..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                type="text"
+                placeholder="Lingkup Materi"
+                value={manualTp.lingkupMateri}
+                onChange={(e) => setManualTp({ ...manualTp, lingkupMateri: e.target.value })}
+                className="md:col-span-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-2"
               />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  3. Anthropic / Claude API Key (Cadangan 2 — Opsional)
-                </label>
-                <a
-                  href="https://console.anthropic.com/settings/keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-blue-700 hover:underline inline-flex items-center gap-0.5"
-                >
-                  Ambil Key
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
               <input
-                type="password"
-                value={claudeKey}
-                onChange={(e) => setClaudeKey(e.target.value)}
-                placeholder="sk-ant-..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                type="text"
+                required
+                placeholder="Rumusan TP diawali KKO (mis. Menganalisis dampak...)"
+                value={manualTp.rumusan}
+                onChange={(e) => setManualTp({ ...manualTp, rumusan: e.target.value })}
+                className="md:col-span-4 rounded-lg border border-indigo-200 bg-white px-2.5 py-2"
               />
-            </div>
-
-            {testingKeyStatus && (
-              <div
-                className={`p-2 rounded-lg text-[11px] font-medium ${
-                  testingKeyStatus.type === "error"
-                    ? "bg-rose-50 text-rose-800 border border-rose-200"
-                    : testingKeyStatus.type === "success"
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    : "bg-blue-50 text-blue-800 border border-blue-200"
-                }`}
-              >
-                {testingKeyStatus.text}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
-                type="button"
-                onClick={handleTestApiConnection}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 flex items-center gap-1"
+                type="submit"
+                className="md:col-span-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold py-2 px-3 flex items-center justify-center gap-1 cursor-pointer"
               >
-                <Wifi className="w-3.5 h-3.5" />
-                Tes Koneksi
+                <Plus className="w-3.5 h-3.5" /> Tambah TP
               </button>
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowKeyModal(false)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-blue-900 hover:bg-blue-800 text-white"
-                >
-                  Simpan API Key
-                </button>
-              </div>
             </div>
           </form>
+        )}
+
+        {activeTab === 'prota' && (
+          <form
+            onSubmit={handleAddManualProta}
+            className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs space-y-3 no-print"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-amber-950 flex items-center gap-1.5">
+                <Edit3 className="w-4 h-4 text-amber-700" />
+                Input TP Manual pada Program Tahunan (Prota)
+              </span>
+              <span className="text-[11px] text-amber-800">
+                Baris TP manual otomatis terhubung ke pilihan Referensi TP pada Modul Ajar (RPM)
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <select
+                value={manualProta.semester}
+                onChange={(e) => setManualProta({ ...manualProta, semester: e.target.value })}
+                className="md:col-span-2 rounded-lg border border-amber-300 bg-white px-2.5 py-2 font-semibold"
+              >
+                <option value="Semester 1">Semester 1</option>
+                <option value="Semester 2">Semester 2</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Kode TP (TP.1.M1)"
+                value={manualProta.kodeTp}
+                onChange={(e) => setManualProta({ ...manualProta, kodeTp: e.target.value })}
+                className="md:col-span-2 rounded-lg border border-amber-300 bg-white px-2.5 py-2"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Rumusan TP Manual (diawali KKO)..."
+                value={manualProta.rumusanTp}
+                onChange={(e) => setManualProta({ ...manualProta, rumusanTp: e.target.value })}
+                className="md:col-span-4 rounded-lg border border-amber-300 bg-white px-2.5 py-2"
+              />
+              <input
+                type="number"
+                min="1"
+                max="100"
+                placeholder="JP"
+                value={manualProta.jp}
+                onChange={(e) => setManualProta({ ...manualProta, jp: Number(e.target.value) })}
+                className="md:col-span-1 rounded-lg border border-amber-300 bg-white px-2 py-2 text-center font-bold"
+              />
+              <input
+                type="text"
+                placeholder="Bulan (Okt)"
+                value={manualProta.bulanPelaksanaan}
+                onChange={(e) => setManualProta({ ...manualProta, bulanPelaksanaan: e.target.value })}
+                className="md:col-span-1 rounded-lg border border-amber-300 bg-white px-2 py-2"
+              />
+              <button
+                type="submit"
+                className="md:col-span-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Simpan ke Prota
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Main Printable Document Sheet */}
+        <section
+          id="printable-document-area"
+          className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8"
+        >
+          {/* TAB 1: TUJUAN PEMBELAJARAN (TP) */}
+          {activeTab === 'tp' && (
+            <div>
+              {renderUniformMetadataTable('DAFTAR TUJUAN PEMBELAJARAN (TP)')}
+              <table className="w-full text-xs border-collapse border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th className="border border-slate-400 px-2.5 py-2 w-10 text-center">No</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-24">Semester</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-20">Kode TP</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-40">Lingkup Materi</th>
+                    <th className="border border-slate-400 px-2.5 py-2">Rumusan Tujuan Pembelajaran (Berbasis KKO)</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-32">Level Kognitif</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-10 text-center no-print">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.tpList.map((tp, idx) => (
+                    <tr key={tp.id} className="hover:bg-slate-50">
+                      <td className="border border-slate-400 px-2.5 py-2 text-center">{idx + 1}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-semibold">{tp.semester}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-bold text-indigo-800">{tp.kode}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{tp.lingkupMateri}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">
+                        <p className="font-medium text-slate-900">{tp.rumusan}</p>
+                        {tp.indikator && (
+                          <p className="text-[11px] text-slate-600 mt-1">
+                            <span className="font-semibold">Indikator:</span> {tp.indikator}
+                          </p>
+                        )}
+                      </td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-medium">{tp.levelKognitif}</td>
+                      <td className="border border-slate-400 px-2 py-2 text-center no-print">
+                        <button
+                          onClick={() =>
+                            setData((prev) => ({
+                              ...prev,
+                              tpList: prev.tpList.filter((item) => item.id !== tp.id)
+                            }))
+                          }
+                          className="text-rose-600 hover:text-rose-800 p-1"
+                          title="Hapus TP"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 2: ALUR TUJUAN PEMBELAJARAN (ATP) */}
+          {activeTab === 'atp' && (
+            <div>
+              {renderUniformMetadataTable('ALUR TUJUAN PEMBELAJARAN (ATP)')}
+              <table className="w-full text-xs border-collapse border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-900">
+                    <th className="border border-slate-400 px-2.5 py-2 w-12 text-center">Alur</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-24">Semester</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-20">Kode TP</th>
+                    <th className="border border-slate-400 px-2.5 py-2">Rumusan Tujuan Pembelajaran</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-16 text-center">JP</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-40">8 Dimensi Profil Lulusan</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-36">Kata Kunci</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.atpList.map((atp, idx) => (
+                    <tr key={atp.id}>
+                      <td className="border border-slate-400 px-2.5 py-2 text-center font-bold">{atp.urutan || idx + 1}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-semibold">{atp.semester}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-bold text-indigo-800">{atp.kodeTp}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{atp.rumusanTp}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 text-center font-bold">{atp.jp} JP</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{atp.dimensiProfil}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{atp.kataKunci}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-100 font-bold">
+                    <td colSpan={4} className="border border-slate-400 px-3 py-2 text-right">
+                      Total Alokasi Jam Pelajaran Terpetakan
+                    </td>
+                    <td className="border border-slate-400 px-2.5 py-2 text-center">
+                      {data.atpList.reduce((acc, cur) => acc + (Number(cur.jp) || 0), 0)} JP
+                    </td>
+                    <td colSpan={2} className="border border-slate-400 px-3 py-2 text-slate-600 font-normal">
+                      Target Tahunan: {totalJpTahunan} JP
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 3: PROTA & PROMES */}
+          {activeTab === 'prota' && (
+            <div className="space-y-8">
+              <div>
+                {renderUniformMetadataTable('PROGRAM TAHUNAN (PROTA) & PROGRAM SEMESTER (PROMES)')}
+                <h3 className="text-xs font-bold uppercase text-slate-800 mb-2">A. Program Tahunan (Prota)</h3>
+                <table className="w-full text-xs border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2.5 py-2 w-10 text-center">No</th>
+                      <th className="border border-slate-400 px-2.5 py-2 w-24">Semester</th>
+                      <th className="border border-slate-400 px-2.5 py-2 w-24">Kode TP</th>
+                      <th className="border border-slate-400 px-2.5 py-2">Tujuan Pembelajaran</th>
+                      <th className="border border-slate-400 px-2.5 py-2 w-16 text-center">JP</th>
+                      <th className="border border-slate-400 px-2.5 py-2 w-32">Bulan / Minggu</th>
+                      <th className="border border-slate-400 px-2 py-2 w-10 text-center no-print">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.protaList.map((row, idx) => (
+                      <tr key={row.id}>
+                        <td className="border border-slate-400 px-2.5 py-2 text-center">{idx + 1}</td>
+                        <td className="border border-slate-400 px-2.5 py-2 font-semibold">{row.semester}</td>
+                        <td className="border border-slate-400 px-2.5 py-2 font-bold text-indigo-800">
+                          {row.kodeTp}
+                          {row.isManual && (
+                            <span className="block text-[10px] font-semibold text-amber-700 no-print">(Input Manual)</span>
+                          )}
+                        </td>
+                        <td className="border border-slate-400 px-2.5 py-2">{row.rumusanTp}</td>
+                        <td className="border border-slate-400 px-2.5 py-2 text-center font-bold">{row.jp} JP</td>
+                        <td className="border border-slate-400 px-2.5 py-2">
+                          <span className="font-semibold block">{row.bulanPelaksanaan}</span>
+                          <span className="text-[11px] text-slate-600">{row.mingguKe}</span>
+                        </td>
+                        <td className="border border-slate-400 px-2 py-2 text-center no-print">
+                          <button
+                            onClick={() =>
+                              setData((prev) => ({
+                                ...prev,
+                                protaList: prev.protaList.filter((item) => item.id !== row.id)
+                              }))
+                            }
+                            className="text-rose-600 hover:text-rose-800 p-1"
+                            title="Hapus Baris"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase text-slate-800 mb-2">
+                  B. Matriks Distribusi Program Semester (Promes)
+                </h3>
+                <table className="w-full text-[11px] border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 w-20">Kode TP</th>
+                      <th className="border border-slate-400 px-2 py-1.5">Tujuan Pembelajaran</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-14 text-center">JP</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-24 text-center">Semester</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-44">Jadwal Pelaksanaan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.protaList.map((row) => (
+                      <tr key={`promes-${row.id}`}>
+                        <td className="border border-slate-400 px-2 py-1.5 font-bold">{row.kodeTp}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">{row.rumusanTp}</td>
+                        <td className="border border-slate-400 px-2 py-1.5 text-center font-semibold">{row.jp}</td>
+                        <td className="border border-slate-400 px-2 py-1.5 text-center">{row.semester}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">
+                          {row.bulanPelaksanaan} — {row.mingguKe}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 4: KKTP */}
+          {activeTab === 'kktp' && (
+            <div className="space-y-6">
+              {renderUniformMetadataTable(`KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)`)}
+              <div className="p-3 rounded-lg bg-slate-100 border border-slate-300 text-xs">
+                <span className="font-bold">Pendekatan Asesmen Terpilih:</span> {identitas.pendekatanKktp} •{' '}
+                <span className="font-bold">Kriteria Tuntas:</span> Peserta didik dinyatakan mencapai tujuan pembelajaran apabila berada minimal pada kategori <strong>Cakap</strong> (Interval <strong>66% - 85%</strong>).
+              </div>
+
+              <table className="w-full text-xs border-collapse border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-400 px-2.5 py-2 w-20">Kode TP</th>
+                    <th className="border border-slate-400 px-2.5 py-2 w-48">Tujuan Pembelajaran</th>
+                    <th className="border border-slate-400 px-2.5 py-2">Baru Berkembang (0-40%)</th>
+                    <th className="border border-slate-400 px-2.5 py-2">Layak (41-65%)</th>
+                    <th className="border border-slate-400 px-2.5 py-2 bg-emerald-50">Cakap (66-85%) [Tuntas]</th>
+                    <th className="border border-slate-400 px-2.5 py-2 bg-teal-50">Mahir (86-100%) [Pengayaan]</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.kktpList.map((k) => (
+                    <tr key={k.id}>
+                      <td className="border border-slate-400 px-2.5 py-2 font-bold text-indigo-800">{k.kodeTp}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 font-medium">{k.rumusanTp}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{k.baruBerkembang}</td>
+                      <td className="border border-slate-400 px-2.5 py-2">{k.layak}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 bg-emerald-50/40">{k.cakap}</td>
+                      <td className="border border-slate-400 px-2.5 py-2 bg-teal-50/40">{k.mahir}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="text-xs border border-slate-400 p-3 rounded">
+                <p className="font-bold mb-1">Tindak Lanjut Hasil Asesmen Berdasarkan Interval Nilai:</p>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>0% – 40% (Baru Berkembang):</strong> Belum mencapai ketuntasan, memerlukan bimbingan individual dan remedial pada seluruh bagian materi.</li>
+                  <li><strong>41% – 65% (Layak):</strong> Belum mencapai ketuntasan, memerlukan remedial pada indikator tertentu yang belum dikuasai.</li>
+                  <li><strong>66% – 85% (Cakap):</strong> Sudah mencapai ketuntasan tujuan pembelajaran, tidak perlu remedial.</li>
+                  <li><strong>86% – 100% (Mahir):</strong> Sudah mencapai ketuntasan dan diberikan tantangan pengayaan atau tutor sebaya.</li>
+                </ul>
+              </div>
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 5: RPM / MODUL AJAR */}
+          {activeTab === 'rpm' && (
+            <div className="space-y-5 text-xs">
+              {renderUniformMetadataTable(
+                'RENCANA PEMBELAJARAN MENDALAM (RPM / MODUL AJAR)',
+                selectedTpForRpm?.semester || 'Semester 1'
+              )}
+
+              {/* I. Identifikasi & Desain */}
+              <table className="w-full border-collapse border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left uppercase">
+                      I. Identifikasi & Desain Pembelajaran Mendalam
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2 w-1/4">Tujuan Pembelajaran (Referensi)</td>
+                    <td className="border border-slate-400 px-3 py-2 font-bold text-indigo-950">
+                      [{selectedTpForRpm?.kode}] {selectedTpForRpm?.rumusan}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Alokasi Pertemuan</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.jumlahPertemuan}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">8 Dimensi Profil Lulusan</td>
+                    <td className="border border-slate-400 px-3 py-2">
+                      {(data.rpmData.dimensiLulusan || []).join(' • ')}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Kesiapan Peserta Didik</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.kesiapanMurid}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Praktik Pedagogis</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.praktikPedagogis}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Kemitraan & Lingkungan</td>
+                    <td className="border border-slate-400 px-3 py-2">
+                      <strong>Kemitraan:</strong> {data.rpmData.kemitraan} <br />
+                      <strong>Lingkungan:</strong> {data.rpmData.lingkunganBelajar}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Pemanfaatan Digital</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.pemanfaatanDigital}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* II. Pengalaman Belajar (Berkesadaran, Bermakna, Menggembirakan) */}
+              <div className="space-y-4">
+                <h3 className="font-bold uppercase text-slate-900 border-b border-slate-300 pb-1">
+                  II. Pengalaman Belajar (Prinsip Berkesadaran, Bermakna, dan Menggembirakan)
+                </h3>
+                {(data.rpmData.pertemuan || []).map((pt) => (
+                  <table key={pt.nomor} className="w-full border-collapse border border-slate-400">
+                    <thead>
+                      <tr className="bg-indigo-50">
+                        <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left text-indigo-950">
+                          Pertemuan Ke-{pt.nomor}: {pt.fokus}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2 w-1/4">
+                          Kegiatan Awal <br />
+                          <span className="text-[10px] font-normal text-slate-600">(Berkesadaran & Menggembirakan)</span>
+                        </td>
+                        <td className="border border-slate-400 px-3 py-2 whitespace-pre-line">{pt.awal}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 bg-blue-50/50 font-semibold px-3 py-2">
+                          Kegiatan Inti — Tahap 1: <br />
+                          <span className="text-blue-900 font-bold">MEMAHAMI</span>
+                        </td>
+                        <td className="border border-slate-400 px-3 py-2 whitespace-pre-line">{pt.memahami}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 bg-teal-50/50 font-semibold px-3 py-2">
+                          Kegiatan Inti — Tahap 2: <br />
+                          <span className="text-teal-900 font-bold">MENGAPLIKASI</span>
+                        </td>
+                        <td className="border border-slate-400 px-3 py-2 whitespace-pre-line">{pt.mengaplikasi}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 bg-amber-50/50 font-semibold px-3 py-2">
+                          Kegiatan Inti — Tahap 3: <br />
+                          <span className="text-amber-900 font-bold">MEREFLEKSI</span>
+                        </td>
+                        <td className="border border-slate-400 px-3 py-2 whitespace-pre-line">{pt.merefleksi}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Kegiatan Penutup</td>
+                        <td className="border border-slate-400 px-3 py-2 whitespace-pre-line">{pt.penutup}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                ))}
+              </div>
+
+              {/* III. Asesmen Pembelajaran */}
+              <table className="w-full border-collapse border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left uppercase">
+                      III. Asesmen Pembelajaran
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2 w-1/4">Asesmen Awal (Diagnostik)</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.asesmenAwal}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Asesmen Proses (Formatif)</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.asesmenProses}</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-400 bg-slate-50 font-semibold px-3 py-2">Asesmen Akhir (Sumatif)</td>
+                    <td className="border border-slate-400 px-3 py-2">{data.rpmData.asesmenAkhir}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 6: LKPD */}
+          {activeTab === 'lkpd' && (
+            <div className="space-y-5 text-xs">
+              {renderUniformMetadataTable(
+                'LEMBAR KERJA PESERTA DIDIK (LKPD)',
+                selectedTpForRpm?.semester || 'Semester 1'
+              )}
+
+              <div className="border-2 border-slate-800 rounded-xl p-4 bg-slate-50/60">
+                <h3 className="text-base font-bold text-center text-slate-900 mb-3">{data.lkpdData.judulLkpd}</h3>
+                <div className="grid grid-cols-2 gap-3 text-xs border-t border-slate-300 pt-3">
+                  <div>
+                    <p><strong>Nama Peserta Didik / Kelompok:</strong> ........................................</p>
+                    <p className="mt-1.5"><strong>Anggota:</strong> 1. .................... 2. .................... 3. ....................</p>
+                  </div>
+                  <div>
+                    <p><strong>Kelas / No. Absen:</strong> {identitas.kelas} / ..........</p>
+                    <p className="mt-1.5"><strong>Hari / Tanggal:</strong> ........................................</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3.5 border border-slate-400 rounded-lg">
+                <p className="font-bold text-slate-900 mb-1">A. Tujuan Pembelajaran:</p>
+                <p>[{selectedTpForRpm?.kode}] {selectedTpForRpm?.rumusan}</p>
+              </div>
+
+              <div className="p-3.5 border border-slate-400 rounded-lg">
+                <p className="font-bold text-slate-900 mb-1">B. Petunjuk Pengerjaan:</p>
+                <p className="whitespace-pre-line">{data.lkpdData.petunjukBelajar}</p>
+              </div>
+
+              <div className="p-3.5 border border-slate-400 rounded-lg bg-amber-50/40">
+                <p className="font-bold text-slate-900 mb-1">C. Ayo Mengamati & Berpikir (Pemantik):</p>
+                <p>{data.lkpdData.pemantik}</p>
+              </div>
+
+              <div>
+                <p className="font-bold text-slate-900 mb-2">D. Langkah Kegiatan Eksplorasi:</p>
+                <ol className="list-decimal pl-5 space-y-1.5">
+                  {(data.lkpdData.langkahKegiatan || []).map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+
+              {Array.isArray(data.lkpdData.tabelPengamatan) && data.lkpdData.tabelPengamatan.length > 0 && (
+                <div>
+                  <p className="font-bold text-slate-900 mb-2">E. Tabel Hasil Pengamatan:</p>
+                  <table className="w-full border-collapse border border-slate-400">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 px-2.5 py-1.5 w-10 text-center">No</th>
+                        <th className="border border-slate-400 px-2.5 py-1.5">Aktivitas / Objek Diamati</th>
+                        <th className="border border-slate-400 px-2.5 py-1.5">Komponen / Bagian Terlibat</th>
+                        <th className="border border-slate-400 px-2.5 py-1.5">Identifikasi Konsep</th>
+                        <th className="border border-slate-400 px-2.5 py-1.5">Keterangan Hasil</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.lkpdData.tabelPengamatan.map((row, i) => (
+                        <tr key={i}>
+                          <td className="border border-slate-400 px-2.5 py-2 text-center">{i + 1}</td>
+                          <td className="border border-slate-400 px-2.5 py-2">{row.aktivitas}</td>
+                          <td className="border border-slate-400 px-2.5 py-2">{row.bagianTubuh}</td>
+                          <td className="border border-slate-400 px-2.5 py-2">{row.jenisSendi}</td>
+                          <td className="border border-slate-400 px-2.5 py-2">{row.arahGerak}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div>
+                <p className="font-bold text-slate-900 mb-2">F. Pertanyaan Diskusi & Refleksi:</p>
+                <div className="space-y-3">
+                  {(data.lkpdData.pertanyaanDiskusi || []).map((q, i) => (
+                    <div key={i} className="border border-slate-400 rounded-lg p-3">
+                      <p className="font-semibold">{i + 1}. {q}</p>
+                      <div className="mt-2 border-b border-dotted border-slate-400 h-6" />
+                      <div className="mt-2 border-b border-dotted border-slate-400 h-6" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 7: BANK SOAL & KISI-KISI */}
+          {activeTab === 'soal' && (
+            <div className="space-y-6 text-xs">
+              {renderUniformMetadataTable('KISI-KISI & NASKAH SOAL ASESMEN SUMATIF')}
+
+              <div>
+                <h3 className="font-bold uppercase text-slate-900 mb-2">A. Kisi-Kisi Penyusunan Soal Sumatif</h3>
+                <table className="w-full border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-2 py-1.5 w-10 text-center">No</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-20">Kode TP</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-36">Materi Pokok</th>
+                      <th className="border border-slate-400 px-2 py-1.5">Indikator Soal</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-32">Level Kognitif</th>
+                      <th className="border border-slate-400 px-2 py-1.5 w-28">Bentuk Soal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.soalData.kisiKisi || []).map((k) => (
+                      <tr key={k.no}>
+                        <td className="border border-slate-400 px-2 py-1.5 text-center">{k.no}</td>
+                        <td className="border border-slate-400 px-2 py-1.5 font-bold">{k.kodeTp}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">{k.materi}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">{k.indikator}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">{k.level}</td>
+                        <td className="border border-slate-400 px-2 py-1.5">{k.bentuk}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-4">
+                <h3 className="font-bold uppercase text-slate-900 border-b border-slate-300 pb-1">
+                  B. Naskah Soal Asesmen Sumatif
+                </h3>
+
+                <div>
+                  <p className="font-bold mb-2">I. Pilihan Ganda — Berilah tanda silang (X) pada huruf A, B, C, atau D yang paling tepat!</p>
+                  <div className="space-y-3">
+                    {(data.soalData.pilihanGanda || []).map((pg) => (
+                      <div key={pg.no} className="pl-2">
+                        <p className="font-medium">{pg.no}. {pg.pertanyaan}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pl-4 mt-1">
+                          <p>A. {pg.opsiA}</p>
+                          <p>B. {pg.opsiB}</p>
+                          <p>C. {pg.opsiC}</p>
+                          <p>D. {pg.opsiD}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="font-bold mb-2">II. Isian Singkat — Isilah titik-titik di bawah ini dengan jawaban yang benar!</p>
+                  <div className="space-y-2">
+                    {(data.soalData.isianSingkat || []).map((is) => (
+                      <p key={is.no} className="pl-2">{is.no}. {is.pertanyaan}</p>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="font-bold mb-2">III. Uraian — Jawablah pertanyaan berikut secara jelas dan lengkap!</p>
+                  <div className="space-y-2.5">
+                    {(data.soalData.uraian || []).map((ur) => (
+                      <p key={ur.no} className="pl-2">{ur.no}. {ur.pertanyaan}</p>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {showKunciJawaban && (
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-300 space-y-2">
+                  <h4 className="font-bold text-emerald-950 uppercase">C. Kunci Jawaban & Pedoman Penskoran</h4>
+                  <p>
+                    <strong>Pilihan Ganda:</strong>{' '}
+                    {(data.soalData.pilihanGanda || []).map((pg) => `${pg.no}. ${pg.kunci}`).join(' | ')}
+                  </p>
+                  <p>
+                    <strong>Isian Singkat:</strong>{' '}
+                    {(data.soalData.isianSingkat || []).map((is) => `${is.no}. ${is.kunci}`).join(' | ')}
+                  </p>
+                  <div>
+                    <strong>Pedoman Uraian:</strong>
+                    <ul className="list-disc pl-5 mt-1 space-y-1">
+                      {(data.soalData.uraian || []).map((ur) => (
+                        <li key={ur.no}><strong>No. {ur.no}:</strong> {ur.pedoman}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+              {renderSignatureBlock()}
+            </div>
+          )}
+
+          {/* TAB 8: MATERI AJAR, GLOSARIUM & DAFTAR PUSTAKA */}
+          {activeTab === 'materi' && (
+            <div className="space-y-6 text-xs">
+              {renderUniformMetadataTable('BAHAN BACAAN (MATERI AJAR), GLOSARIUM & DAFTAR PUSTAKA')}
+
+              <div className="space-y-3">
+                <h3 className="font-bold uppercase text-slate-900 border-b border-slate-300 pb-1">
+                  A. Ringkasan Bahan Bacaan Guru & Peserta Didik
+                </h3>
+                {(data.materiData.ringkasanMateri || []).map((m, idx) => (
+                  <div key={idx} className="p-3.5 rounded-xl border border-slate-300 bg-slate-50/40">
+                    <h4 className="font-bold text-indigo-950 text-sm mb-1">{m.judul}</h4>
+                    <p className="leading-relaxed text-slate-800 whitespace-pre-line">{m.konten}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <h3 className="font-bold uppercase text-slate-900 mb-2">B. Glosarium Istilah Kunci</h3>
+                <table className="w-full border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 px-3 py-2 w-10 text-center">No</th>
+                      <th className="border border-slate-400 px-3 py-2 w-48">Istilah</th>
+                      <th className="border border-slate-400 px-3 py-2">Definisi / Pengertian Operasional</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.materiData.glosarium || []).map((g, idx) => (
+                      <tr key={idx}>
+                        <td className="border border-slate-400 px-3 py-1.5 text-center">{idx + 1}</td>
+                        <td className="border border-slate-400 px-3 py-1.5 font-bold text-slate-900">{g.istilah}</td>
+                        <td className="border border-slate-400 px-3 py-1.5">{g.definisi}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="font-bold uppercase text-slate-900 border-b border-slate-300 pb-1 mb-2">
+                  C. Daftar Pustaka
+                </h3>
+                <ul className="list-disc pl-5 space-y-1.5 text-slate-800">
+                  {(data.materiData.daftarPustaka || []).map((dp, idx) => (
+                    <li key={idx}>{dp}</li>
+                  ))}
+                </ul>
+              </div>
+              {renderSignatureBlock()}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* MODAL 1: PENGATURAN API KEY MANDIRI (BYOK) */}
+      {showApiModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Key className="w-5 h-5 text-indigo-700" />
+                <h3 className="font-bold text-slate-900 text-base">Pengaturan Gemini API Key Mandiri</h3>
+              </div>
+              <button onClick={() => setShowApiModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Setiap guru menggunakan kuota API Key masing-masing yang disimpan aman secara lokal di browser Anda (tidak dikirim ke server mana pun selain Google Gemini API).
+            </p>
+
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs space-y-1.5">
+              <p className="font-bold text-indigo-950">Belum punya API Key gratis?</p>
+              <p className="text-indigo-800">
+                Dapatkan kunci API resmi dari Google AI Studio dalam 1 menit:
+              </p>
+              <a
+                href="https://aistudio.google.com/app/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-bold text-indigo-700 underline hover:text-indigo-900"
+              >
+                Buka Google AI Studio (Buat API Key) <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Masukkan Google Gemini API Key</label>
+                <input
+                  type="password"
+                  defaultValue={apiKey}
+                  id="gemini-api-key-input"
+                  placeholder="AIzaSy..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Pilih Model AI</label>
+                <select
+                  defaultValue={modelName}
+                  id="gemini-model-select"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                >
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cepat & Direkomendasikan)</option>
+                  <option value="gemini-2.5-pro">Gemini 2.5 Pro (Analisis Mendalam)</option>
+                  <option value="gemini-2.0-flash">Gemini 2.0 Flash (Alternatif Stabil)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                onClick={() => setShowApiModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                onClick={() => {
+                  const k = document.getElementById('gemini-api-key-input')?.value || '';
+                  const m = document.getElementById('gemini-model-select')?.value || 'gemini-2.5-flash';
+                  handleSaveApiKey(k, m);
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold shadow cursor-pointer"
+              >
+                Simpan Pengaturan
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {showHistoryDrawer && (
-        <div className="fixed inset-0 bg-slate-950/50 z-50 flex justify-end">
-          <div className="bg-white w-full max-w-md h-full shadow-2xl p-4 flex flex-col">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+      {/* MODAL 2: CETAK COVER A4 DENGAN UNGGAH LOGO SEKOLAH */}
+      {showCoverModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-4xl w-full p-5 shadow-2xl border border-slate-200 my-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 mb-4 no-print">
               <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-blue-900" />
-                <h2 className="text-sm font-extrabold text-slate-900">
-                  Pekerjaan Tersimpan &amp; Riwayat
-                </h2>
+                <FileCheck className="w-5 h-5 text-amber-600" />
+                <h3 className="font-bold text-slate-900 text-base">Pratinjau & Cetak Cover Perangkat Pembelajaran (A4)</h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowHistoryDrawer(false)}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900"
-              >
-                Tutup
-              </button>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {identitas.logoSekolah ? 'Ganti Logo Sekolah' : 'Unggah Logo Sekolah'}
+                </button>
+                {identitas.logoSekolah && (
+                  <button
+                    onClick={() => handleIdentitasChange('logoSekolah', '')}
+                    className="px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 cursor-pointer"
+                  >
+                    Hapus Logo
+                  </button>
+                )}
+                <button
+                  onClick={() => triggerPrint('cover')}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Cetak Cover A4
+                </button>
+                <button
+                  onClick={() => setShowCoverModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-3 space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-blue-900">
-                    Tersimpan Otomatis di Perangkat ({localProjects.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      autoSaveCurrentProjectToLocal();
-                      notify("success", "Pekerjaan saat ini berhasil disimpan ke daftar.");
-                    }}
-                    className="text-[11px] font-bold text-emerald-700 hover:underline"
-                  >
-                    + Simpan Sekarang
-                  </button>
+            {/* A4 Cover Sheet Preview */}
+            <div className="flex justify-center bg-slate-200/70 p-4 rounded-xl overflow-auto max-h-[75vh]">
+              <div
+                id="printable-cover-a4"
+                className="bg-white w-[210mm] min-h-[285mm] p-12 border-4 border-double border-indigo-950 shadow-lg flex flex-col justify-between text-center text-slate-900"
+              >
+                {/* Top Header */}
+                <div className="space-y-4 pt-4">
+                  <p className="text-sm font-bold tracking-widest uppercase text-indigo-900">
+                    PEMERINTAH {identitas.kabupatenKota.toUpperCase()} <br />
+                    DINAS PENDIDIKAN DAN KEBUDAYAAN
+                  </p>
+                  <div className="w-32 h-1 bg-indigo-900 mx-auto rounded-full" />
+                  <h1 className="text-3xl font-extrabold tracking-wide uppercase text-slate-950 whitespace-pre-line pt-4 leading-snug">
+                    {identitas.judulCover}
+                  </h1>
+                  <p className="text-sm font-semibold text-teal-800 uppercase tracking-wider">
+                    SEMESTER 1 (GANJIL) & SEMESTER 2 (GENAP)
+                  </p>
                 </div>
 
-                {localProjects.length === 0 ? (
-                  <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500">
-                    Belum ada pekerjaan tersimpan. Setiap kali Anda menyusun TP, ATP, Prota, Promes, KKTP, RPM, atau LKPD, pekerjaan otomatis masuk ke sini.
-                  </div>
-                ) : (
-                  localProjects.map((proj) => {
-                    const isCurrent = proj.id === currentProjectId;
-                    return (
-                      <div
-                        key={proj.id}
-                        className={`border rounded-xl p-3 transition flex items-start justify-between gap-2 ${
-                          isCurrent
-                            ? "border-blue-900 bg-blue-50/70"
-                            : "border-slate-200 bg-slate-50 hover:bg-blue-50/40"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleLoadLocalProject(proj)}
-                          className="text-left flex-1 min-w-0"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-slate-900 truncate">
-                              {proj.title}
-                            </span>
-                            {isCurrent && (
-                              <span className="text-[10px] font-bold bg-blue-900 text-white px-1.5 py-0.5 rounded shrink-0">
-                                Aktif
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-600 mt-0.5">
-                            {proj.fase || ""} • Diperbarui: {proj.updatedAt || "-"}
-                          </div>
-                          {Array.isArray(proj.filledTabs) && proj.filledTabs.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1.5">
-                              {proj.filledTabs.map((tId) => (
-                                <span
-                                  key={tId}
-                                  className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800"
-                                >
-                                  {tId}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLocalProject(proj.id)}
-                          className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg shrink-0"
-                          title="Hapus pekerjaan tersimpan"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {hasFirebaseConfig && (
-                <div className="space-y-2 pt-2 border-t border-slate-200">
-                  <span className="block text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
-                    Riwayat Sinkronisasi Cloud Google ({historyList.length})
-                  </span>
-                  {!user ? (
-                    <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 space-y-2">
-                      <p>Masuk dengan akun Google jika ingin menyinkronkan ke cloud.</p>
-                      <button
-                        type="button"
-                        onClick={handleLoginGoogle}
-                        className="px-3 py-1.5 rounded-lg bg-blue-900 text-white font-bold"
-                      >
-                        Masuk Google
-                      </button>
-                    </div>
-                  ) : loadingHistory ? (
-                    <div className="text-center py-6 text-xs text-slate-500">
-                      Memuat riwayat cloud...
-                    </div>
-                  ) : historyList.length === 0 ? (
-                    <div className="text-center py-6 text-xs text-slate-500">
-                      Belum ada riwayat cloud tersimpan.
-                    </div>
+                {/* School Logo Centerpiece */}
+                <div className="my-6 flex flex-col items-center justify-center">
+                  {identitas.logoSekolah ? (
+                    <img
+                      src={identitas.logoSekolah}
+                      alt="Logo Sekolah"
+                      className="w-36 h-36 object-contain"
+                    />
                   ) : (
-                    historyList.map((item) => (
-                      <div
-                        key={item.id}
-                        className="border border-slate-200 rounded-xl p-3 bg-slate-50 hover:bg-blue-50/40 transition flex items-start justify-between gap-2"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleLoadHistoryItem(item)}
-                          className="text-left flex-1 min-w-0"
-                        >
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {item.title || item.docType?.toUpperCase()}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {item.fase || ""} • {item.kelas || ""} • {item.semester || ""}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteHistoryItem(item.id)}
-                          className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg"
-                          title="Hapus riwayat"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))
+                    <div className="w-36 h-36 rounded-full border-2 border-dashed border-slate-400 flex flex-col items-center justify-center text-slate-400 p-4 no-print">
+                      <ImageIcon className="w-10 h-10 mb-1" />
+                      <span className="text-[11px] font-medium">Logo Sekolah / Dinas</span>
+                    </div>
                   )}
                 </div>
-              )}
+
+                {/* Metadata Box */}
+                <div className="max-w-md mx-auto w-full border-2 border-slate-800 rounded-xl p-5 bg-slate-50/70 text-left text-sm space-y-2.5">
+                  <div className="grid grid-cols-3">
+                    <span className="font-bold">Mata Pelajaran</span>
+                    <span className="col-span-2 font-semibold">: {identitas.mataPelajaran}</span>
+                  </div>
+                  <div className="grid grid-cols-3">
+                    <span className="font-bold">Fase / Kelas</span>
+                    <span className="col-span-2">: {identitas.fase} / {identitas.kelas}</span>
+                  </div>
+                  <div className="grid grid-cols-3">
+                    <span className="font-bold">Alokasi Waktu</span>
+                    <span className="col-span-2">
+                      : Sem 1 ({identitas.jpSem1} JP) & Sem 2 ({identitas.jpSem2} JP)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3">
+                    <span className="font-bold">Komponen</span>
+                    <span className="col-span-2 text-xs">
+                      : TP, ATP, Prota, Promes, KKTP, Modul Ajar (RPM), LKPD, Bank Soal & Kisi-Kisi, Bahan Ajar & Glosarium
+                    </span>
+                  </div>
+                </div>
+
+                {/* Author & Institution Footer */}
+                <div className="space-y-6 pb-4 pt-6">
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-slate-600 font-semibold">Disusun Oleh:</p>
+                    <p className="text-base font-bold underline mt-1">{identitas.namaGuru}</p>
+                    <p className="text-xs text-slate-700">NIP. {identitas.nipGuru}</p>
+                  </div>
+
+                  <div className="border-t-2 border-indigo-950 pt-4">
+                    <p className="text-lg font-extrabold uppercase tracking-wide text-indigo-950">
+                      {identitas.namaSekolah}
+                    </p>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-700 mt-0.5">
+                      {identitas.kabupatenKota} • TAHUN AJARAN {identitas.tahunAjaran}
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-export default function SiPerangkatApp() {
-  return (
-    <AppErrorBoundary>
-      <SiPerangkatWorkspace />
-    </AppErrorBoundary>
   );
 }
