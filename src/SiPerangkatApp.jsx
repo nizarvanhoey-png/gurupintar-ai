@@ -3787,18 +3787,18 @@ ${rawTemplate.slice(0, 12000)}
     KKO_LEVEL_OPTIONS.find((item) => item.value === tingkatKko) || KKO_LEVEL_OPTIONS[0];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/35 to-teal-50/40 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* === HEADER MODERN & FRESH (TAHAP 4) === */}
-      <header className="bg-gradient-to-r from-slate-950 via-indigo-950 to-teal-900 text-white px-4 py-3 shadow-lg border-b border-white/10 sticky top-0 z-30">
+      <header className="bg-white/95 backdrop-blur-md text-slate-900 px-4 py-3 border-b border-slate-200 shadow-2xs sticky top-0 z-30">
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {isEditingHeader ? (
-            <div className="flex flex-wrap items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/25 flex-1 min-w-[280px]">
+            <div className="flex flex-wrap items-center gap-2 bg-indigo-50/80 p-2 rounded-xl border border-indigo-200 flex-1 min-w-[280px]">
               <input
                 type="text"
                 value={appBadge}
                 onChange={(e) => setAppBadge(e.target.value)}
                 placeholder="Label Badge"
-                className="w-36 px-2 py-1 text-[11px] font-bold rounded bg-amber-300 text-slate-950"
+                className="w-36 px-2 py-1 text-[11px] font-bold rounded bg-indigo-600 text-white"
               />
               <div className="flex-1 min-w-[200px] space-y-1">
                 <input
@@ -3806,14 +3806,14 @@ ${rawTemplate.slice(0, 12000)}
                   value={appTitle}
                   onChange={(e) => setAppTitle(e.target.value)}
                   placeholder="Judul Utama Dashboard..."
-                  className="w-full px-2.5 py-1 text-xs font-bold rounded bg-white text-slate-900"
+                  className="w-full px-2.5 py-1 text-xs font-bold rounded bg-white border border-slate-300 text-slate-900"
                 />
                 <input
                   type="text"
                   value={appSubtitle}
                   onChange={(e) => setAppSubtitle(e.target.value)}
                   placeholder="Subjudul Dashboard..."
-                  className="w-full px-2.5 py-0.5 text-[11px] rounded bg-white/90 text-slate-800"
+                  className="w-full px-2.5 py-0.5 text-[11px] rounded bg-white border border-slate-300 text-slate-700"
                 />
               </div>
               <button
@@ -3830,7 +3830,7 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           ) : (
             <div className="flex items-center gap-3 group">
-              <div className="bg-gradient-to-r from-amber-300 to-amber-400 text-slate-950 text-[10.5px] font-black px-3 py-1 rounded-full uppercase tracking-wider shadow-xs">
+              <div className="bg-indigo-600 text-white text-[10.5px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-2xs">
                 {appBadge}
               </div>
               <div>
@@ -3838,7 +3838,7 @@ ${rawTemplate.slice(0, 12000)}
                   <h1
                     onClick={() => setIsEditingHeader(true)}
                     title="Klik untuk mengedit judul dashboard atas"
-                    className="text-base font-extrabold tracking-tight leading-tight cursor-pointer hover:underline decoration-amber-300"
+                    className="text-base font-extrabold text-slate-900 tracking-tight leading-tight cursor-pointer hover:underline decoration-indigo-500"
                   >
                     {appTitle}
                   </h1>
@@ -3846,14 +3846,14 @@ ${rawTemplate.slice(0, 12000)}
                     type="button"
                     onClick={() => setIsEditingHeader(true)}
                     title="Edit tulisan judul dashboard"
-                    className="p-1 rounded-md bg-white/10 hover:bg-white/25 text-amber-300 transition"
+                    className="p-1 rounded-md bg-slate-100 hover:bg-indigo-100 text-indigo-700 transition"
                   >
                     <Pencil className="w-3 h-3" />
                   </button>
                 </div>
                 <p
                   onClick={() => setIsEditingHeader(true)}
-                  className="text-[11px] text-indigo-100/90 cursor-pointer"
+                  className="text-[11px] text-slate-500 cursor-pointer"
                 >
                   {appSubtitle}
                 </p>
@@ -3867,8 +3867,8 @@ ${rawTemplate.slice(0, 12000)}
               onClick={() => setShowKeyModal(true)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
                 activeKeyCount > 0
-                  ? "bg-white/12 hover:bg-white/22 border-white/20"
-                  : "bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 font-bold shadow-xs"
+                  ? "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200"
+                  : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300 font-bold"
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
@@ -3878,7 +3878,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={() => setShowCoverModal(true)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/80 hover:bg-indigo-500 border border-indigo-300/30 flex items-center gap-1.5 shadow-xs transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 flex items-center gap-1.5 transition"
               title="Buat & cetak sampul perangkat pembelajaran ukuran A4 dengan logo sekolah"
             >
               <ImageIcon className="w-3.5 h-3.5" />
@@ -3888,7 +3888,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleResetWorkspace}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/12 hover:bg-white/22 border border-white/20 flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
               title="Mulai perangkat mata pelajaran baru"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -3901,7 +3901,7 @@ ${rawTemplate.slice(0, 12000)}
                 autoSaveCurrentProjectToLocal();
                 setShowHistoryDrawer(true);
               }}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/12 hover:bg-white/22 border border-white/20 flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition"
               title="Buka kembali pekerjaan yang sudah tersimpan otomatis"
             >
               <History className="w-3.5 h-3.5" />
@@ -3911,7 +3911,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadCurrentWord}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 flex items-center gap-1.5 shadow-xs transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-2xs transition"
             >
               <Download className="w-3.5 h-3.5" />
               Word (.docx)
@@ -3920,7 +3920,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadBundleWord}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-600 hover:bg-teal-500 flex items-center gap-1.5 shadow-xs transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
               title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
             >
               <Package className="w-3.5 h-3.5" />
@@ -3930,7 +3930,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handlePrintPdf}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-white/15 flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white flex items-center gap-1.5 transition"
             >
               <Printer className="w-3.5 h-3.5" />
               Cetak / PDF
@@ -3940,7 +3940,7 @@ ${rawTemplate.slice(0, 12000)}
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-500 flex items-center gap-1.5 transition"
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 transition"
                 title={user.email || ""}
               >
                 <LogOut className="w-3.5 h-3.5" />
