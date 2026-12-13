@@ -136,44 +136,50 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
   {
     code: "C1",
     name: "Mengingat",
-    band: "LOTS",
-    desc: "Menyebutkan, mengenali, mengidentifikasi, mendata",
-    kkoHint: "menyebutkan, mengenali, mengidentifikasi, mendata, melabeli, menuliskan kembali",
+    band: "LOTS • SD",
+    desc: "Menyebutkan, menunjukkan, memilih, menuliskan, memasangkan",
+    kkoHint: "menyebutkan, menunjukkan, memilih, mengidentifikasi, menuliskan, membaca, menghafal, memasangkan",
+    sdKkOs: ["Menyebutkan", "Menunjukkan", "Memilih", "Mengidentifikasi", "Menuliskan", "Membaca", "Menghafal", "Memasangkan"],
   },
   {
     code: "C2",
     name: "Memahami",
-    band: "LOTS",
-    desc: "Menjelaskan, mengklasifikasikan, membedakan, menafsirkan",
-    kkoHint: "menjelaskan, mengklasifikasikan, membedakan, menafsirkan, menguraikan, memberi contoh",
+    band: "LOTS • SD",
+    desc: "Menjelaskan, mengelompokkan, membedakan, memberi contoh",
+    kkoHint: "menjelaskan, mengelompokkan, membedakan, menceritakan kembali, memberi contoh, mengartikan, menyimpulkan",
+    sdKkOs: ["Menjelaskan", "Mengelompokkan", "Membedakan", "Menceritakan kembali", "Memberi contoh", "Mengartikan", "Menyimpulkan"],
   },
   {
     code: "C3",
     name: "Menerapkan",
-    band: "MOTS",
-    desc: "Menerapkan, menggunakan, mendemonstrasikan, mempraktikkan",
-    kkoHint: "menerapkan, menggunakan, mendemonstrasikan, mempraktikkan, menghitung, menyelesaikan",
+    band: "MOTS • SD",
+    desc: "Menggunakan, melakukan, menghitung, mempraktikkan, memeragakan",
+    kkoHint: "menggunakan, menerapkan, melakukan, menghitung, mempraktikkan, memeragakan, mendemonstrasikan",
+    sdKkOs: ["Menggunakan", "Menerapkan", "Melakukan", "Menghitung", "Mempraktikkan", "Memeragakan", "Mendemonstrasikan"],
   },
   {
     code: "C4",
     name: "Menganalisis",
-    band: "HOTS",
-    desc: "Menganalisis, membandingkan, menelaah, mengaitkan",
-    kkoHint: "menganalisis, membandingkan, menelaah, mengategorikan, mengaitkan, menguji",
+    band: "HOTS • SD",
+    desc: "Membandingkan, mengurutkan, menemukan, memecahkan",
+    kkoHint: "membandingkan, mengurutkan, menemukan, menganalisis, memecahkan, mengaitkan, menelaah",
+    sdKkOs: ["Membandingkan", "Mengurutkan", "Menemukan", "Menganalisis", "Memecahkan", "Mengaitkan", "Menelaah"],
   },
   {
     code: "C5",
     name: "Mengevaluasi",
-    band: "HOTS",
-    desc: "Mengevaluasi, menilai, menyimpulkan, membuktikan",
-    kkoHint: "mengevaluasi, menilai, menyimpulkan, mengkritisi, mempertahankan, membuktikan",
+    band: "HOTS • SD",
+    desc: "Menilai, membuktikan, menyimpulkan hasil, mempertahankan pendapat",
+    kkoHint: "memilih berdasarkan kriteria, menilai, membuktikan, mempertahankan pendapat, menyimpulkan hasil",
+    sdKkOs: ["Memilih berdasarkan kriteria", "Menilai", "Membuktikan", "Mempertahankan pendapat", "Menyimpulkan hasil"],
   },
   {
     code: "C6",
     name: "Mencipta",
-    band: "HOTS",
-    desc: "Merancang, menyusun, menciptakan, mengembangkan",
-    kkoHint: "merancang, menyusun, menciptakan, mengembangkan, memproduksi, memformulasikan",
+    band: "HOTS • SD",
+    desc: "Membuat, menyusun, merancang, menggambar, membangun karya",
+    kkoHint: "membuat, menyusun, merancang, menggambar, membangun, menciptakan, menghasilkan karya",
+    sdKkOs: ["Membuat", "Menyusun", "Merancang", "Menggambar", "Membangun", "Menciptakan", "Menghasilkan karya"],
   },
 ]);
 
@@ -1345,7 +1351,7 @@ function SiPerangkatWorkspace() {
   const [manualTpInput, setManualTpInput] = useState("");
   const [jumlahTp, setJumlahTp] = useState("4");
 
-  // Pembaruan #4: Pemilihan Level Kognitif (Taksonomi Bloom Revisi C1–C6)
+  // Pembaruan #4: Pemilihan Level Kognitif SD & Pilihan KKO + 5 Input KKO Mandiri Guru
   const [selectedCognitiveLevels, setSelectedCognitiveLevels] = useState([
     "C1",
     "C2",
@@ -1354,6 +1360,12 @@ function SiPerangkatWorkspace() {
     "C5",
     "C6",
   ]);
+  const [selectedSdKkos, setSelectedSdKkos] = useState([]);
+  const [customKko1, setCustomKko1] = useState("");
+  const [customKko2, setCustomKko2] = useState("");
+  const [customKko3, setCustomKko3] = useState("");
+  const [customKko4, setCustomKko4] = useState("");
+  const [customKko5, setCustomKko5] = useState("");
   const [dimensiTerpilih, setDimensiTerpilih] = useState([
     "Penalaran Kritis",
     "Kolaborasi",
@@ -1627,6 +1639,12 @@ function SiPerangkatWorkspace() {
       selectedCognitiveLevels: Array.isArray(selectedCognitiveLevels)
         ? [...selectedCognitiveLevels]
         : ["C1", "C2", "C3", "C4", "C5", "C6"],
+      selectedSdKkos: Array.isArray(selectedSdKkos) ? [...selectedSdKkos] : [],
+      customKko1,
+      customKko2,
+      customKko3,
+      customKko4,
+      customKko5,
       dimensiTerpilih: Array.isArray(dimensiTerpilih) ? [...dimensiTerpilih] : [],
       supervisiDocs: {
         ...sDocs,
@@ -1702,7 +1720,13 @@ function SiPerangkatWorkspace() {
     if (Array.isArray(proj.selectedCognitiveLevels) && proj.selectedCognitiveLevels.length > 0) {
       setSelectedCognitiveLevels(proj.selectedCognitiveLevels);
     }
-    else setSelectedKkoWords([]);
+    if (Array.isArray(proj.selectedSdKkos)) setSelectedSdKkos(proj.selectedSdKkos);
+    else setSelectedSdKkos([]);
+    if (proj.customKko1 !== undefined) setCustomKko1(proj.customKko1);
+    if (proj.customKko2 !== undefined) setCustomKko2(proj.customKko2);
+    if (proj.customKko3 !== undefined) setCustomKko3(proj.customKko3);
+    if (proj.customKko4 !== undefined) setCustomKko4(proj.customKko4);
+    if (proj.customKko5 !== undefined) setCustomKko5(proj.customKko5);
     if (Array.isArray(proj.dimensiTerpilih)) setDimensiTerpilih(proj.dimensiTerpilih);
     if (proj.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...proj.supervisiDocs });
     if (proj.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...proj.templateDocs });
@@ -1822,6 +1846,12 @@ function SiPerangkatWorkspace() {
         if (Array.isArray(parsed.selectedCognitiveLevels) && parsed.selectedCognitiveLevels.length > 0) {
           setSelectedCognitiveLevels(parsed.selectedCognitiveLevels);
         }
+        if (Array.isArray(parsed.selectedSdKkos)) setSelectedSdKkos(parsed.selectedSdKkos);
+        if (parsed.customKko1 !== undefined) setCustomKko1(parsed.customKko1);
+        if (parsed.customKko2 !== undefined) setCustomKko2(parsed.customKko2);
+        if (parsed.customKko3 !== undefined) setCustomKko3(parsed.customKko3);
+        if (parsed.customKko4 !== undefined) setCustomKko4(parsed.customKko4);
+        if (parsed.customKko5 !== undefined) setCustomKko5(parsed.customKko5);
         if (Array.isArray(parsed.dimensiTerpilih)) setDimensiTerpilih(parsed.dimensiTerpilih);
         if (parsed.supervisiDocs) setSupervisiDocs({ ...EMPTY_DOCS(), ...parsed.supervisiDocs });
         if (parsed.templateDocs) setTemplateDocs({ ...EMPTY_DOCS(), ...parsed.templateDocs });
@@ -1912,6 +1942,12 @@ function SiPerangkatWorkspace() {
           protaTpSem2Input,
           jumlahTp,
           selectedCognitiveLevels,
+          selectedSdKkos,
+          customKko1,
+          customKko2,
+          customKko3,
+          customKko4,
+          customKko5,
           dimensiTerpilih,
           supervisiDocs: lightweightSupervisi,
           templateDocs: lightweightTemplate,
@@ -1958,6 +1994,12 @@ function SiPerangkatWorkspace() {
     protaTpSem2Input,
     jumlahTp,
     selectedCognitiveLevels,
+    selectedSdKkos,
+    customKko1,
+    customKko2,
+    customKko3,
+    customKko4,
+    customKko5,
     dimensiTerpilih,
     supervisiDocs,
     templateDocs,
@@ -2064,8 +2106,13 @@ function SiPerangkatWorkspace() {
     setManualTpInput("");
     setProtaTpSem1Input("");
     setProtaTpSem2Input("");
-    setSelectedKkoWords([]);
-    setCustomKkoInput("");
+    setSelectedCognitiveLevels(["C1", "C2", "C3", "C4", "C5", "C6"]);
+    setSelectedSdKkos([]);
+    setCustomKko1("");
+    setCustomKko2("");
+    setCustomKko3("");
+    setCustomKko4("");
+    setCustomKko5("");
     setTpList([]);
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
@@ -2292,6 +2339,12 @@ function SiPerangkatWorkspace() {
 
   function applyCognitivePreset(levelsArray) {
     setSelectedCognitiveLevels([...levelsArray]);
+  }
+
+  function toggleSdKko(kkoWord) {
+    setSelectedSdKkos((prev) =>
+      prev.includes(kkoWord) ? prev.filter((item) => item !== kkoWord) : [...prev, kkoWord]
+    );
   }
 
   function setModeForCurrentTab(mode) {
@@ -2642,7 +2695,14 @@ IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Rincian JP per Semester: Semester 1 (Ganjil) = ${jpSemester1 || DEFAULT_JP_SEM_1} | Semester 2 (Genap) = ${jpSemester2 || DEFAULT_JP_SEM_2} (Format Pertemuan: ${durasiPertemuan || DEFAULT_FORMAT_PERTEMUAN})
 - Ruang Lingkup Materi Semester 1 (Ganjil): ${lingkupSem1List.length > 0 ? lingkupSem1List.join("; ") : "Sesuai Capaian Pembelajaran Semester 1"}
 - Ruang Lingkup Materi Semester 2 (Genap): ${lingkupSem2List.length > 0 ? lingkupSem2List.join("; ") : "Sesuai Capaian Pembelajaran Semester 2"}
-- Level Kognitif Target (Taksonomi Bloom Revisi): ${selectedCognitiveLevels.join(", ")}
+- Level Kognitif Target Siswa SD (Taksonomi Bloom Revisi): ${selectedCognitiveLevels.join(", ")}
+- Pilihan KKO SD & Input KKO Mandiri Guru yang Diprioritaskan: ${(() => {
+      const customList = [customKko1, customKko2, customKko3, customKko4, customKko5]
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const allChosen = [...selectedSdKkos, ...customList];
+      return allChosen.length > 0 ? allChosen.join(", ") : "Otomatis menyesuaikan level kognitif SD terpilih";
+    })()}
 - Daftar TP & Materi Kelas/Semester Sebelumnya (WAJIB DIHINDARI — JANGAN DIULANG BAIK REDAKSI MAUPUN MAKNA SERUPA): ${combinedForbiddenTp || "Tidak ada"}
 - Dimensi Profil Lulusan: ${dimensiLabel}
 - Capaian Pembelajaran (CP) Fase:
@@ -2731,7 +2791,16 @@ ${commonCtx}
         ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
         : escapeHtml(semester);
 
-      const kkoVarietyRule = `WAJIB menyusun seluruh butir TP agar selaras secara eksplisit dengan **Level Kognitif yang dipilih guru: [${levelsSummaryLabel}]**. Distribusikan butir TP secara proporsional pada level-level kognitif terpilih tersebut (berjenjang dari tingkat rendah ke tingkat lebih tinggi jika dipilih lebih dari satu level), cantumkan kode level kognitifnya (misal: ${selectedCognitiveLevels.join("/")}) pada kolom Kompetensi, serta gunakan Kata Kerja Operasional (KKO) yang terukur dan bervariasi otomatis sesuai masing-masing level (${levelsKkoGuidance}). Setiap kalimat pada kolom "TP Ringkas (Dimulai Langsung KKO)" HARUS dimulai langsung dari KKO tersebut tanpa awalan "Peserta didik mampu".`;
+      const customKkoList = [customKko1, customKko2, customKko3, customKko4, customKko5]
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const priorityKkoList = [...selectedSdKkos, ...customKkoList];
+      const priorityKkoClause =
+        priorityKkoList.length > 0
+          ? ` WAJIB memprioritaskan dan menggunakan Kata Kerja Operasional (KKO) spesifik pilihan/inputan guru berikut ini dalam perumusan TP: **[${priorityKkoList.join(", ")}]** (lengkapi dengan KKO jenjang SD yang sesuai bila jumlah TP lebih banyak dari daftar KKO pilihan).`
+          : "";
+
+      const kkoVarietyRule = `WAJIB menyusun seluruh butir TP agar disesuaikan dengan **tingkat perkembangan kognitif anak usia Sekolah Dasar (SD)** dan selaras dengan **Level Kognitif yang dipilih guru: [${levelsSummaryLabel}]**.${priorityKkoClause} Distribusikan butir TP secara proporsional pada level-level kognitif terpilih tersebut (berjenjang dari tingkat dasar ke tingkat lebih tinggi jika dipilih lebih dari satu level), cantumkan kode level kognitifnya (misal: ${selectedCognitiveLevels.join("/")}) pada kolom Kompetensi, serta gunakan Kata Kerja Operasional (KKO) ramah usia anak SD (${levelsKkoGuidance}). Setiap kalimat pada kolom "TP Ringkas (Dimulai Langsung KKO)" HARUS dimulai langsung dari KKO tersebut tanpa awalan "Peserta didik mampu".`;
 
       const matriksSectionInstruksi = annual
         ? `4. <h3>B. Matriks Penurunan CP &amp; Rumusan Tujuan Pembelajaran (TP) — Struktur Tahunan (Semester 1 &amp; 2)</h3>:
@@ -5293,13 +5362,76 @@ ${rawTemplate.slice(0, 12000)}
                   })}
                 </div>
 
-                <div className="bg-white border border-indigo-200 rounded-lg px-2 py-1.5 text-[10px] text-slate-700 leading-snug">
-                  <strong className="text-indigo-950">
-                    Level Kognitif Terpilih ({selectedCognitiveLevels.length}):
-                  </strong>{" "}
-                  {activeLevelsObjects
-                    .map((l) => `${l.code} ${l.name} (${l.band})`)
-                    .join(" • ")}
+                <div className="bg-white border border-indigo-200 rounded-lg p-2 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-extrabold text-indigo-950">
+                      Pilih KKO Sesuai Level Anak Usia SD (Opsional — Klik untuk Memilih):
+                    </span>
+                    {selectedSdKkos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSdKkos([])}
+                        className="text-[9.5px] font-bold text-rose-600 hover:underline"
+                      >
+                        Reset ({selectedSdKkos.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                    {activeLevelsObjects.map((lvl) => (
+                      <div key={`kko_group_${lvl.code}`} className="space-y-1">
+                        <div className="text-[9.5px] font-bold text-slate-500">
+                          {lvl.code} ({lvl.name}):
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {(lvl.sdKkOs || []).map((kkoWord) => {
+                            const checked = selectedSdKkos.includes(kkoWord);
+                            return (
+                              <button
+                                key={`${lvl.code}_${kkoWord}`}
+                                type="button"
+                                onClick={() => toggleSdKko(kkoWord)}
+                                className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold transition ${
+                                  checked
+                                    ? "bg-teal-700 text-white border-teal-700 shadow-2xs"
+                                    : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-teal-50 hover:border-teal-400"
+                                }`}
+                              >
+                                {checked ? "✓ " : "+ "}
+                                {kkoWord}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-teal-50/80 border border-teal-200 rounded-lg p-2 space-y-1.5">
+                  <div className="text-[10.5px] font-extrabold text-teal-950">
+                    Input KKO Mandiri Guru (Maksimal 5 KKO Tambahan):
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {[
+                      { val: customKko1, setter: setCustomKko1, num: 1, placeholder: "KKO Mandiri 1 (mis: Mengklasifikasikan)" },
+                      { val: customKko2, setter: setCustomKko2, num: 2, placeholder: "KKO Mandiri 2 (mis: Memeragakan)" },
+                      { val: customKko3, setter: setCustomKko3, num: 3, placeholder: "KKO Mandiri 3 (mis: Menyajikan)" },
+                      { val: customKko4, setter: setCustomKko4, num: 4, placeholder: "KKO Mandiri 4 (mis: Mengamati)" },
+                      { val: customKko5, setter: setCustomKko5, num: 5, placeholder: "KKO Mandiri 5 (mis: Melengkapi)" },
+                    ].map((item) => (
+                      <input
+                        key={`custom_kko_${item.num}`}
+                        type="text"
+                        value={item.val}
+                        onChange={(e) => item.setter(e.target.value)}
+                        placeholder={item.placeholder}
+                        className={`px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white focus:border-teal-600 focus:outline-none ${
+                          item.num === 5 ? "sm:col-span-2" : ""
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
