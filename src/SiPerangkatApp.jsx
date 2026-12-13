@@ -449,19 +449,52 @@ export default function SiPerangkatApp() {
     notify('success', 'Pengaturan API Key mandiri berhasil disimpan di browser Anda.');
   };
 
+  // Upload & auto-compress logo to keep localStorage lightweight (< 100 KB)
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1024 * 1024 * 2) {
-      notify('error', 'Ukuran logo maksimal 2 MB agar penyimpanan tetap ringan.');
+    if (file.size > 1024 * 1024 * 5) {
+      notify('error', 'Ukuran file gambar maksimal 5 MB.');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setIdentitas((prev) => ({ ...prev, logoSekolah: reader.result }));
-      notify('success', 'Logo sekolah berhasil diunggah dan tersimpan otomatis.');
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 360;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/png', 0.85);
+          setIdentitas((prev) => ({ ...prev, logoSekolah: compressedDataUrl }));
+          notify('success', 'Logo sekolah berhasil diunggah, dioptimalkan, dan tersimpan otomatis.');
+        } else {
+          setIdentitas((prev) => ({ ...prev, logoSekolah: reader.result }));
+          notify('success', 'Logo sekolah berhasil diunggah dan tersimpan otomatis.');
+        }
+      };
+      img.onerror = () => {
+        notify('error', 'Gagal memproses gambar logo. Gunakan format PNG atau JPG.');
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleIdentitasChange = (field, value) => {
@@ -942,22 +975,44 @@ Kembalikan HANYA JSON valid:
     }, 150);
   };
 
-  // Export current printable area to Word (.doc)
+  // Export current printable area to Word (.doc) with clean tables & side-by-side signature block
   const exportToWord = () => {
     const contentEl = document.getElementById('printable-document-area');
     if (!contentEl) return;
+
+    const clone = contentEl.cloneNode(true);
+    clone.querySelectorAll('.no-print').forEach((el) => el.remove());
+
+    const sigBlock = clone.querySelector('.signature-grid');
+    if (sigBlock) {
+      const cols = sigBlock.children;
+      const leftHtml = cols[0] ? cols[0].innerHTML : '';
+      const rightHtml = cols[1] ? cols[1].innerHTML : '';
+      const sigTable = document.createElement('table');
+      sigTable.className = 'sig-table';
+      sigTable.innerHTML = `
+        <tr>
+          <td>${leftHtml}</td>
+          <td>${rightHtml}</td>
+        </tr>
+      `;
+      sigBlock.replaceWith(sigTable);
+    }
+
     const htmlContent = `
       <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
       <head><meta charset='utf-8'><title>Perangkat Pembelajaran - ${identitas.mataPelajaran}</title>
       <style>
-        body { font-family: 'Times New Roman', serif; font-size: 11pt; line-height: 1.4; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-        th, td { border: 1px solid #333; padding: 6px 8px; vertical-align: top; text-align: left; }
-        th { background-color: #f1f5f9; font-weight: bold; }
-        h1, h2, h3 { color: #0f172a; }
+        body { font-family: 'Times New Roman', serif; font-size: 11pt; line-height: 1.4; color: #0f172a; }
+        table.doc-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        table.doc-table th, table.doc-table td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; text-align: left; }
+        table.doc-table th { background-color: #f1f5f9; font-weight: bold; }
+        table.sig-table { width: 100%; border-collapse: collapse; margin-top: 28px; border: none; }
+        table.sig-table td { border: none !important; width: 50%; text-align: center; vertical-align: top; padding: 4px 12px; }
+        h1, h2, h3, h4 { color: #0f172a; }
       </style>
       </head>
-      <body>${contentEl.innerHTML}</body></html>
+      <body>${clone.innerHTML}</body></html>
     `;
     const blob = new Blob(['\ufeff', htmlContent], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
@@ -1016,13 +1071,13 @@ Kembalikan HANYA JSON valid:
           KURIKULUM MERDEKA • {identitas.namaSekolah} • TAHUN AJARAN {identitas.tahunAjaran}
         </p>
       </div>
-      <table className="w-full text-xs border-collapse border border-slate-400">
+      <table className="doc-table w-full text-xs border-collapse border border-slate-400">
         <tbody>
           <tr>
             <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5 w-1/5">Satuan Pendidikan</td>
-            <td className="border border-slate-400 px-3 py-1.5 w-3/10">{identitas.namaSekolah}</td>
+            <td className="border border-slate-400 px-3 py-1.5 w-[30%]">{identitas.namaSekolah}</td>
             <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5 w-1/5">Fase / Kelas</td>
-            <td className="border border-slate-400 px-3 py-1.5 w-3/10">{identitas.fase} / {identitas.kelas}</td>
+            <td className="border border-slate-400 px-3 py-1.5 w-[30%]">{identitas.fase} / {identitas.kelas}</td>
           </tr>
           <tr>
             <td className="border border-slate-400 bg-slate-100 font-semibold px-3 py-1.5">Mata Pelajaran</td>
@@ -1044,7 +1099,7 @@ Kembalikan HANYA JSON valid:
   );
 
   const renderSignatureBlock = () => (
-    <div className="mt-10 pt-4 grid grid-cols-2 gap-8 text-xs text-slate-800 break-inside-avoid">
+    <div className="signature-grid mt-10 pt-4 grid grid-cols-2 gap-8 text-xs text-slate-800 break-inside-avoid">
       <div className="text-center">
         <p>Mengetahui,</p>
         <p className="font-semibold">Kepala {identitas.namaSekolah}</p>
@@ -1078,9 +1133,10 @@ Kembalikan HANYA JSON valid:
                    width: 210mm;
                    height: 297mm;
                    margin: 0;
-                   padding: 18mm;
+                   padding: 16mm;
+                   box-sizing: border-box;
                    box-shadow: none !important;
-                   border: none !important;
+                   border: 4px double #1e1b4b !important;
                    background: white !important;
                  }`
               : `#printable-document-area, #printable-document-area * { visibility: visible; }
@@ -1690,7 +1746,7 @@ Kembalikan HANYA JSON valid:
           {activeTab === 'tp' && (
             <div>
               {renderUniformMetadataTable('DAFTAR TUJUAN PEMBELAJARAN (TP)')}
-              <table className="w-full text-xs border-collapse border border-slate-400">
+              <table className="doc-table w-full text-xs border-collapse border border-slate-400">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
                     <th className="border border-slate-400 px-2.5 py-2 w-10 text-center">No</th>
@@ -1744,7 +1800,7 @@ Kembalikan HANYA JSON valid:
           {activeTab === 'atp' && (
             <div>
               {renderUniformMetadataTable('ALUR TUJUAN PEMBELAJARAN (ATP)')}
-              <table className="w-full text-xs border-collapse border border-slate-400">
+              <table className="doc-table w-full text-xs border-collapse border border-slate-400">
                 <thead>
                   <tr className="bg-slate-100 text-slate-900">
                     <th className="border border-slate-400 px-2.5 py-2 w-12 text-center">Alur</th>
@@ -1791,7 +1847,7 @@ Kembalikan HANYA JSON valid:
               <div>
                 {renderUniformMetadataTable('PROGRAM TAHUNAN (PROTA) & PROGRAM SEMESTER (PROMES)')}
                 <h3 className="text-xs font-bold uppercase text-slate-800 mb-2">A. Program Tahunan (Prota)</h3>
-                <table className="w-full text-xs border-collapse border border-slate-400">
+                <table className="doc-table w-full text-xs border-collapse border border-slate-400">
                   <thead>
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-2.5 py-2 w-10 text-center">No</th>
@@ -1844,7 +1900,7 @@ Kembalikan HANYA JSON valid:
                 <h3 className="text-xs font-bold uppercase text-slate-800 mb-2">
                   B. Matriks Distribusi Program Semester (Promes)
                 </h3>
-                <table className="w-full text-[11px] border-collapse border border-slate-400">
+                <table className="doc-table w-full text-[11px] border-collapse border border-slate-400">
                   <thead>
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-2 py-1.5 w-20">Kode TP</th>
@@ -1882,7 +1938,7 @@ Kembalikan HANYA JSON valid:
                 <span className="font-bold">Kriteria Tuntas:</span> Peserta didik dinyatakan mencapai tujuan pembelajaran apabila berada minimal pada kategori <strong>Cakap</strong> (Interval <strong>66% - 85%</strong>).
               </div>
 
-              <table className="w-full text-xs border-collapse border border-slate-400">
+              <table className="doc-table w-full text-xs border-collapse border border-slate-400">
                 <thead>
                   <tr className="bg-slate-100">
                     <th className="border border-slate-400 px-2.5 py-2 w-20">Kode TP</th>
@@ -1929,7 +1985,7 @@ Kembalikan HANYA JSON valid:
               )}
 
               {/* I. Identifikasi & Desain */}
-              <table className="w-full border-collapse border border-slate-400">
+              <table className="doc-table w-full border-collapse border border-slate-400">
                 <thead>
                   <tr className="bg-slate-100">
                     <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left uppercase">
@@ -1982,7 +2038,7 @@ Kembalikan HANYA JSON valid:
                   II. Pengalaman Belajar (Prinsip Berkesadaran, Bermakna, dan Menggembirakan)
                 </h3>
                 {(data.rpmData.pertemuan || []).map((pt) => (
-                  <table key={pt.nomor} className="w-full border-collapse border border-slate-400">
+                  <table key={pt.nomor} className="doc-table w-full border-collapse border border-slate-400">
                     <thead>
                       <tr className="bg-indigo-50">
                         <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left text-indigo-950">
@@ -2029,7 +2085,7 @@ Kembalikan HANYA JSON valid:
               </div>
 
               {/* III. Asesmen Pembelajaran */}
-              <table className="w-full border-collapse border border-slate-400">
+              <table className="doc-table w-full border-collapse border border-slate-400">
                 <thead>
                   <tr className="bg-slate-100">
                     <th colSpan={2} className="border border-slate-400 px-3 py-2 text-left uppercase">
@@ -2105,7 +2161,7 @@ Kembalikan HANYA JSON valid:
               {Array.isArray(data.lkpdData.tabelPengamatan) && data.lkpdData.tabelPengamatan.length > 0 && (
                 <div>
                   <p className="font-bold text-slate-900 mb-2">E. Tabel Hasil Pengamatan:</p>
-                  <table className="w-full border-collapse border border-slate-400">
+                  <table className="doc-table w-full border-collapse border border-slate-400">
                     <thead>
                       <tr className="bg-slate-100">
                         <th className="border border-slate-400 px-2.5 py-1.5 w-10 text-center">No</th>
@@ -2152,7 +2208,7 @@ Kembalikan HANYA JSON valid:
 
               <div>
                 <h3 className="font-bold uppercase text-slate-900 mb-2">A. Kisi-Kisi Penyusunan Soal Sumatif</h3>
-                <table className="w-full border-collapse border border-slate-400">
+                <table className="doc-table w-full border-collapse border border-slate-400">
                   <thead>
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-2 py-1.5 w-10 text-center">No</th>
@@ -2263,7 +2319,7 @@ Kembalikan HANYA JSON valid:
 
               <div>
                 <h3 className="font-bold uppercase text-slate-900 mb-2">B. Glosarium Istilah Kunci</h3>
-                <table className="w-full border-collapse border border-slate-400">
+                <table className="doc-table w-full border-collapse border border-slate-400">
                   <thead>
                     <tr className="bg-slate-100">
                       <th className="border border-slate-400 px-3 py-2 w-10 text-center">No</th>
