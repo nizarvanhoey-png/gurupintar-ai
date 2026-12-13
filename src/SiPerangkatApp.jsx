@@ -52,6 +52,9 @@ import {
   BookMarked,
   FileSpreadsheet,
   Image as ImageIcon,
+  SlidersHorizontal,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -1360,6 +1363,19 @@ function SiPerangkatWorkspace() {
 
   // Pembaruan #3: Modal & Pengaturan Cetak Cover A4 dengan unggah logo sekolah
   const [showCoverModal, setShowCoverModal] = useState(false);
+  const [showSetupModal, setShowSetupModal] = useState(() => {
+    try {
+      const saved =
+        safeLocalGet("siperangkat_v2_5_draft") ||
+        safeLocalGet("siperangkat_v14_3_draft") ||
+        safeLocalGet("siperangkat_v10_draft");
+      if (!saved) return true;
+      const p = JSON.parse(saved);
+      return !(p?.mataPelajaran || p?.cp || p?.manualTpInput);
+    } catch {
+      return true;
+    }
+  });
   const [schoolLogoDataUrl, setSchoolLogoDataUrl] = useState(
     () => safeLocalGet("siperangkat_school_logo") || ""
   );
@@ -1926,6 +1942,16 @@ function SiPerangkatWorkspace() {
     }
   }, [activeTab, currentDocMode, currentDocHtml]);
 
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === "Escape" && showSetupModal) {
+        setShowSetupModal(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showSetupModal]);
+
   function notify(type, text) {
     setStatusMsg({ type, text });
   }
@@ -2006,6 +2032,7 @@ function SiPerangkatWorkspace() {
     setTemplateDocs(EMPTY_DOCS());
     setActiveTab("tp");
     setFeedbackRevisi("");
+    setShowSetupModal(true);
     notify(
       "success",
       "Pekerjaan sebelumnya sudah otomatis diamankan di menu 'Tersimpan', dan lembar kerja baru siap digunakan!"
@@ -2195,6 +2222,7 @@ function SiPerangkatWorkspace() {
     const nextSupervisi = { ...supervisiDocs, tp: manualTpDocHtml };
     setSupervisiDocs(nextSupervisi);
     setActiveDocModeByTab((prev) => ({ ...prev, tp: "supervisi" }));
+    setShowSetupModal(false);
     autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs, kkoDirectList);
     notify(
       "success",
@@ -3573,6 +3601,7 @@ ${rawTemplate.slice(0, 12000)}
       }
 
       if (isRevision) setFeedbackRevisi("");
+      setShowSetupModal(false);
 
       if (user && db) {
         try {
@@ -3864,6 +3893,20 @@ ${rawTemplate.slice(0, 12000)}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setShowSetupModal((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 shadow-2xs ${
+                showSetupModal
+                  ? "bg-indigo-600 text-white border-indigo-600"
+                  : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200"
+              }`}
+              title="Tampilkan atau sembunyikan pengaturan identitas sekolah, JP, CP, lingkup materi, KKO & profil lulusan"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {showSetupModal ? "Sembunyikan Data" : "Data & Identitas"}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowKeyModal(true)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
                 activeKeyCount > 0
@@ -4017,468 +4060,47 @@ ${rawTemplate.slice(0, 12000)}
         </div>
       )}
 
-      <div className="flex-1 max-w-[1480px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[400px_1fr]">
-        {/* === SIDEBAR KIRI MODERN === */}
-        <aside className="bg-white/95 backdrop-blur-xs border-r border-slate-200/90 p-4 space-y-4 overflow-y-auto">
-          <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-indigo-600" />
-              1. Identitas Satuan Pendidikan &amp; JP
-            </h2>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Sekolah / Madrasah
-                </label>
-                <input
-                  type="text"
-                  value={namaSekolah}
-                  onChange={(e) => setNamaSekolah(e.target.value)}
-                  placeholder="Contoh: SD Negeri 1 Tigaraksa"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Tahun Pelajaran
-                </label>
-                <input
-                  type="text"
-                  value={tahunPelajaran}
-                  onChange={(e) => setTahunPelajaran(e.target.value)}
-                  placeholder="2026/2027"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Kota / Kabupaten (Untuk Tanggal Pengesahan &amp; Cover)
-              </label>
-              <input
-                type="text"
-                value={kotaSekolah}
-                onChange={(e) => setKotaSekolah(e.target.value)}
-                placeholder="Contoh: Tangerang"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Guru &amp; Gelar
-                </label>
-                <input
-                  type="text"
-                  value={namaGuru}
-                  onChange={(e) => setNamaGuru(e.target.value)}
-                  placeholder="Nama lengkap guru"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  NIP / NUPTK Guru
-                </label>
-                <input
-                  type="text"
-                  value={nipGuru}
-                  onChange={(e) => setNipGuru(e.target.value)}
-                  placeholder="Opsional"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Nama Kepala Sekolah
-                </label>
-                <input
-                  type="text"
-                  value={namaKepsek}
-                  onChange={(e) => setNamaKepsek(e.target.value)}
-                  placeholder="Untuk pengesahan"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  NIP / NUPTK Kepsek
-                </label>
-                <input
-                  type="text"
-                  value={nipKepsek}
-                  onChange={(e) => setNipKepsek(e.target.value)}
-                  placeholder="Opsional"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Fase</label>
-                <select
-                  value={fase}
-                  onChange={(e) => setFase(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-                >
-                  {FASE_OPTIONS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Kelas Target
-                </label>
-                <input
-                  type="text"
-                  value={kelas}
-                  onChange={(e) => setKelas(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Mode Semester Penyusunan
-              </label>
-              <select
-                value={semester}
-                onChange={(e) => handleSemesterChange(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs border border-indigo-300 rounded-xl bg-indigo-50/50 font-bold text-indigo-950"
-              >
-                {SEMESTER_OPTIONS.map((semOpt) => (
-                  <option key={semOpt} value={semOpt}>
-                    {semOpt}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* === PEMBARUAN #2: INPUT JUMLAH JP PER SEMESTER TERPISAH === */}
-            <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-2.5 space-y-2">
-              <div className="text-[11px] font-extrabold text-teal-950">
-                Alokasi JP per Semester (Dapat Berbeda Tiap Semester)
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
-                    JP Semester 1 (Ganjil)
-                  </label>
-                  <input
-                    type="text"
-                    value={jpSemester1}
-                    onChange={(e) => setJpSemester1(e.target.value)}
-                    placeholder="Contoh: 36 JP"
-                    className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
-                    JP Semester 2 (Genap)
-                  </label>
-                  <input
-                    type="text"
-                    value={jpSemester2}
-                    onChange={(e) => setJpSemester2(e.target.value)}
-                    placeholder="Contoh: 30 JP"
-                    className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
-                  Durasi / Format Pertemuan
-                </label>
-                <input
-                  type="text"
-                  value={durasiPertemuan}
-                  onChange={(e) => setDurasiPertemuan(e.target.value)}
-                  placeholder="Contoh: 2 x 35 Menit / Pertemuan"
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            {annualModeActive && (
-              <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5 text-[10.5px] text-indigo-950 leading-snug">
-                <strong>Mode Tahunan Aktif (Semester 1 &amp; 2):</strong> Tab 1 menyusun matriks 2 semester sesuai alokasi JP dan ruang lingkup masing-masing semester.
-              </div>
+      {/* === BAR RINGKASAN IDENTITAS & TOMBOL TAMPILKAN / SEMBUNYIKAN DASBOR === */}
+      <div className="bg-white border-b border-slate-200/90 px-4 py-2 shadow-2xs">
+        <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
+              {namaSekolah.trim() || "Satuan Pendidikan Belum Diisi"}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-semibold">
+              {mataPelajaran.trim() || "Mata Pelajaran"} • {fase} ({kelas})
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
+              {semester} • Sem 1: {jpSemester1} | Sem 2: {jpSemester2}
+            </span>
+            {activeTpEntries.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                {activeTpEntries.length} TP Aktif
+              </span>
             )}
+          </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Mata Pelajaran
-              </label>
-              <input
-                type="text"
-                value={mataPelajaran}
-                onChange={(e) => setMataPelajaran(e.target.value)}
-                placeholder="Contoh: Bahasa Inggris / IPAS / Matematika"
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-              />
-            </div>
-          </section>
+          <button
+            type="button"
+            onClick={() => setShowSetupModal((prev) => !prev)}
+            className="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition shrink-0"
+          >
+            {showSetupModal ? (
+              <>
+                <EyeOff className="w-3.5 h-3.5" />
+                Sembunyikan Pengaturan
+              </>
+            ) : (
+              <>
+                <Eye className="w-3.5 h-3.5" />
+                Tampilkan Pengaturan &amp; Identitas
+              </>
+            )}
+          </button>
+        </div>
+      </div>
 
-          <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-teal-600" />
-              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; KKO
-            </h2>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Teks Capaian Pembelajaran (CP Fase)
-              </label>
-              <textarea
-                rows={3}
-                value={cp}
-                onChange={(e) => setCp(e.target.value)}
-                placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-              />
-            </div>
-
-            {/* === PEMBARUAN #1: BAGAN RUANG LINGKUP MATERI TERPISAH SEMESTER 1 & 2 === */}
-            <div className="space-y-2">
-              <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold text-indigo-950">
-                    Ruang Lingkup Materi — Semester 1 (Ganjil)
-                  </span>
-                  <span className="text-[10px] font-bold bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">
-                    {jpSemester1}
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={lingkupSem1_1}
-                  onChange={(e) => setLingkupSem1_1(e.target.value)}
-                  placeholder="Lingkup Materi Semester 1 #1 (Utama)"
-                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
-                />
-                <input
-                  type="text"
-                  value={lingkupSem1_2}
-                  onChange={(e) => setLingkupSem1_2(e.target.value)}
-                  placeholder="Lingkup Materi Semester 1 #2 (Opsional)"
-                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
-                />
-              </div>
-
-              <div className="bg-violet-50/80 border border-violet-200 rounded-xl p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold text-violet-950">
-                    Ruang Lingkup Materi — Semester 2 (Genap)
-                  </span>
-                  <span className="text-[10px] font-bold bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded">
-                    {jpSemester2}
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={lingkupSem2_1}
-                  onChange={(e) => setLingkupSem2_1(e.target.value)}
-                  placeholder="Lingkup Materi Semester 2 #1 (Utama)"
-                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
-                />
-                <input
-                  type="text"
-                  value={lingkupSem2_2}
-                  onChange={(e) => setLingkupSem2_2(e.target.value)}
-                  placeholder="Lingkup Materi Semester 2 #2 (Opsional)"
-                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="block text-[11px] font-bold text-blue-950">
-                  Input / Tempel TP Manual (1 Baris = 1 TP)
-                </label>
-                {activeTpEntries.length > 0 && (
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    {activeTpEntries.length} TP Aktif
-                  </span>
-                )}
-              </div>
-              <textarea
-                rows={3}
-                value={manualTpInput}
-                onChange={(e) => setManualTpInput(e.target.value)}
-                placeholder={
-                  annualModeActive
-                    ? "Mode Tahunan: separuh awal otomatis masuk Semester 1 & separuh akhir masuk Semester 2 (atau awali [Sem 1] / [Sem 2])..."
-                    : "Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."
-                }
-                className="w-full px-2.5 py-1.5 text-xs border border-blue-300 rounded-lg bg-white"
-              />
-              <button
-                type="button"
-                onClick={handleApplyManualTp}
-                className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center justify-center gap-1.5"
-              >
-                <ListPlus className="w-3.5 h-3.5" />
-                Gunakan Daftar TP Manual Ini
-              </button>
-            </div>
-
-            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <label className="block text-[11px] font-bold text-amber-950">
-                  Arsip TP Fase &amp; Filter Anti-Pengulangan
-                </label>
-                <span className="text-[10px] font-bold bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full">
-                  {arsipTpFase.length} Tersimpan
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSaveCurrentTpToArchive}
-                className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1.5"
-              >
-                <Archive className="w-3.5 h-3.5" />
-                Simpan TP Aktif ke Arsip TP Fase
-              </button>
-
-              {arsipTpFase.length > 0 && (
-                <div className="space-y-1 max-h-32 overflow-y-auto pr-0.5">
-                  {arsipTpFase.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start justify-between gap-1.5 bg-white border border-amber-200 rounded px-2 py-1 text-[10px]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="font-bold text-amber-900 block truncate">
-                          {item.label}
-                        </span>
-                        <span className="text-slate-700 line-clamp-2">{item.text}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveArchiveItem(item.id)}
-                        title="Hapus dari arsip"
-                        className="text-rose-600 hover:bg-rose-50 rounded p-0.5 shrink-0"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handleClearArchive}
-                    className="text-[10px] font-semibold text-rose-700 hover:underline"
-                  >
-                    Kosongkan Semua Arsip TP Fase
-                  </button>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-700 mb-1">
-                  Catatan Tambahan Materi/TP Sebelumnya (Opsional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={tpSebelumnya}
-                  onChange={(e) => setTpSebelumnya(e.target.value)}
-                  placeholder="Opsional: tempel catatan TP lain yang tidak boleh diulang..."
-                  className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Jumlah Butir TP (4–16)
-                </label>
-                <select
-                  value={jumlahTp}
-                  onChange={(e) => setJumlahTp(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
-                >
-                  {JUMLAH_TP_OPTIONS.map((n) => {
-                    const num = Number(n);
-                    const s1 = Math.ceil(num / 2);
-                    const s2 = num - s1;
-                    return (
-                      <option key={n} value={n}>
-                        {annualModeActive
-                          ? `${n} TP (${s1} Sem 1 + ${s2} Sem 2)`
-                          : `${n} Butir TP`}
-                      </option>
-                    );
-                  })}
-                </select>
-                {annualModeActive && Number(jumlahTp) < 8 && (
-                  <p className="text-[10px] text-amber-700 mt-0.5 font-semibold">
-                    Saran mode 2 semester: minimal 8 butir TP.
-                  </p>
-                )}
-              </div>
-
-              {/* === PEMBARUAN #4: BANK KKO VARIATIF PADA LEVEL KOGNITIF === */}
-              <div className="bg-slate-100/80 border border-slate-200 rounded-xl p-2 space-y-1">
-                <label className="block text-[11px] font-bold text-slate-800">
-                  Level Kognitif &amp; Bank KKO Variatif
-                </label>
-                <select
-                  value={tingkatKko}
-                  onChange={(e) => setTingkatKko(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
-                >
-                  {KKO_LEVEL_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-600 leading-snug">
-                  <strong>Rekomendasi KKO:</strong> {activeKkoDetail.kkoHint}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2 shadow-2xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              3. Dimensi Profil Lulusan (8 Dimensi Resmi)
-            </h2>
-            <div className="flex flex-wrap gap-1.5">
-              {DIMENSI_PROFIL_LULUSAN.map((dim) => {
-                const active = dimensiTerpilih.includes(dim);
-                return (
-                  <button
-                    key={dim}
-                    type="button"
-                    onClick={() => toggleDimensi(dim)}
-                    className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold transition ${
-                      active
-                        ? "bg-indigo-900 text-white border-indigo-900 shadow-2xs"
-                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                    }`}
-                  >
-                    {active ? "✓ " : "+ "}
-                    {dim}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
-
+      <div className="flex-1 max-w-[1480px] w-full mx-auto flex flex-col">
         {/* === AREA UTAMA KANAN (8 TAB + KONTROL + EDITOR) === */}
         <main className="flex flex-col min-w-0">
           <div className="bg-white/95 border-b border-slate-200 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -5065,6 +4687,541 @@ ${rawTemplate.slice(0, 12000)}
           </div>
         </main>
       </div>
+
+      {/* === MODAL POP-UP PENGATURAN IDENTITAS, CP, LINGKUP MATERI, KKO & PROFIL LULUSAN === */}
+      {showSetupModal && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowSetupModal(false);
+          }}
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-start justify-center p-3 sm:p-5 overflow-y-auto"
+        >
+          <div className="bg-white rounded-2xl max-w-[1360px] w-full shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[92vh]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 bg-slate-50/90 rounded-t-2xl shrink-0">
+              <div>
+                <h2 className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+                  <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                  Pengaturan Identitas Satuan Pendidikan, JP, CP, Ruang Lingkup &amp; Profil Lulusan
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Seluruh isian tersimpan otomatis. Sembunyikan pop-up ini kapan saja untuk ruang baca &amp; edit dokumen yang lebih lega.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    autoSaveCurrentProjectToLocal();
+                    setShowSetupModal(false);
+                    notify("success", "Pengaturan identitas & kurikulum tersimpan.");
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Simpan &amp; Sembunyikan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSetupModal(false)}
+                  title="Tutup Pop-up (Esc)"
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-200/80 hover:text-slate-800 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="space-y-4">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-indigo-600" />
+              1. Identitas Satuan Pendidikan &amp; JP
+            </h2>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Sekolah / Madrasah
+                </label>
+                <input
+                  type="text"
+                  value={namaSekolah}
+                  onChange={(e) => setNamaSekolah(e.target.value)}
+                  placeholder="Contoh: SD Negeri 1 Tigaraksa"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Tahun Pelajaran
+                </label>
+                <input
+                  type="text"
+                  value={tahunPelajaran}
+                  onChange={(e) => setTahunPelajaran(e.target.value)}
+                  placeholder="2026/2027"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Kota / Kabupaten (Untuk Tanggal Pengesahan &amp; Cover)
+              </label>
+              <input
+                type="text"
+                value={kotaSekolah}
+                onChange={(e) => setKotaSekolah(e.target.value)}
+                placeholder="Contoh: Tangerang"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Guru &amp; Gelar
+                </label>
+                <input
+                  type="text"
+                  value={namaGuru}
+                  onChange={(e) => setNamaGuru(e.target.value)}
+                  placeholder="Nama lengkap guru"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  NIP / NUPTK Guru
+                </label>
+                <input
+                  type="text"
+                  value={nipGuru}
+                  onChange={(e) => setNipGuru(e.target.value)}
+                  placeholder="Opsional"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nama Kepala Sekolah
+                </label>
+                <input
+                  type="text"
+                  value={namaKepsek}
+                  onChange={(e) => setNamaKepsek(e.target.value)}
+                  placeholder="Untuk pengesahan"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  NIP / NUPTK Kepsek
+                </label>
+                <input
+                  type="text"
+                  value={nipKepsek}
+                  onChange={(e) => setNipKepsek(e.target.value)}
+                  placeholder="Opsional"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Fase</label>
+                <select
+                  value={fase}
+                  onChange={(e) => setFase(e.target.value)}
+                  className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+                >
+                  {FASE_OPTIONS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Kelas Target
+                </label>
+                <input
+                  type="text"
+                  value={kelas}
+                  onChange={(e) => setKelas(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Mode Semester Penyusunan
+              </label>
+              <select
+                value={semester}
+                onChange={(e) => handleSemesterChange(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs border border-indigo-300 rounded-xl bg-indigo-50/50 font-bold text-indigo-950"
+              >
+                {SEMESTER_OPTIONS.map((semOpt) => (
+                  <option key={semOpt} value={semOpt}>
+                    {semOpt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* === PEMBARUAN #2: INPUT JUMLAH JP PER SEMESTER TERPISAH === */}
+            <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-2.5 space-y-2">
+              <div className="text-[11px] font-extrabold text-teal-950">
+                Alokasi JP per Semester (Dapat Berbeda Tiap Semester)
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    JP Semester 1 (Ganjil)
+                  </label>
+                  <input
+                    type="text"
+                    value={jpSemester1}
+                    onChange={(e) => setJpSemester1(e.target.value)}
+                    placeholder="Contoh: 36 JP"
+                    className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                    JP Semester 2 (Genap)
+                  </label>
+                  <input
+                    type="text"
+                    value={jpSemester2}
+                    onChange={(e) => setJpSemester2(e.target.value)}
+                    placeholder="Contoh: 30 JP"
+                    className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10.5px] font-bold text-slate-700 mb-1">
+                  Durasi / Format Pertemuan
+                </label>
+                <input
+                  type="text"
+                  value={durasiPertemuan}
+                  onChange={(e) => setDurasiPertemuan(e.target.value)}
+                  placeholder="Contoh: 2 x 35 Menit / Pertemuan"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            {annualModeActive && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5 text-[10.5px] text-indigo-950 leading-snug">
+                <strong>Mode Tahunan Aktif (Semester 1 &amp; 2):</strong> Tab 1 menyusun matriks 2 semester sesuai alokasi JP dan ruang lingkup masing-masing semester.
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Mata Pelajaran
+              </label>
+              <input
+                type="text"
+                value={mataPelajaran}
+                onChange={(e) => setMataPelajaran(e.target.value)}
+                placeholder="Contoh: Bahasa Inggris / IPAS / Matematika"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+              />
+            </div>
+          </section>
+              </div>
+              <div className="space-y-4">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-teal-600" />
+              2. Capaian Pembelajaran (CP), Lingkup Materi &amp; KKO
+            </h2>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Teks Capaian Pembelajaran (CP Fase)
+              </label>
+              <textarea
+                rows={3}
+                value={cp}
+                onChange={(e) => setCp(e.target.value)}
+                placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..."
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+              />
+            </div>
+
+            {/* === PEMBARUAN #1: BAGAN RUANG LINGKUP MATERI TERPISAH SEMESTER 1 & 2 === */}
+            <div className="space-y-2">
+              <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-indigo-950">
+                    Ruang Lingkup Materi — Semester 1 (Ganjil)
+                  </span>
+                  <span className="text-[10px] font-bold bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">
+                    {jpSemester1}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={lingkupSem1_1}
+                  onChange={(e) => setLingkupSem1_1(e.target.value)}
+                  placeholder="Lingkup Materi Semester 1 #1 (Utama)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem1_2}
+                  onChange={(e) => setLingkupSem1_2(e.target.value)}
+                  placeholder="Lingkup Materi Semester 1 #2 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-indigo-200 rounded-lg bg-white"
+                />
+              </div>
+
+              <div className="bg-violet-50/80 border border-violet-200 rounded-xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-violet-950">
+                    Ruang Lingkup Materi — Semester 2 (Genap)
+                  </span>
+                  <span className="text-[10px] font-bold bg-violet-100 text-violet-800 px-1.5 py-0.5 rounded">
+                    {jpSemester2}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={lingkupSem2_1}
+                  onChange={(e) => setLingkupSem2_1(e.target.value)}
+                  placeholder="Lingkup Materi Semester 2 #1 (Utama)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
+                />
+                <input
+                  type="text"
+                  value={lingkupSem2_2}
+                  onChange={(e) => setLingkupSem2_2(e.target.value)}
+                  placeholder="Lingkup Materi Semester 2 #2 (Opsional)"
+                  className="w-full px-2.5 py-1.5 text-xs border border-violet-200 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-[11px] font-bold text-blue-950">
+                  Input / Tempel TP Manual (1 Baris = 1 TP)
+                </label>
+                {activeTpEntries.length > 0 && (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                    {activeTpEntries.length} TP Aktif
+                  </span>
+                )}
+              </div>
+              <textarea
+                rows={3}
+                value={manualTpInput}
+                onChange={(e) => setManualTpInput(e.target.value)}
+                placeholder={
+                  annualModeActive
+                    ? "Mode Tahunan: separuh awal otomatis masuk Semester 1 & separuh akhir masuk Semester 2 (atau awali [Sem 1] / [Sem 2])..."
+                    : "Contoh:\nPeserta didik mampu mengidentifikasi benda di kelas dengan tepat.\nPeserta didik mampu menggunakan kata tunjuk this/that dalam kalimat sederhana."
+                }
+                className="w-full px-2.5 py-1.5 text-xs border border-blue-300 rounded-lg bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleApplyManualTp}
+                className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center justify-center gap-1.5"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+                Gunakan Daftar TP Manual Ini
+              </button>
+            </div>
+
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-1">
+                <label className="block text-[11px] font-bold text-amber-950">
+                  Arsip TP Fase &amp; Filter Anti-Pengulangan
+                </label>
+                <span className="text-[10px] font-bold bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full">
+                  {arsipTpFase.length} Tersimpan
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveCurrentTpToArchive}
+                className="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-1.5"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                Simpan TP Aktif ke Arsip TP Fase
+              </button>
+
+              {arsipTpFase.length > 0 && (
+                <div className="space-y-1 max-h-32 overflow-y-auto pr-0.5">
+                  {arsipTpFase.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-start justify-between gap-1.5 bg-white border border-amber-200 rounded px-2 py-1 text-[10px]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-amber-900 block truncate">
+                          {item.label}
+                        </span>
+                        <span className="text-slate-700 line-clamp-2">{item.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveArchiveItem(item.id)}
+                        title="Hapus dari arsip"
+                        className="text-rose-600 hover:bg-rose-50 rounded p-0.5 shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleClearArchive}
+                    className="text-[10px] font-semibold text-rose-700 hover:underline"
+                  >
+                    Kosongkan Semua Arsip TP Fase
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-700 mb-1">
+                  Catatan Tambahan Materi/TP Sebelumnya (Opsional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={tpSebelumnya}
+                  onChange={(e) => setTpSebelumnya(e.target.value)}
+                  placeholder="Opsional: tempel catatan TP lain yang tidak boleh diulang..."
+                  className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Jumlah Butir TP (4–16)
+                </label>
+                <select
+                  value={jumlahTp}
+                  onChange={(e) => setJumlahTp(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+                >
+                  {JUMLAH_TP_OPTIONS.map((n) => {
+                    const num = Number(n);
+                    const s1 = Math.ceil(num / 2);
+                    const s2 = num - s1;
+                    return (
+                      <option key={n} value={n}>
+                        {annualModeActive
+                          ? `${n} TP (${s1} Sem 1 + ${s2} Sem 2)`
+                          : `${n} Butir TP`}
+                      </option>
+                    );
+                  })}
+                </select>
+                {annualModeActive && Number(jumlahTp) < 8 && (
+                  <p className="text-[10px] text-amber-700 mt-0.5 font-semibold">
+                    Saran mode 2 semester: minimal 8 butir TP.
+                  </p>
+                )}
+              </div>
+
+              {/* === PEMBARUAN #4: BANK KKO VARIATIF PADA LEVEL KOGNITIF === */}
+              <div className="bg-slate-100/80 border border-slate-200 rounded-xl p-2 space-y-1">
+                <label className="block text-[11px] font-bold text-slate-800">
+                  Level Kognitif &amp; Bank KKO Variatif
+                </label>
+                <select
+                  value={tingkatKko}
+                  onChange={(e) => setTingkatKko(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
+                >
+                  {KKO_LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-600 leading-snug">
+                  <strong>Rekomendasi KKO:</strong> {activeKkoDetail.kkoHint}
+                </p>
+              </div>
+            </div>
+          </section>
+              </div>
+              <div className="space-y-4 flex flex-col justify-between">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2 shadow-2xs">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              3. Dimensi Profil Lulusan (8 Dimensi Resmi)
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {DIMENSI_PROFIL_LULUSAN.map((dim) => {
+                const active = dimensiTerpilih.includes(dim);
+                return (
+                  <button
+                    key={dim}
+                    type="button"
+                    onClick={() => toggleDimensi(dim)}
+                    className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold transition ${
+                      active
+                        ? "bg-indigo-900 text-white border-indigo-900 shadow-2xs"
+                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                    }`}
+                  >
+                    {active ? "✓ " : "+ "}
+                    {dim}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5 space-y-2 text-xs text-indigo-950">
+                  <div className="font-extrabold">Tips Alur Kerja Cepat:</div>
+                  <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-700">
+                    <li>Lengkapi Identitas Sekolah, JP Semester 1 &amp; 2, serta Ruang Lingkup Materi tiap semester.</li>
+                    <li>Klik <strong>Simpan &amp; Sembunyikan</strong> (atau tekan <strong>Esc</strong>) untuk menutup pop-up ini.</li>
+                    <li>Susun dokumen secara berurutan mulai dari <strong>1. TP</strong> hingga <strong>8. Materi, Glosarium &amp; Pustaka</strong> pada layar penuh.</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/90 rounded-b-2xl flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <span className="text-[11px] text-slate-500">
+                Tekan tombol <strong>Esc</strong> atau klik area gelap di luar kotak untuk menyembunyikan.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  autoSaveCurrentProjectToLocal();
+                  setShowSetupModal(false);
+                }}
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center gap-1.5 shadow-2xs"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                Sembunyikan &amp; Fokus ke Lembar Kerja
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* === MODAL PENGATURAN & PRATINJAU CETAK COVER A4 (PEMBARUAN #3) === */}
       {showCoverModal && (
