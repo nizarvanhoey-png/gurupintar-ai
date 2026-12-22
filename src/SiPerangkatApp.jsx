@@ -23,6 +23,7 @@ import {
   FileCheck2,
   BookOpen,
   ClipboardCheck,
+  ClipboardList,
   Layers,
   Download,
   Printer,
@@ -263,6 +264,12 @@ const DOC_TABS = Object.freeze([
     fullName: "Materi Pembelajaran, Glosarium & Daftar Pustaka",
     icon: BookMarked,
   },
+  {
+    id: "jurnal",
+    label: "9. Jurnal & Kejadian",
+    fullName: "Jurnal Mengajar Harian & Catatan Kejadian",
+    icon: ClipboardList,
+  },
 ]);
 
 const EMPTY_DOCS = () => ({
@@ -274,6 +281,7 @@ const EMPTY_DOCS = () => ({
   rpm: "",
   lkpd: "",
   materi: "",
+  jurnal: "",
 });
 
 const EMPTY_TEMPLATES = () => ({
@@ -285,6 +293,7 @@ const EMPTY_TEMPLATES = () => ({
   rpm: "",
   lkpd: "",
   materi: "",
+  jurnal: "",
 });
 
 function isAnnualSemester(sem) {
@@ -1300,6 +1309,170 @@ async function callAIWithFallback(prompt, config) {
   throw new Error(lastErr?.message || "Semua mesin AI gagal merespons.");
 }
 
+
+const JOURNAL_STORAGE_KEY = "siperangkat_journal_entries_v1";
+
+const EMPTY_JOURNAL_ENTRY = (defaultSemester = "Semester 1 (Ganjil)") => ({
+  id: `jrn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  tanggal: new Date().toISOString().slice(0, 10),
+  semester: defaultSemester,
+  pertemuanKe: "1",
+  jpTerpakai: "2 JP",
+  tpKode: "",
+  materiPokok: "",
+  statusCapaian: "Tercapai",
+  hadir: "",
+  sakit: "0",
+  izin: "0",
+  alpa: "0",
+  ringkasanKegiatan: "",
+  jenisKejadian: "Tidak Ada",
+  kejadianSiswa: "",
+  tindakLanjut: "",
+});
+
+function escapeHtmlJournal(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildJournalHtmlReport({
+  entries = [],
+  namaSekolah = "",
+  kotaSekolah = "",
+  namaGuru = "",
+  nipGuru = "",
+  namaKepsek = "",
+  nipKepsek = "",
+  mapel = "",
+  kelas = "",
+  tahunAjaran = "",
+  filterSemester = "Semua",
+}) {
+  const filtered = entries.filter((e) =>
+    filterSemester === "Semua" ? true : e.semester === filterSemester
+  );
+  const sorted = [...filtered].sort((a, b) =>
+    String(a.tanggal || "").localeCompare(String(b.tanggal || ""))
+  );
+
+  const rowsHtml = sorted.length
+    ? sorted
+        .map(
+          (e, i) => `
+      <tr>
+        <td style="border:1px solid #334155;padding:6px;text-align:center;">${i + 1}</td>
+        <td style="border:1px solid #334155;padding:6px;white-space:nowrap;">${escapeHtmlJournal(e.tanggal)}</td>
+        <td style="border:1px solid #334155;padding:6px;text-align:center;">${escapeHtmlJournal(e.pertemuanKe)}<br/><span style="font-size:10px;color:#475569;">${escapeHtmlJournal(e.jpTerpakai)}</span></td>
+        <td style="border:1px solid #334155;padding:6px;"><strong>${escapeHtmlJournal(e.tpKode || "-")}</strong><br/>${escapeHtmlJournal(e.materiPokok || "-")}</td>
+        <td style="border:1px solid #334155;padding:6px;">${escapeHtmlJournal(e.ringkasanKegiatan || "-")}</td>
+        <td style="border:1px solid #334155;padding:6px;text-align:center;">H:${escapeHtmlJournal(e.hadir || "-")} / S:${escapeHtmlJournal(e.sakit || "0")} / I:${escapeHtmlJournal(e.izin || "0")} / A:${escapeHtmlJournal(e.alpa || "0")}</td>
+        <td style="border:1px solid #334155;padding:6px;text-align:center;"><strong>${escapeHtmlJournal(e.statusCapaian)}</strong></td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="7" style="border:1px solid #334155;padding:12px;text-align:center;color:#64748b;">Belum ada entri jurnal mengajar pada filter ini.</td></tr>`;
+
+  const incidentEntries = sorted.filter(
+    (e) =>
+      (e.jenisKejadian && e.jenisKejadian !== "Tidak Ada") ||
+      String(e.kejadianSiswa || "").trim() !== ""
+  );
+
+  const incidentRowsHtml = incidentEntries.length
+    ? incidentEntries
+        .map(
+          (e, i) => `
+      <tr>
+        <td style="border:1px solid #334155;padding:6px;text-align:center;">${i + 1}</td>
+        <td style="border:1px solid #334155;padding:6px;white-space:nowrap;">${escapeHtmlJournal(e.tanggal)}</td>
+        <td style="border:1px solid #334155;padding:6px;">${escapeHtmlJournal(e.jenisKejadian || "Lainnya")}</td>
+        <td style="border:1px solid #334155;padding:6px;">${escapeHtmlJournal(e.kejadianSiswa || "-")}</td>
+        <td style="border:1px solid #334155;padding:6px;">${escapeHtmlJournal(e.tindakLanjut || "-")}</td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" style="border:1px solid #334155;padding:10px;text-align:center;color:#64748b;">Tidak ada catatan kejadian khusus pada periode ini.</td></tr>`;
+
+  const tglCetak = new Date().toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  return `
+  <div style="font-family:'Times New Roman',Times,serif;color:#0f172a;line-height:1.45;">
+    <div style="text-align:center;border-bottom:3px double #0f172a;padding-bottom:8px;margin-bottom:14px;">
+      <h2 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:0.5px;">JURNAL MENGAJAR HARIAN &amp; CATATAN KEJADIAN</h2>
+      <p style="margin:3px 0 0;font-size:13px;font-weight:bold;">${escapeHtmlJournal(namaSekolah || "NAMA SEKOLAH")}</p>
+      <p style="margin:2px 0 0;font-size:11px;color:#334155;">Tahun Ajaran ${escapeHtmlJournal(tahunAjaran || "-")} | Filter: ${escapeHtmlJournal(filterSemester)}</p>
+    </div>
+
+    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px;">
+      <tr>
+        <td style="width:18%;padding:2px 4px;"><strong>Mata Pelajaran</strong></td>
+        <td style="width:32%;padding:2px 4px;">: ${escapeHtmlJournal(mapel || "-")}</td>
+        <td style="width:18%;padding:2px 4px;"><strong>Kelas / Semester</strong></td>
+        <td style="width:32%;padding:2px 4px;">: ${escapeHtmlJournal(kelas || "-")} / ${escapeHtmlJournal(filterSemester)}</td>
+      </tr>
+      <tr>
+        <td style="padding:2px 4px;"><strong>Nama Guru</strong></td>
+        <td style="padding:2px 4px;">: ${escapeHtmlJournal(namaGuru || "-")}</td>
+        <td style="padding:2px 4px;"><strong>Total Pertemuan</strong></td>
+        <td style="padding:2px 4px;">: ${sorted.length} Pertemuan Tercatat</td>
+      </tr>
+    </table>
+
+    <h3 style="font-size:13px;margin:10px 0 6px;text-transform:uppercase;">A. Rekap Jurnal Mengajar Harian</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px;">
+      <thead>
+        <tr style="background:#e2e8f0;">
+          <th style="border:1px solid #334155;padding:6px;width:4%;">No</th>
+          <th style="border:1px solid #334155;padding:6px;width:11%;">Tanggal</th>
+          <th style="border:1px solid #334155;padding:6px;width:10%;">Pert. / JP</th>
+          <th style="border:1px solid #334155;padding:6px;width:21%;">Kode TP &amp; Materi</th>
+          <th style="border:1px solid #334155;padding:6px;width:26%;">Ringkasan Kegiatan</th>
+          <th style="border:1px solid #334155;padding:6px;width:16%;">Kehadiran (H/S/I/A)</th>
+          <th style="border:1px solid #334155;padding:6px;width:12%;">Capaian</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+
+    <h3 style="font-size:13px;margin:12px 0 6px;text-transform:uppercase;">B. Catatan Kejadian Khusus &amp; Tindak Lanjut Murid</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:20px;">
+      <thead>
+        <tr style="background:#e2e8f0;">
+          <th style="border:1px solid #334155;padding:6px;width:5%;">No</th>
+          <th style="border:1px solid #334155;padding:6px;width:13%;">Tanggal</th>
+          <th style="border:1px solid #334155;padding:6px;width:16%;">Kategori Kejadian</th>
+          <th style="border:1px solid #334155;padding:6px;width:34%;">Uraian Kejadian / Siswa</th>
+          <th style="border:1px solid #334155;padding:6px;width:32%;">Tindak Lanjut Guru</th>
+        </tr>
+      </thead>
+      <tbody>${incidentRowsHtml}</tbody>
+    </table>
+
+    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:24px;">
+      <tr>
+        <td style="width:50%;text-align:center;vertical-align:top;">
+          Mengetahui,<br/>Kepala Sekolah<br/><br/><br/><br/>
+          <strong><u>${escapeHtmlJournal(namaKepsek || "........................................")}</u></strong><br/>
+          NIP. ${escapeHtmlJournal(nipKepsek || "-")}
+        </td>
+        <td style="width:50%;text-align:center;vertical-align:top;">
+          ${escapeHtmlJournal(kotaSekolah || "....................")}, ${escapeHtmlJournal(tglCetak)}<br/>Guru Mata Pelajaran / Kelas<br/><br/><br/><br/>
+          <strong><u>${escapeHtmlJournal(namaGuru || "........................................")}</u></strong><br/>
+          NIP. ${escapeHtmlJournal(nipGuru || "-")}
+        </td>
+      </tr>
+    </table>
+  </div>`;
+}
+
 function SiPerangkatWorkspace() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
@@ -1320,6 +1493,18 @@ function SiPerangkatWorkspace() {
   const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [journalEntries, setJournalEntries] = useState(() => {
+    try {
+      const raw = safeLocalGet(JOURNAL_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [journalDraft, setJournalDraft] = useState(() => EMPTY_JOURNAL_ENTRY());
+  const [editingJournalId, setEditingJournalId] = useState(null);
+  const [journalFilterSemester, setJournalFilterSemester] = useState("Semua");
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
   const [namaSekolah, setNamaSekolah] = useState("");
@@ -4485,6 +4670,308 @@ ${rawTemplate.slice(0, 12000)}
                   Bahan Ajar &amp; Referensi Lengkap (Materi Pembelajaran + Glosarium + Daftar Pustaka):{" "}
                 </span>
                 Menyusun uraian materi ajar terstruktur per TP (konsep inti, contoh nyata, ringkasan poin penting), <strong>Glosarium</strong> istilah kunci beserta definisi operasional, dan <strong>Daftar Pustaka</strong> baku (regulasi Kemendikdasmen/BSKAP, buku teks resmi, dan sumber pendukung).
+              </div>
+            )}
+
+            {activeTab === "jurnal" && (
+              <div className="bg-white border border-indigo-200/90 rounded-2xl p-4 space-y-3 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-indigo-950">
+                      Jurnal Mengajar Harian &amp; Catatan Kejadian
+                    </h4>
+                    <p className="text-[11px] text-slate-600">
+                      Data tersimpan otomatis di perangkat Anda. Klik <strong>Susun Rekap Resmi</strong> untuk menampilkan versi siap cetak &amp; ekspor Word.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={journalFilterSemester}
+                      onChange={(e) => setJournalFilterSemester(e.target.value)}
+                      className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-800"
+                    >
+                      <option value="Semua">Semua Semester</option>
+                      <option value="Semester 1 (Ganjil)">Semester 1 (Ganjil)</option>
+                      <option value="Semester 2 (Genap)">Semester 2 (Genap)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const html = buildJournalHtmlReport({
+                          entries: journalEntries,
+                          namaSekolah,
+                          kotaSekolah,
+                          namaGuru,
+                          nipGuru,
+                          namaKepsek,
+                          nipKepsek,
+                          mapel,
+                          kelas,
+                          tahunAjaran,
+                          filterSemester: journalFilterSemester,
+                        });
+                        setSupervisiDocs((prev) => ({ ...prev, jurnal: html }));
+                        setActiveDocModeByTab((prev) => ({ ...prev, jurnal: "supervisi" }));
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Susun Rekap Resmi (Siap Cetak)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 bg-slate-50/90 border border-slate-200 rounded-xl p-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Tanggal</label>
+                    <input
+                      type="date"
+                      value={journalDraft.tanggal}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, tanggal: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Semester</label>
+                    <select
+                      value={journalDraft.semester}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, semester: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    >
+                      <option value="Semester 1 (Ganjil)">Semester 1 (Ganjil)</option>
+                      <option value="Semester 2 (Genap)">Semester 2 (Genap)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Pertemuan Ke- / JP</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Ke-1"
+                        value={journalDraft.pertemuanKe}
+                        onChange={(e) => setJournalDraft((d) => ({ ...d, pertemuanKe: e.target.value }))}
+                        className="w-1/2 text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="2 JP"
+                        value={journalDraft.jpTerpakai}
+                        onChange={(e) => setJournalDraft((d) => ({ ...d, jpTerpakai: e.target.value }))}
+                        className="w-1/2 text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Status Capaian</label>
+                    <select
+                      value={journalDraft.statusCapaian}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, statusCapaian: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    >
+                      <option value="Tercapai">Tercapai</option>
+                      <option value="Sebagian (Perlu Remedial)">Sebagian (Perlu Remedial)</option>
+                      <option value="Tertunda">Tertunda</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Kode TP</label>
+                    <input
+                      type="text"
+                      list="journal-tp-options"
+                      placeholder="mis. TP.1"
+                      value={journalDraft.tpKode}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, tpKode: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                    <datalist id="journal-tp-options">
+                      {(activeTpEntries || []).map((tp, idx) => (
+                        <option key={idx} value={tp.kode || `TP.${idx + 1}`}>
+                          {tp.text || ""}
+                        </option>
+                      ))}
+                    </datalist>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Materi Pokok</label>
+                    <input
+                      type="text"
+                      placeholder="Topik / materi yang diajarkan"
+                      value={journalDraft.materiPokok}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, materiPokok: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Kehadiran (H / S / I / A)</label>
+                    <div className="grid grid-cols-4 gap-1">
+                      <input type="text" placeholder="H" value={journalDraft.hadir} onChange={(e) => setJournalDraft((d) => ({ ...d, hadir: e.target.value }))} className="text-xs px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-center" />
+                      <input type="text" placeholder="S" value={journalDraft.sakit} onChange={(e) => setJournalDraft((d) => ({ ...d, sakit: e.target.value }))} className="text-xs px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-center" />
+                      <input type="text" placeholder="I" value={journalDraft.izin} onChange={(e) => setJournalDraft((d) => ({ ...d, izin: e.target.value }))} className="text-xs px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-center" />
+                      <input type="text" placeholder="A" value={journalDraft.alpa} onChange={(e) => setJournalDraft((d) => ({ ...d, alpa: e.target.value }))} className="text-xs px-1.5 py-1.5 rounded-lg border border-slate-300 bg-white text-center" />
+                    </div>
+                  </div>
+
+                  <div className="md:col-span-4">
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Ringkasan Kegiatan Pembelajaran</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Aktivitas inti, media yang digunakan, dan respon siswa..."
+                      value={journalDraft.ringkasanKegiatan}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, ringkasanKegiatan: e.target.value }))}
+                      className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Kategori Kejadian Khusus</label>
+                    <select
+                      value={journalDraft.jenisKejadian}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, jenisKejadian: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    >
+                      <option value="Tidak Ada">Tidak Ada</option>
+                      <option value="Prestasi">Prestasi</option>
+                      <option value="Perilaku">Perilaku</option>
+                      <option value="Kesulitan Belajar">Kesulitan Belajar</option>
+                      <option value="Kesehatan">Kesehatan</option>
+                      <option value="Lainnya">Lainnya</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Catatan Kejadian / Nama Murid (Opsional)</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: Budi aktif membantu diskusi / Siti belum lancar perkalian"
+                      value={journalDraft.kejadianSiswa}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, kejadianSiswa: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Tindak Lanjut</label>
+                    <input
+                      type="text"
+                      placeholder="Pendampingan / Apresiasi / Ortu"
+                      value={journalDraft.tindakLanjut}
+                      onChange={(e) => setJournalDraft((d) => ({ ...d, tindakLanjut: e.target.value }))}
+                      className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+
+                  <div className="md:col-span-4 flex items-center justify-end gap-2 pt-1">
+                    {editingJournalId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingJournalId(null);
+                          setJournalDraft(EMPTY_JOURNAL_ENTRY());
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                      >
+                        Batal Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = editingJournalId
+                          ? journalEntries.map((item) =>
+                              item.id === editingJournalId ? { ...journalDraft, id: editingJournalId } : item
+                            )
+                          : [...journalEntries, { ...journalDraft, id: `jrn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` }];
+                        setJournalEntries(updated);
+                        try {
+                          safeLocalSet(JOURNAL_STORAGE_KEY, JSON.stringify(updated));
+                        } catch {}
+                        setEditingJournalId(null);
+                        setJournalDraft(EMPTY_JOURNAL_ENTRY(journalDraft.semester));
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <ListPlus className="w-3.5 h-3.5" />
+                      {editingJournalId ? "Simpan Perubahan" : "Tambah Entri Jurnal"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-slate-100 text-slate-700">
+                      <tr>
+                        <th className="p-2 border-b border-slate-200">Tanggal</th>
+                        <th className="p-2 border-b border-slate-200">Pert./JP</th>
+                        <th className="p-2 border-b border-slate-200">TP &amp; Materi</th>
+                        <th className="p-2 border-b border-slate-200">Capaian</th>
+                        <th className="p-2 border-b border-slate-200">Kejadian / Tindak Lanjut</th>
+                        <th className="p-2 border-b border-slate-200 text-center w-20">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {journalEntries
+                        .filter((e) =>
+                          journalFilterSemester === "Semua" ? true : e.semester === journalFilterSemester
+                        )
+                        .map((e) => (
+                          <tr key={e.id} className="border-b border-slate-100 hover:bg-slate-50">
+                            <td className="p-2 whitespace-nowrap font-medium">{e.tanggal}</td>
+                            <td className="p-2 whitespace-nowrap">Ke-{e.pertemuanKe} ({e.jpTerpakai})</td>
+                            <td className="p-2">
+                              <span className="font-bold text-indigo-900">{e.tpKode || "-"}</span>{" "}
+                              <span className="text-slate-600">{e.materiPokok}</span>
+                            </td>
+                            <td className="p-2 whitespace-nowrap">{e.statusCapaian}</td>
+                            <td className="p-2 text-slate-600">
+                              {e.jenisKejadian !== "Tidak Ada" || e.kejadianSiswa ? (
+                                <span>
+                                  <strong>{e.jenisKejadian}:</strong> {e.kejadianSiswa || "-"}{" "}
+                                  {e.tindakLanjut ? `→ ${e.tindakLanjut}` : ""}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="p-2 text-center whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingJournalId(e.id);
+                                  setJournalDraft({ ...e });
+                                }}
+                                className="p-1 text-indigo-600 hover:bg-indigo-50 rounded"
+                                title="Edit entri"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = journalEntries.filter((x) => x.id !== e.id);
+                                  setJournalEntries(next);
+                                  try {
+                                    safeLocalSet(JOURNAL_STORAGE_KEY, JSON.stringify(next));
+                                  } catch {}
+                                }}
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded ml-1"
+                                title="Hapus entri"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      {journalEntries.filter((e) =>
+                        journalFilterSemester === "Semua" ? true : e.semester === journalFilterSemester
+                      ).length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-4 text-center text-slate-400">
+                            Belum ada catatan jurnal. Silakan isi form di atas lalu klik <strong>Tambah Entri Jurnal</strong>.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
