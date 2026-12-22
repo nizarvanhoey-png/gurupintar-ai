@@ -1355,11 +1355,55 @@ function getMondayOfWeek(date) {
   return d;
 }
 
+const NATIONAL_HOLIDAY_PRESETS = Object.freeze({
+  2026: [
+    { title: "Tahun Baru 2026 Masehi", startDate: "2026-01-01", endDate: "2026-01-01", category: "libur_nasional" },
+    { title: "Hari Buruh Internasional", startDate: "2026-05-01", endDate: "2026-05-01", category: "libur_nasional" },
+    { title: "Hari Lahir Pancasila", startDate: "2026-06-01", endDate: "2026-06-01", category: "libur_nasional" },
+    { title: "Hari Kemerdekaan RI", startDate: "2026-08-17", endDate: "2026-08-17", category: "libur_nasional" },
+    { title: "Hari Raya Natal", startDate: "2026-12-25", endDate: "2026-12-25", category: "libur_nasional" },
+  ],
+  2027: [
+    { title: "Tahun Baru 2027 Masehi", startDate: "2027-01-01", endDate: "2027-01-01", category: "libur_nasional" },
+    { title: "Hari Buruh Internasional", startDate: "2027-05-01", endDate: "2027-05-01", category: "libur_nasional" },
+    { title: "Hari Lahir Pancasila", startDate: "2027-06-01", endDate: "2027-06-01", category: "libur_nasional" },
+    { title: "Hari Kemerdekaan RI", startDate: "2027-08-17", endDate: "2027-08-17", category: "libur_nasional" },
+    { title: "Hari Raya Natal", startDate: "2027-12-25", endDate: "2027-12-25", category: "libur_nasional" },
+  ],
+});
+
+function getNationalHolidaysForYear(tahunPelajaran = "2026/2027") {
+  const { startYear, endYear } = parseKaldikAcademicYear(tahunPelajaran);
+  const startBound = `${startYear}-07-01`;
+  const endBound = `${endYear}-06-30`;
+  const combined = [
+    ...(NATIONAL_HOLIDAY_PRESETS[startYear] || []),
+    ...(NATIONAL_HOLIDAY_PRESETS[endYear] || []),
+  ];
+  return combined.filter((ev) => ev.startDate >= startBound && ev.endDate <= endBound);
+}
+
+function getCrossMonthOwnerKey(mondayDate, safeDaysPerWeek, crossMonthMode) {
+  if (crossMonthMode === "monday") {
+    return `${mondayDate.getFullYear()}-${mondayDate.getMonth() + 1}`;
+  }
+  const counts = {};
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(mondayDate.getFullYear(), mondayDate.getMonth(), mondayDate.getDate() + i);
+    if (!isKaldikSchoolDay(d, safeDaysPerWeek)) continue;
+    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  return entries[0]?.[0] || `${mondayDate.getFullYear()}-${mondayDate.getMonth() + 1}`;
+}
+
 function calculateKaldik({
   tahunPelajaran = "2026/2027",
   effectiveDaysPerWeek = 5,
   events = [],
   jpPerWeek = 4,
+  crossMonthMode = "majority", // "majority" | "monday" | "per_month"
 }) {
   const { startYear, endYear } = parseKaldikAcademicYear(tahunPelajaran);
   const safeDaysPerWeek = Number(effectiveDaysPerWeek) === 6 ? 6 : 5;
@@ -1387,6 +1431,7 @@ function calculateKaldik({
   ];
 
   const months = monthSpecs.map(({ year, monthIndex, semester }) => {
+    const monthKey = `${year}-${monthIndex + 1}`;
     const firstDay = new Date(year, monthIndex, 1);
     const lastDay = new Date(year, monthIndex + 1, 0);
     const firstMonday = getMondayOfWeek(firstDay);
@@ -1427,8 +1472,14 @@ function calculateKaldik({
         });
       }
 
-      let status = "effective";
-      if (schoolDaysInMonth === 0) {
+      const ownerKey =
+        crossMonthMode === "per_month"
+          ? monthKey
+          : getCrossMonthOwnerKey(cursor, safeDaysPerWeek, crossMonthMode);
+      const isCountedInThisMonth = ownerKey === monthKey;
+
+      let status = "neutral";
+      if (schoolDaysInMonth === 0 || !isCountedInThisMonth) {
         status = "neutral";
       } else if (markedSchoolDaysInMonth >= schoolDaysInMonth) {
         status = "non_effective";
@@ -1446,6 +1497,7 @@ function calculateKaldik({
         markedDetails,
         status,
         isPartial,
+        isCrossMonthSkipped: schoolDaysInMonth > 0 && !isCountedInThisMonth,
       });
 
       cursor.setDate(cursor.getDate() + 7);
@@ -1454,6 +1506,7 @@ function calculateKaldik({
     const totalWeeks = weeks.filter((w) => w.status !== "neutral").length;
     const nonEffectiveWeeks = weeks.filter((w) => w.status === "non_effective").length;
     const effectiveWeeks = weeks.filter((w) => w.status === "effective").length;
+    const partialWeeks = weeks.filter((w) => w.isPartial).length;
     const partialMarkedDays = weeks.reduce(
       (sum, w) => sum + (w.isPartial ? w.markedSchoolDaysInMonth : 0),
       0
@@ -1461,7 +1514,7 @@ function calculateKaldik({
     const totalEffectiveDays = weeks.reduce((sum, w) => sum + w.effectiveDaysInMonth, 0);
 
     return {
-      key: `${year}-${monthIndex + 1}`,
+      key: monthKey,
       year,
       monthIndex,
       monthName: KALDIK_MONTH_NAMES_ID[monthIndex],
@@ -1470,6 +1523,7 @@ function calculateKaldik({
       totalWeeks,
       nonEffectiveWeeks,
       effectiveWeeks,
+      partialWeeks,
       partialMarkedDays,
       totalEffectiveDays,
     };
@@ -1480,10 +1534,11 @@ function calculateKaldik({
     const totalWeeks = list.reduce((a, m) => a + m.totalWeeks, 0);
     const nonEffectiveWeeks = list.reduce((a, m) => a + m.nonEffectiveWeeks, 0);
     const effectiveWeeks = list.reduce((a, m) => a + m.effectiveWeeks, 0);
+    const partialWeeks = list.reduce((a, m) => a + m.partialWeeks, 0);
     const partialMarkedDays = list.reduce((a, m) => a + m.partialMarkedDays, 0);
     const totalEffectiveDays = list.reduce((a, m) => a + m.totalEffectiveDays, 0);
     const jp = effectiveWeeks * safeJpPerWeek;
-    return { totalWeeks, nonEffectiveWeeks, effectiveWeeks, partialMarkedDays, totalEffectiveDays, jp };
+    return { totalWeeks, nonEffectiveWeeks, effectiveWeeks, partialWeeks, partialMarkedDays, totalEffectiveDays, jp };
   };
 
   const sem1 = summarize(1);
@@ -1494,6 +1549,7 @@ function calculateKaldik({
     tahunPelajaran: `${startYear}/${endYear}`,
     effectiveDaysPerWeek: safeDaysPerWeek,
     jpPerWeek: safeJpPerWeek,
+    crossMonthMode,
     months,
     sem1,
     sem2,
@@ -1609,6 +1665,15 @@ function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
       </tbody>
     </table>
     <h3>B. Grid Kalender 12 Bulan (E = Efektif, T = Tidak Efektif Penuh)</h3>
+    <p style="font-size:9.5px;color:#475569;margin:4px 0 8px 0;">
+      ${Object.values(KALDIK_CATEGORY_META)
+        .map(
+          (meta) =>
+            `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:9.5px;"><span style="width:10px;height:10px;background:${meta.hex};border:1px solid #94a3b8;display:inline-block;"></span>${escapeHtml(meta.label)}</span>`
+        )
+        .join("")}
+      | <strong>Aturan lintas-bulan:</strong> ${escapeHtml(kaldik.crossMonthMode || "majority")} | <strong>Total minggu parsial:</strong> ${kaldik.annual.partialWeeks || 0} minggu (${kaldik.annual.partialMarkedDays} hari ditandai)
+    </p>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">${monthGrids}</div>
     <h3>C. Daftar Rentang Tanggal Kegiatan / Hari Penting Sekolah</h3>
     <table>
@@ -1698,6 +1763,10 @@ function SiPerangkatWorkspace() {
     category: "libur_nasional",
   });
   const [kaldikAiConclusionHtml, setKaldikAiConclusionHtml] = useState("");
+  const [kaldikCrossMonthMode, setKaldikCrossMonthMode] = useState("majority");
+  const [kaldikRegionLabel, setKaldikRegionLabel] = useState("");
+  const [editingKaldikEventId, setEditingKaldikEventId] = useState(null);
+  const kaldikImportInputRef = useRef(null);
 
   const [mataPelajaran, setMataPelajaran] = useState("");
   const [cp, setCp] = useState("");
@@ -1916,8 +1985,9 @@ function SiPerangkatWorkspace() {
         effectiveDaysPerWeek: kaldikDaysPerWeek,
         events: kaldikEvents,
         jpPerWeek: kaldikJpPerWeek,
+        crossMonthMode: kaldikCrossMonthMode,
       }),
-    [tahunPelajaran, kaldikDaysPerWeek, kaldikEvents, kaldikJpPerWeek]
+    [tahunPelajaran, kaldikDaysPerWeek, kaldikEvents, kaldikJpPerWeek, kaldikCrossMonthMode]
   );
 
   function handleAddKaldikEvent(e) {
@@ -1941,6 +2011,112 @@ function SiPerangkatWorkspace() {
 
   function handleRemoveKaldikEvent(id) {
     setKaldikEvents((prev) => prev.filter((ev) => ev.id !== id));
+    if (editingKaldikEventId === id) {
+      setEditingKaldikEventId(null);
+      setKaldikDraftEvent((prev) => ({ ...prev, title: "" }));
+    }
+  }
+
+  function handleLoadNationalHolidays() {
+    const presets = getNationalHolidaysForYear(tahunPelajaran);
+    if (presets.length === 0) {
+      notify("info", `Belum ada preset libur nasional untuk tahun pelajaran ${tahunPelajaran}.`);
+      return;
+    }
+    const existingKeys = new Set(
+      kaldikEvents.map((e) => `${(e.title || "").toLowerCase()}|${e.startDate}|${e.endDate}`)
+    );
+    const toAdd = presets
+      .filter((p) => !existingKeys.has(`${p.title.toLowerCase()}|${p.startDate}|${p.endDate}`))
+      .map((p, idx) => ({ ...p, id: `ev_nat_${Date.now()}_${idx}` }));
+
+    if (toAdd.length === 0) {
+      notify("info", "Semua preset libur nasional tahun ajaran ini sudah ada di daftar.");
+      return;
+    }
+    setKaldikEvents((prev) => [...prev, ...toAdd]);
+    notify("success", `${toAdd.length} hari libur nasional ditambahkan (anti-duplikat).`);
+  }
+
+  function handleStartEditKaldikEvent(ev) {
+    setEditingKaldikEventId(ev.id);
+    setKaldikDraftEvent({
+      title: ev.title || "",
+      startDate: ev.startDate || "",
+      endDate: ev.endDate || "",
+      category: ev.category || "kegiatan",
+    });
+  }
+
+  function handleSaveKaldikEvent(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const title = (kaldikDraftEvent.title || "").trim();
+    if (!title || !kaldikDraftEvent.startDate || !kaldikDraftEvent.endDate) {
+      notify("error", "Lengkapi nama kegiatan, tanggal mulai, dan tanggal selesai.");
+      return;
+    }
+    if (kaldikDraftEvent.endDate < kaldikDraftEvent.startDate) {
+      notify("error", "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
+      return;
+    }
+    if (editingKaldikEventId) {
+      setKaldikEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === editingKaldikEventId ? { ...ev, ...kaldikDraftEvent, title } : ev
+        )
+      );
+      setEditingKaldikEventId(null);
+      notify("success", `Kegiatan "${title}" berhasil diperbarui.`);
+    } else {
+      setKaldikEvents((prev) => [
+        ...prev,
+        { ...kaldikDraftEvent, id: `ev_${Date.now()}`, title },
+      ]);
+      notify("success", `Kegiatan "${title}" ditambahkan ke Kalender Pendidikan.`);
+    }
+    setKaldikDraftEvent((prev) => ({ ...prev, title: "" }));
+  }
+
+  function handleExportKaldikPreset() {
+    const payload = {
+      version: 1,
+      regionLabel: kaldikRegionLabel.trim() || namaSekolah.trim() || "Sekolah",
+      tahunPelajaran,
+      effectiveDaysPerWeek: kaldikDaysPerWeek,
+      jpPerWeek: kaldikJpPerWeek,
+      crossMonthMode: kaldikCrossMonthMode,
+      events: kaldikEvents,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const safeName = (payload.regionLabel || "kaldik").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    a.download = `Kaldik_${safeName}_${tahunPelajaran.replace("/", "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("success", "Preset Kaldik berhasil diekspor ke JSON.");
+  }
+
+  async function handleImportKaldikPreset(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (parsed.regionLabel !== undefined) setKaldikRegionLabel(String(parsed.regionLabel));
+      if (parsed.tahunPelajaran) setTahunPelajaran(String(parsed.tahunPelajaran));
+      if (parsed.effectiveDaysPerWeek) setKaldikDaysPerWeek(Number(parsed.effectiveDaysPerWeek) === 6 ? 6 : 5);
+      if (parsed.jpPerWeek) setKaldikJpPerWeek(Math.max(1, Number(parsed.jpPerWeek) || 1));
+      if (["majority", "monday", "per_month"].includes(parsed.crossMonthMode)) {
+        setKaldikCrossMonthMode(parsed.crossMonthMode);
+      }
+      if (Array.isArray(parsed.events)) setKaldikEvents(parsed.events);
+      notify("success", `Preset Kaldik "${file.name}" berhasil dimuat.`);
+    } catch (err) {
+      notify("error", `Gagal membaca file JSON Kaldik: ${err.message}`);
+    } finally {
+      e.target.value = "";
+    }
   }
 
   function handleApplyKaldikToJp(silent = false) {
@@ -2089,6 +2265,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       jpSemester1,
       jpSemester2,
       durasiPertemuan,
+      kaldikDaysPerWeek,
+      kaldikJpPerWeek,
+      kaldikCrossMonthMode,
+      kaldikRegionLabel,
+      kaldikEvents,
+      kaldikAiConclusionHtml,
       mataPelajaran,
       cp,
       lingkupSem1_1,
@@ -2176,6 +2358,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (proj.jpSemester1 !== undefined) setJpSemester1(proj.jpSemester1);
     if (proj.jpSemester2 !== undefined) setJpSemester2(proj.jpSemester2);
     if (proj.durasiPertemuan !== undefined) setDurasiPertemuan(proj.durasiPertemuan);
+    if (proj.kaldikDaysPerWeek !== undefined) setKaldikDaysPerWeek(proj.kaldikDaysPerWeek);
+    if (proj.kaldikJpPerWeek !== undefined) setKaldikJpPerWeek(proj.kaldikJpPerWeek);
+    if (proj.kaldikCrossMonthMode) setKaldikCrossMonthMode(proj.kaldikCrossMonthMode);
+    if (proj.kaldikRegionLabel !== undefined) setKaldikRegionLabel(proj.kaldikRegionLabel);
+    if (Array.isArray(proj.kaldikEvents)) setKaldikEvents(proj.kaldikEvents);
+    if (proj.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(proj.kaldikAiConclusionHtml);
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
     if (proj.lingkupSem1_1 !== undefined) setLingkupSem1_1(proj.lingkupSem1_1);
@@ -2295,6 +2483,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         if (parsed.jpSemester1 !== undefined) setJpSemester1(parsed.jpSemester1);
         if (parsed.jpSemester2 !== undefined) setJpSemester2(parsed.jpSemester2);
         if (parsed.durasiPertemuan !== undefined) setDurasiPertemuan(parsed.durasiPertemuan);
+        if (parsed.kaldikDaysPerWeek !== undefined) setKaldikDaysPerWeek(parsed.kaldikDaysPerWeek);
+        if (parsed.kaldikJpPerWeek !== undefined) setKaldikJpPerWeek(parsed.kaldikJpPerWeek);
+        if (parsed.kaldikCrossMonthMode) setKaldikCrossMonthMode(parsed.kaldikCrossMonthMode);
+        if (parsed.kaldikRegionLabel !== undefined) setKaldikRegionLabel(parsed.kaldikRegionLabel);
+        if (Array.isArray(parsed.kaldikEvents)) setKaldikEvents(parsed.kaldikEvents);
+        if (parsed.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(parsed.kaldikAiConclusionHtml);
         if (parsed.mataPelajaran !== undefined) setMataPelajaran(parsed.mataPelajaran);
         if (parsed.cp !== undefined) setCp(parsed.cp);
 
@@ -2414,6 +2608,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
           jpSemester1,
           jpSemester2,
           durasiPertemuan,
+          kaldikDaysPerWeek,
+          kaldikJpPerWeek,
+          kaldikCrossMonthMode,
+          kaldikRegionLabel,
+          kaldikEvents,
+          kaldikAiConclusionHtml,
           mataPelajaran,
           cp,
           lingkupSem1_1,
@@ -2472,6 +2672,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     jpSemester1,
     jpSemester2,
     durasiPertemuan,
+    kaldikDaysPerWeek,
+    kaldikJpPerWeek,
+    kaldikCrossMonthMode,
+    kaldikRegionLabel,
+    kaldikEvents,
+    kaldikAiConclusionHtml,
     mataPelajaran,
     cp,
     lingkupSem1_1,
@@ -4817,7 +5023,7 @@ ${rawTemplate.slice(0, 12000)}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">Tahun Ajaran (Ubah di sini / Identitas)</label>
                       <input
@@ -4850,6 +5056,18 @@ ${rawTemplate.slice(0, 12000)}
                         className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
                       />
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Aturan Minggu Lintas-Bulan</label>
+                      <select
+                        value={kaldikCrossMonthMode}
+                        onChange={(e) => setKaldikCrossMonthMode(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
+                      >
+                        <option value="majority">Mayoritas Hari Sekolah</option>
+                        <option value="monday">Ikut Hari Senin</option>
+                        <option value="per_month">Hitung di Masing-masing Bulan</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -4878,7 +5096,46 @@ ${rawTemplate.slice(0, 12000)}
                 </div>
 
                 <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5 shadow-2xs space-y-2.5">
-                  <div className="font-bold text-indigo-950">Input Manual Rentang Tanggal Kegiatan / Hari Penting Sekolah</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-indigo-950">Input Manual Rentang Tanggal Kegiatan / Hari Penting Sekolah</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={kaldikRegionLabel}
+                        onChange={(e) => setKaldikRegionLabel(e.target.value)}
+                        placeholder="Label Daerah / Sekolah (opsional)"
+                        className="px-2.5 py-1 text-[11px] border border-slate-300 rounded-lg bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleLoadNationalHolidays}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200"
+                      >
+                        Muat Libur Nasional
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportKaldikPreset}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200"
+                      >
+                        Ekspor JSON
+                      </button>
+                      <input
+                        ref={kaldikImportInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={handleImportKaldikPreset}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => kaldikImportInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
+                      >
+                        Impor JSON
+                      </button>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <input
                       type="text"
@@ -4911,10 +5168,10 @@ ${rawTemplate.slice(0, 12000)}
                       </select>
                       <button
                         type="button"
-                        onClick={handleAddKaldikEvent}
+                        onClick={handleSaveKaldikEvent}
                         className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white"
                       >
-                        Tambah
+                        {editingKaldikEventId ? "Simpan" : "Tambah"}
                       </button>
                     </div>
                   </div>
@@ -4924,7 +5181,8 @@ ${rawTemplate.slice(0, 12000)}
                       return (
                         <span key={ev.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] ${meta.badge}`}>
                           <strong>{ev.title}</strong> ({ev.startDate} s.d. {ev.endDate})
-                          <button type="button" onClick={() => handleRemoveKaldikEvent(ev.id)} className="font-bold opacity-70 hover:opacity-100">×</button>
+                          <button type="button" onClick={() => handleStartEditKaldikEvent(ev)} title="Edit kegiatan" className="font-bold opacity-70 hover:opacity-100">✎</button>
+                          <button type="button" onClick={() => handleRemoveKaldikEvent(ev.id)} title="Hapus kegiatan" className="font-bold opacity-70 hover:opacity-100">×</button>
                         </span>
                       );
                     })}
