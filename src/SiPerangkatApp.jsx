@@ -1338,23 +1338,32 @@ function summarizeKaldik(rows) {
     list.reduce(
       (acc, r) => {
         const jm = Math.max(0, Number(r.jumlahMinggu) || 0);
-        const mte = Math.max(0, Number(r.mingguTidakEfektif) || 0);
+        const mte = Math.min(jm, Math.max(0, Number(r.mingguTidakEfektif) || 0));
         const me = Math.max(0, jm - mte);
         const jpm = Math.max(0, Number(r.jpPerMinggu) || 0);
         acc.jm += jm;
         acc.mte += mte;
         acc.me += me;
         acc.jp += me * jpm;
+        if (r.bulan) acc.bulanList.push(r.bulan);
         return acc;
       },
-      { jm: 0, mte: 0, me: 0, jp: 0 }
+      { jm: 0, mte: 0, me: 0, jp: 0, bulanList: [] }
     );
+
   const s1 = calc(safeRows.filter((r) => String(r.semester || "").includes("1")));
   const s2 = calc(safeRows.filter((r) => String(r.semester || "").includes("2")));
+
   return {
     s1,
     s2,
-    total: { jm: s1.jm + s2.jm, mte: s1.mte + s2.mte, me: s1.me + s2.me, jp: s1.jp + s2.jp },
+    total: {
+      jm: s1.jm + s2.jm,
+      mte: s1.mte + s2.mte,
+      me: s1.me + s2.me,
+      jp: s1.jp + s2.jp,
+      bulanList: [...s1.bulanList, ...s2.bulanList],
+    },
   };
 }
 
@@ -1364,18 +1373,20 @@ function formatKaldikForPrompt(rows, filterSem = "all") {
     if (filterSem === "sem2") return String(r.semester || "").includes("2");
     return true;
   });
+
   const lines = safeRows.map((r) => {
     const jm = Math.max(0, Number(r.jumlahMinggu) || 0);
-    const mte = Math.max(0, Number(r.mingguTidakEfektif) || 0);
+    const mte = Math.min(jm, Math.max(0, Number(r.mingguTidakEfektif) || 0));
     const me = Math.max(0, jm - mte);
     const jpm = Math.max(0, Number(r.jpPerMinggu) || 0);
     const jpTot = me * jpm;
     return `- ${r.semester} | ${r.bulan}: ${jm} minggu total, ${mte} tdk efektif (${r.keterangan || "-"}), ${me} minggu efektif, ${jpm} JP/minggu => ${jpTot} JP efektif`;
   });
+
   const sum = summarizeKaldik(rows);
   return (
     lines.join("\n") +
-    `\nRINGKASAN KALDIK: Sem 1 = ${sum.s1.me} minggu efektif (${sum.s1.jp} JP) | Sem 2 = ${sum.s2.me} minggu efektif (${sum.s2.jp} JP) | Total Setahun = ${sum.total.me} minggu efektif (${sum.total.jp} JP)`
+    `\nRINGKASAN KALDIK AKTIF: Sem 1 = ${sum.s1.me} minggu efektif (${sum.s1.jp} JP) | Sem 2 = ${sum.s2.me} minggu efektif (${sum.s2.jp} JP) | Total Setahun = ${sum.total.me} minggu efektif (${sum.total.jp} JP)`
   );
 }
 
@@ -1397,6 +1408,7 @@ function compareKaldikWithJp(rows, jpSem1Text, jpSem2Text) {
     target2,
     diff1: sum.s1.jp - target1,
     diff2: sum.s2.jp - target2,
+    isSynced: sum.s1.jp - target1 === 0 && sum.s2.jp - target2 === 0,
   };
 }
 
@@ -1881,6 +1893,9 @@ function SiPerangkatWorkspace() {
     } else {
       setPromesScope(newSemester === SEMESTER_GENAP ? "sem2" : "sem1");
     }
+    if (!editingJournalId && !isAnnualSemester(newSemester)) {
+      setJournalDraft((prev) => ({ ...prev, semester: newSemester }));
+    }
   }
 
   function buildProjectSnapshot(overrideSupervisi = null, overrideTemplate = null, overrideTpList = null) {
@@ -2109,7 +2124,7 @@ function SiPerangkatWorkspace() {
       );
       const sheetData = [
         ["TEMPLATE KALENDER PENDIDIKAN (KALDIK) — SIPERANGKAT AI"],
-        ["Sesuaikan angka lalu unggah kembali file ini ke tab Prota atau Promes."],
+        ["Sesuaikan angka lalu unggah kembali file ini ke tab TP, ATP, Prota, atau Promes."],
         [],
         [
           "Semester",
@@ -3191,6 +3206,16 @@ function SiPerangkatWorkspace() {
       .filter(Boolean)
       .join(" | ");
 
+    const kaldikFilter =
+      forTabId === "promes" && promesScope !== "both"
+        ? promesScope
+        : isAnnualSemester(semester)
+        ? "all"
+        : semester === SEMESTER_GENAP
+        ? "sem2"
+        : "sem1";
+    const kaldikSummaryPrompt = formatKaldikForPrompt(kaldikRows, kaldikFilter);
+
     return `
 IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Satuan Pendidikan: ${namaSekolah || "Satuan Pendidikan"}
@@ -3202,6 +3227,8 @@ IDENTITAS ADMINISTRATIF DOKUMEN & KURIKULUM:
 - Fase / Kelas / Semester: ${fase} / ${kelas} / ${semesterLabel}
 - Alokasi Waktu Aktif: ${alokasiDisplay}
 - Rincian JP per Semester: Semester 1 (Ganjil) = ${jpSemester1 || DEFAULT_JP_SEM_1} | Semester 2 (Genap) = ${jpSemester2 || DEFAULT_JP_SEM_2} (Format Pertemuan: ${durasiPertemuan || DEFAULT_FORMAT_PERTEMUAN})
+- Acuan Kalender Pendidikan (Kaldik) & Minggu Efektif (WAJIB DISINKRONKAN KE JP & PEMBAGIAN MATERI):
+${kaldikSummaryPrompt}
 - Ruang Lingkup Materi Semester 1 (Ganjil): ${lingkupSem1List.length > 0 ? lingkupSem1List.join("; ") : "Sesuai Capaian Pembelajaran Semester 1"}
 - Ruang Lingkup Materi Semester 2 (Genap): ${lingkupSem2List.length > 0 ? lingkupSem2List.join("; ") : "Sesuai Capaian Pembelajaran Semester 2"}
 - Level Kognitif Target Siswa SD (Taksonomi Bloom Revisi): ${selectedCognitiveLevels.join(", ")}
@@ -3340,7 +3367,10 @@ ${commonCtx}
      - Tujuan Pembelajaran (Ringkas, Dimulai Langsung KKO) — WAJIB ditulis ringkas-operasional dan kalimatnya LANGSUNG DIMULAI DARI KATA KERJA OPERASIONAL (KKO) di awal kalimat tanpa awalan "Peserta didik mampu/dapat..."
      - Dimensi Profil Lulusan & Fokus Pengalaman Belajar`;
 
-      return `${personaInstruksi}
+   return `${personaInstruksi}
+
+ATURAN SINKRONISASI KALDIK (TP):
+- Selaraskan pembagian bobot materi dan estimasi alokasi waktu tiap TP dengan jumlah minggu efektif & JP pada Kalender Pendidikan (Kaldik).
 
 SUSUN DOKUMEN LENGKAP: ANALISIS CAPAIAN PEMBELAJARAN & PERUMUSAN TUJUAN PEMBELAJARAN (TP)${annual ? " — PROGRAM TAHUNAN (SEMESTER 1 & 2)" : ""}
 Struktur Wajib:
@@ -3411,7 +3441,10 @@ ${matriksSectionInstruksi}
         : `
    - Hitung secara cermat dan cantumkan baris rekapitulasi <strong>Total Alokasi Waktu</strong> di baris paling bawah tabel yang tepat sama dengan ${alokasiDisplay}.`;
 
-      return `${personaInstruksi}
+   return `${personaInstruksi}
+
+ATURAN SINKRONISASI KALDIK (ATP):
+- Pastikan jumlah seluruh JP pada kolom Alokasi Waktu ATP tepat sama dengan Total JP Efektif pada Kaldik (Semester 1 & Semester 2).
 
 DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM ATP:
 ${tpRef}
@@ -4552,7 +4585,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={() => setShowSetupModal((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 shadow-2xs ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 shadow-sm ${
                 showSetupModal
                   ? "bg-indigo-600 text-white border-indigo-600"
                   : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200"
@@ -4612,7 +4645,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadCurrentWord}
-              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm transition"
             >
               <Download className="w-3.5 h-3.5" />
               Word (.docx)
@@ -4621,7 +4654,7 @@ ${rawTemplate.slice(0, 12000)}
             <button
               type="button"
               onClick={handleDownloadBundleWord}
-              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm transition"
               title="Gabungkan seluruh dokumen yang sudah disusun menjadi 1 file Word"
             >
               <Package className="w-3.5 h-3.5" />
@@ -4719,7 +4752,7 @@ ${rawTemplate.slice(0, 12000)}
       )}
 
       {/* === BAR RINGKASAN IDENTITAS & TOMBOL TAMPILKAN / SEMBUNYIKAN DASBOR === */}
-      <div className="bg-gradient-to-r from-indigo-50/90 via-fuchsia-50/60 to-teal-50/90 border-b border-indigo-200/70 px-4 py-2 shadow-2xs">
+      <div className="bg-gradient-to-r from-indigo-50/90 via-fuchsia-50/60 to-teal-50/90 border-b border-indigo-200/70 px-4 py-2 shadow-sm">
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
             <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
@@ -4731,6 +4764,22 @@ ${rawTemplate.slice(0, 12000)}
             <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
               {semester} • Sem 1: {jpSemester1} | Sem 2: {jpSemester2}
             </span>
+            {(() => {
+              const comp = compareKaldikWithJp(kaldikRows, jpSemester1, jpSemester2);
+              return (
+                <span
+                  className={`sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-bold ${
+                    comp.isSynced
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-900 border-amber-300"
+                  }`}
+                >
+                  {comp.isSynced
+                    ? `Kaldik Sinkron (${comp.sum.total.me} mgg)`
+                    : `Kaldik Belum Sinkron (S1: ${comp.sum.s1.jp} / S2: ${comp.sum.s2.jp} JP)`}
+                </span>
+              );
+            })()}
             {activeTpEntries.length > 0 && (
               <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
                 {activeTpEntries.length} TP Aktif
@@ -4741,7 +4790,7 @@ ${rawTemplate.slice(0, 12000)}
           <button
             type="button"
             onClick={() => setShowSetupModal((prev) => !prev)}
-            className="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition shrink-0"
+            className="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm transition shrink-0"
           >
             {showSetupModal ? (
               <>
@@ -4798,7 +4847,7 @@ ${rawTemplate.slice(0, 12000)}
 
           <div className="bg-gradient-to-r from-indigo-100/80 via-fuchsia-50/80 to-amber-100/75 border-b border-indigo-200/80 p-4 space-y-3">
             {activeTab === "tp" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-sm">
                 <span className="font-bold text-indigo-950">Standar Pemerintah (Permendikbudristek No. 12/2024 &amp; BSKAP Kemendikdasmen): </span>
                 {annualModeActive ? (
                   <>
@@ -4813,21 +4862,21 @@ ${rawTemplate.slice(0, 12000)}
             )}
 
             {activeTab === "atp" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-sm">
                 <span className="font-bold text-indigo-950">Standar Pemerintah (Permendikbudristek No. 16/2022 &amp; PPA): </span>
                 Terhubung otomatis ke seluruh daftar TP{annualModeActive ? ` (Semester 1 = ${jpSemester1} dan Semester 2 = ${jpSemester2} berurutan lengkap dengan rekapitulasi total JP per semester & setahun)` : " (baik hasil AI maupun TP Manual)"}. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen, &amp; Rekapitulasi JP.
               </div>
             )}
 
-            {(activeTab === "prota" || activeTab === "promes") && (() => {
+            {(activeTab === "tp" || activeTab === "atp" || activeTab === "prota" || activeTab === "promes") && (() => {
               const kaldikSum = summarizeKaldik(kaldikRows);
               return (
-                <div className="bg-white border border-teal-200 rounded-xl p-3 space-y-2.5 text-xs text-slate-700 shadow-2xs">
+                <div className="bg-white border border-teal-200 rounded-xl p-3 space-y-2.5 text-xs text-slate-700 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-extrabold text-teal-950 flex items-center gap-1.5">
                         <FileSpreadsheet className="w-4 h-4 text-teal-700" />
-                        Kalender Pendidikan (Kaldik) — Terintegrasi Prota &amp; Promes
+                        Kalender Pendidikan (Kaldik) — Terintegrasi TP, ATP, Prota &amp; Promes
                       </span>
                       <span className="text-[10.5px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 px-2 py-0.5 rounded-full">
                         Sem 1: {kaldikSum.s1.me} mgg efektif ({kaldikSum.s1.jp} JP)
@@ -4986,7 +5035,7 @@ ${rawTemplate.slice(0, 12000)}
 
             {/* === PEMBARUAN #5: INPUT TP MANUAL SEMESTER 1 & 2 KHUSUS TAB PROTA === */}
             {activeTab === "prota" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 text-xs text-slate-700 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 text-xs text-slate-700 shadow-sm">
                 <div>
                   <span className="font-bold text-indigo-950">
                     Program Tahunan (Prota — Permendikbudristek No. 16/2022 &amp; No. 12/2024):{" "}
@@ -5035,7 +5084,7 @@ ${rawTemplate.slice(0, 12000)}
             )}
 
             {activeTab === "promes" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2 text-xs text-slate-700 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2 text-xs text-slate-700 shadow-sm">
                 <div>
                   <span className="font-bold text-indigo-950">Program Semester (Promes): </span>
                   Pilih cakupan semester Promes yang ingin disusun (menggunakan alokasi <strong>{jpSemester1}</strong> untuk Semester 1 dan <strong>{jpSemester2}</strong> untuk Semester 2):
@@ -5080,7 +5129,7 @@ ${rawTemplate.slice(0, 12000)}
 
             {/* === PEMBARUAN #6: PENDEKATAN KKTP DENGAN DESKRIPSI FORMAT BERBEDA === */}
             {activeTab === "kktp" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2 text-xs shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2 text-xs shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-indigo-950">
                     Pendekatan Resmi KKTP (Permendikbudristek No. 21/2022):
@@ -5119,7 +5168,7 @@ ${rawTemplate.slice(0, 12000)}
 
             {/* === PEMBARUAN #7: INFO TAB 8 MATERI PEMBELAJARAN, GLOSARIUM & DAFTAR PUSTAKA === */}
             {activeTab === "materi" && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs text-slate-700 shadow-sm">
                 <span className="font-bold text-indigo-950">
                   Bahan Ajar &amp; Referensi Lengkap (Materi Pembelajaran + Glosarium + Daftar Pustaka):{" "}
                 </span>
@@ -5128,7 +5177,7 @@ ${rawTemplate.slice(0, 12000)}
             )}
 
             {activeTab === "jurnal" && (
-              <div className="bg-white border border-indigo-200/90 rounded-2xl p-4 space-y-3 shadow-2xs">
+              <div className="bg-white border border-indigo-200/90 rounded-2xl p-4 space-y-3 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm font-bold text-indigo-950">
@@ -5240,7 +5289,7 @@ ${rawTemplate.slice(0, 12000)}
                     />
                     <datalist id="journal-tp-options">
                       {(activeTpEntries || []).map((tp, idx) => (
-                        <option key={idx} value={tp.kode || `TP.${idx + 1}`}>
+                        <option key={idx} value={tp.code || `TP.${idx + 1}`}>
                           {tp.text || ""}
                         </option>
                       ))}
@@ -5430,7 +5479,7 @@ ${rawTemplate.slice(0, 12000)}
             )}
 
             {(activeTab === "rpm" || activeTab === "lkpd") && (
-              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 shadow-2xs">
+              <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 shadow-sm">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   <div className="md:col-span-1">
                     <div className="flex items-center justify-between gap-1 mb-1">
@@ -5637,7 +5686,7 @@ ${rawTemplate.slice(0, 12000)}
               </div>
             )}
 
-            <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 shadow-2xs">
+            <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold text-slate-800">
@@ -5745,7 +5794,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={() => setModeForCurrentTab("supervisi")}
                 className={`px-3 py-1 rounded-lg font-bold transition ${
                   currentDocMode === "supervisi"
-                    ? "bg-indigo-900 text-white shadow-2xs"
+                    ? "bg-indigo-900 text-white shadow-sm"
                     : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                 }`}
               >
@@ -5756,7 +5805,7 @@ ${rawTemplate.slice(0, 12000)}
                 onClick={() => setModeForCurrentTab("template")}
                 className={`px-3 py-1 rounded-lg font-bold transition ${
                   currentDocMode === "template"
-                    ? "bg-amber-600 text-white shadow-2xs"
+                    ? "bg-amber-600 text-white shadow-sm"
                     : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                 }`}
               >
@@ -5888,7 +5937,7 @@ ${rawTemplate.slice(0, 12000)}
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowSetupModal(false);
           }}
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-start justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-40 flex items-start justify-center p-3 sm:p-5 overflow-y-auto"
         >
           <div className="sipa-pop-in bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 rounded-2xl max-w-[1360px] w-full shadow-2xl border-2 border-indigo-200/80 my-auto flex flex-col max-h-[92vh]">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 bg-slate-50/90 rounded-t-2xl shrink-0">
@@ -5909,7 +5958,7 @@ ${rawTemplate.slice(0, 12000)}
                     setShowSetupModal(false);
                     notify("success", "Pengaturan identitas & kurikulum tersimpan.");
                   }}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition"
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-sm transition"
                 >
                   <Check className="w-3.5 h-3.5" />
                   Simpan &amp; Sembunyikan
@@ -5927,7 +5976,7 @@ ${rawTemplate.slice(0, 12000)}
 
             <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="space-y-4">
-                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-sm">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-indigo-600" />
               1. Identitas Satuan Pendidikan &amp; JP
@@ -6137,7 +6186,7 @@ ${rawTemplate.slice(0, 12000)}
           </section>
               </div>
               <div className="space-y-4">
-                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-sm">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-teal-600" />
               2. Capaian Pembelajaran (CP), Lingkup Materi &amp; Level Kognitif
@@ -6427,7 +6476,7 @@ ${rawTemplate.slice(0, 12000)}
                         onClick={() => toggleCognitiveLevel(lvl.code)}
                         className={`text-left p-2 rounded-lg border transition flex flex-col justify-between gap-1 ${
                           isSelected
-                            ? "bg-indigo-700 text-white border-indigo-700 shadow-2xs"
+                            ? "bg-indigo-700 text-white border-indigo-700 shadow-sm"
                             : "bg-white text-slate-800 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/60"
                         }`}
                       >
@@ -6489,7 +6538,7 @@ ${rawTemplate.slice(0, 12000)}
                                 onClick={() => toggleSdKko(kkoWord)}
                                 className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold transition ${
                                   checked
-                                    ? "bg-teal-700 text-white border-teal-700 shadow-2xs"
+                                    ? "bg-teal-700 text-white border-teal-700 shadow-sm"
                                     : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-teal-50 hover:border-teal-400"
                                 }`}
                               >
@@ -6534,7 +6583,7 @@ ${rawTemplate.slice(0, 12000)}
           </section>
               </div>
               <div className="space-y-4 flex flex-col justify-between">
-                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2 shadow-2xs">
+                <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2 shadow-sm">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-amber-500" />
               3. Dimensi Profil Lulusan (8 Dimensi Resmi)
@@ -6549,7 +6598,7 @@ ${rawTemplate.slice(0, 12000)}
                     onClick={() => toggleDimensi(dim)}
                     className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold transition ${
                       active
-                        ? "bg-indigo-900 text-white border-indigo-900 shadow-2xs"
+                        ? "bg-indigo-900 text-white border-indigo-900 shadow-sm"
                         : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
                     }`}
                   >
@@ -6581,7 +6630,7 @@ ${rawTemplate.slice(0, 12000)}
                   autoSaveCurrentProjectToLocal();
                   setShowSetupModal(false);
                 }}
-                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center gap-1.5 shadow-2xs"
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center gap-1.5 shadow-sm"
               >
                 <EyeOff className="w-3.5 h-3.5" />
                 Sembunyikan &amp; Fokus ke Lembar Kerja
@@ -6593,7 +6642,7 @@ ${rawTemplate.slice(0, 12000)}
 
       {/* === MODAL PENGATURAN & PRATINJAU CETAK COVER A4 (PEMBARUAN #3) === */}
       {showCoverModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-3xl w-full p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
@@ -6783,7 +6832,7 @@ ${rawTemplate.slice(0, 12000)}
 
       {/* === MODAL API KEY === */}
       {showKeyModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveApiKeys}
             className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 space-y-3"
@@ -6941,7 +6990,7 @@ ${rawTemplate.slice(0, 12000)}
 
       {/* === DRAWER PEKERJAAN TERSIMPAN === */}
       {showHistoryDrawer && (
-        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end">
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-50 flex justify-end">
           <div className="bg-white w-full max-w-md h-full p-5 shadow-2xl flex flex-col">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
