@@ -1310,6 +1310,75 @@ async function callAIWithFallback(prompt, config) {
 }
 
 
+
+const KALDIK_STORAGE_KEY = "siperangkat_kaldik_rows_v1";
+
+const DEFAULT_KALDIK_ROWS = Object.freeze([
+  { id: "k_jul", semester: "Semester 1 (Ganjil)", bulan: "Juli", jumlahMinggu: 4, mingguTidakEfektif: 2, keterangan: "Libur Akhir Tahun & MPLS", jpPerMinggu: 2 },
+  { id: "k_agu", semester: "Semester 1 (Ganjil)", bulan: "Agustus", jumlahMinggu: 4, mingguTidakEfektif: 0, keterangan: "", jpPerMinggu: 2 },
+  { id: "k_sep", semester: "Semester 1 (Ganjil)", bulan: "September", jumlahMinggu: 4, mingguTidakEfektif: 1, keterangan: "Sumatif Tengah Semester (STS)", jpPerMinggu: 2 },
+  { id: "k_okt", semester: "Semester 1 (Ganjil)", bulan: "Oktober", jumlahMinggu: 5, mingguTidakEfektif: 0, keterangan: "", jpPerMinggu: 2 },
+  { id: "k_nov", semester: "Semester 1 (Ganjil)", bulan: "November", jumlahMinggu: 4, mingguTidakEfektif: 0, keterangan: "", jpPerMinggu: 2 },
+  { id: "k_des", semester: "Semester 1 (Ganjil)", bulan: "Desember", jumlahMinggu: 4, mingguTidakEfektif: 2, keterangan: "SAS & Libur Semester 1", jpPerMinggu: 2 },
+  { id: "k_jan", semester: "Semester 2 (Genap)", bulan: "Januari", jumlahMinggu: 4, mingguTidakEfektif: 1, keterangan: "Awal Semester & Orientasi", jpPerMinggu: 2 },
+  { id: "k_feb", semester: "Semester 2 (Genap)", bulan: "Februari", jumlahMinggu: 4, mingguTidakEfektif: 0, keterangan: "", jpPerMinggu: 2 },
+  { id: "k_mar", semester: "Semester 2 (Genap)", bulan: "Maret", jumlahMinggu: 4, mingguTidakEfektif: 1, keterangan: "STS & Libur Awal Puasa/Idul Fitri", jpPerMinggu: 2 },
+  { id: "k_apr", semester: "Semester 2 (Genap)", bulan: "April", jumlahMinggu: 5, mingguTidakEfektif: 1, keterangan: "Libur Hari Raya / Jeda Tengah Semester", jpPerMinggu: 2 },
+  { id: "k_mei", semester: "Semester 2 (Genap)", bulan: "Mei", jumlahMinggu: 4, mingguTidakEfektif: 0, keterangan: "", jpPerMinggu: 2 },
+  { id: "k_jun", semester: "Semester 2 (Genap)", bulan: "Juni", jumlahMinggu: 4, mingguTidakEfektif: 2, keterangan: "SAT/UKK, Rapor & Libur Kenaikan Kelas", jpPerMinggu: 2 },
+]);
+
+function cloneDefaultKaldikRows() {
+  return DEFAULT_KALDIK_ROWS.map((r) => ({ ...r }));
+}
+
+function summarizeKaldik(rows) {
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const calc = (list) =>
+    list.reduce(
+      (acc, r) => {
+        const jm = Math.max(0, Number(r.jumlahMinggu) || 0);
+        const mte = Math.max(0, Number(r.mingguTidakEfektif) || 0);
+        const me = Math.max(0, jm - mte);
+        const jpm = Math.max(0, Number(r.jpPerMinggu) || 0);
+        acc.jm += jm;
+        acc.mte += mte;
+        acc.me += me;
+        acc.jp += me * jpm;
+        return acc;
+      },
+      { jm: 0, mte: 0, me: 0, jp: 0 }
+    );
+  const s1 = calc(safeRows.filter((r) => String(r.semester || "").includes("1")));
+  const s2 = calc(safeRows.filter((r) => String(r.semester || "").includes("2")));
+  return {
+    s1,
+    s2,
+    total: { jm: s1.jm + s2.jm, mte: s1.mte + s2.mte, me: s1.me + s2.me, jp: s1.jp + s2.jp },
+  };
+}
+
+function formatKaldikForPrompt(rows, filterSem = "all") {
+  const safeRows = (Array.isArray(rows) ? rows : []).filter((r) => {
+    if (filterSem === "sem1") return String(r.semester || "").includes("1");
+    if (filterSem === "sem2") return String(r.semester || "").includes("2");
+    return true;
+  });
+  const lines = safeRows.map((r) => {
+    const jm = Math.max(0, Number(r.jumlahMinggu) || 0);
+    const mte = Math.max(0, Number(r.mingguTidakEfektif) || 0);
+    const me = Math.max(0, jm - mte);
+    const jpm = Math.max(0, Number(r.jpPerMinggu) || 0);
+    const jpTot = me * jpm;
+    return `- ${r.semester} | ${r.bulan}: ${jm} minggu total, ${mte} tdk efektif (${r.keterangan || "-"}), ${me} minggu efektif, ${jpm} JP/minggu => ${jpTot} JP efektif`;
+  });
+  const sum = summarizeKaldik(rows);
+  return (
+    lines.join("\n") +
+    `\nRINGKASAN KALDIK: Sem 1 = ${sum.s1.me} minggu efektif (${sum.s1.jp} JP) | Sem 2 = ${sum.s2.me} minggu efektif (${sum.s2.jp} JP) | Total Setahun = ${sum.total.me} minggu efektif (${sum.total.jp} JP)`
+  );
+}
+
 const JOURNAL_STORAGE_KEY = "siperangkat_journal_entries_v1";
 
 const EMPTY_JOURNAL_ENTRY = (defaultSemester = "Semester 1 (Ganjil)") => ({
@@ -1505,6 +1574,20 @@ function SiPerangkatWorkspace() {
   const [journalDraft, setJournalDraft] = useState(() => EMPTY_JOURNAL_ENTRY());
   const [editingJournalId, setEditingJournalId] = useState(null);
   const [journalFilterSemester, setJournalFilterSemester] = useState("Semua");
+  const [kaldikRows, setKaldikRows] = useState(() => {
+    try {
+      const raw = safeLocalGet(KALDIK_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Gunakan default
+    }
+    return cloneDefaultKaldikRows();
+  });
+  const [showKaldikPanel, setShowKaldikPanel] = useState(false);
+  const kaldikFileInputRef = useRef(null);
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
   const [namaSekolah, setNamaSekolah] = useState("");
@@ -1575,6 +1658,7 @@ function SiPerangkatWorkspace() {
     rpm: "supervisi",
     lkpd: "supervisi",
     materi: "supervisi",
+    jurnal: "supervisi",
   }));
 
   const [schoolTemplates, setSchoolTemplates] = useState(EMPTY_TEMPLATES);
@@ -1947,6 +2031,164 @@ function SiPerangkatWorkspace() {
 
     setShowHistoryDrawer(false);
     notify("success", `Pekerjaan "${proj.title}" berhasil dibuka kembali!`);
+  }
+
+  useEffect(() => {
+    try {
+      safeLocalSet(KALDIK_STORAGE_KEY, JSON.stringify(kaldikRows));
+    } catch {
+      // Abaikan
+    }
+  }, [kaldikRows]);
+
+  function handleUpdateKaldikRow(id, field, value) {
+    setKaldikRows((prev) =>
+      prev.map((row) =>
+        row.id === id
+          ? {
+              ...row,
+              [field]:
+                field === "jumlahMinggu" || field === "mingguTidakEfektif" || field === "jpPerMinggu"
+                  ? Math.max(0, Number(value) || 0)
+                  : value,
+            }
+          : row
+      )
+    );
+  }
+
+  function handleApplyKaldikToJp() {
+    const sum = summarizeKaldik(kaldikRows);
+    setJpSemester1(`${sum.s1.jp} JP`);
+    setJpSemester2(`${sum.s2.jp} JP`);
+    notify(
+      "success",
+      `Alokasi JP otomatis disinkronkan dari Kaldik: Sem 1 = ${sum.s1.jp} JP (${sum.s1.me} mgg efektif), Sem 2 = ${sum.s2.jp} JP (${sum.s2.me} mgg efektif).`
+    );
+  }
+
+  async function handleDownloadKaldikTemplate() {
+    try {
+      notify("info", "Menyiapkan file template Excel Kaldik (.xlsx)...");
+      const XLSX = await loadExternalScript(
+        "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+        () => window.XLSX
+      );
+      const sheetData = [
+        ["TEMPLATE KALENDER PENDIDIKAN (KALDIK) — SIPERANGKAT AI"],
+        ["Sesuaikan angka lalu unggah kembali file ini ke tab Prota atau Promes."],
+        [],
+        [
+          "Semester",
+          "Bulan",
+          "Jumlah Minggu",
+          "Minggu Tidak Efektif",
+          "Keterangan Tidak Efektif",
+          "Minggu Efektif",
+          "JP Per Minggu",
+          "Total JP Efektif",
+        ],
+        ...kaldikRows.map((r) => {
+          const jm = Math.max(0, Number(r.jumlahMinggu) || 0);
+          const mte = Math.max(0, Number(r.mingguTidakEfektif) || 0);
+          const me = Math.max(0, jm - mte);
+          const jpm = Math.max(0, Number(r.jpPerMinggu) || 0);
+          return [r.semester, r.bulan, jm, mte, r.keterangan || "", me, jpm, me * jpm];
+        }),
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(sheetData);
+      ws["!cols"] = [
+        { wch: 24 },
+        { wch: 14 },
+        { wch: 15 },
+        { wch: 20 },
+        { wch: 36 },
+        { wch: 15 },
+        { wch: 14 },
+        { wch: 16 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Kaldik");
+      XLSX.writeFile(wb, "Template_Kalender_Pendidikan_Kaldik.xlsx");
+      notify("success", "File Excel Template_Kalender_Pendidikan_Kaldik.xlsx berhasil diunduh!");
+    } catch (err) {
+      notify("error", `Gagal membuat file Excel Kaldik: ${err.message}`);
+    }
+  }
+
+  async function handleKaldikFileUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      notify("info", `Membaca file Kaldik "${file.name}"...`);
+      const XLSX = await loadExternalScript(
+        "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+        () => window.XLSX
+      );
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const sheetName = wb.SheetNames.includes("Kaldik") ? "Kaldik" : wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(10, rows.length); i++) {
+        const line = (rows[i] || []).map((c) => String(c || "").toLowerCase());
+        if (line.some((c) => c.includes("bulan")) && line.some((c) => c.includes("minggu"))) {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx === -1) {
+        notify("error", "Format header Excel tidak dikenali. Gunakan Template Excel Kaldik yang disediakan.");
+        return;
+      }
+
+      const headers = rows[headerIdx].map((c) => String(c || "").toLowerCase());
+      const iSem = headers.findIndex((h) => h.includes("semester"));
+      const iBln = headers.findIndex((h) => h.includes("bulan"));
+      const iJm = headers.findIndex((h) => h.includes("jumlah minggu"));
+      const iMte = headers.findIndex((h) => h.includes("tidak efektif") && !h.includes("keterangan"));
+      const iKet = headers.findIndex((h) => h.includes("keterangan"));
+      const iJpm = headers.findIndex((h) => h.includes("jp per minggu") || h.includes("jp/minggu"));
+
+      const parsedRows = [];
+      for (let r = headerIdx + 1; r < rows.length; r++) {
+        const row = rows[r] || [];
+        const bulanRaw = String(iBln >= 0 ? row[iBln] : "").trim();
+        const semRaw = String(iSem >= 0 ? row[iSem] : "").trim();
+        if (!bulanRaw || /total|subtotal/i.test(bulanRaw) || /total|subtotal/i.test(semRaw)) continue;
+        parsedRows.push({
+          id: `k_imp_${r}_${Math.random().toString(36).slice(2, 5)}`,
+          semester: String(semRaw).includes("2") || /jan|feb|mar|apr|mei|jun/i.test(bulanRaw)
+            ? "Semester 2 (Genap)"
+            : "Semester 1 (Ganjil)",
+          bulan: bulanRaw,
+          jumlahMinggu: Math.max(0, Number(iJm >= 0 ? row[iJm] : 4) || 0),
+          mingguTidakEfektif: Math.max(0, Number(iMte >= 0 ? row[iMte] : 0) || 0),
+          keterangan: String(iKet >= 0 ? row[iKet] : "").trim(),
+          jpPerMinggu: Math.max(0, Number(iJpm >= 0 ? row[iJpm] : 2) || 0),
+        });
+      }
+
+      if (parsedRows.length === 0) {
+        notify("error", "Tidak ada baris data bulan yang valid di dalam file Excel Kaldik.");
+        return;
+      }
+
+      setKaldikRows(parsedRows);
+      const sum = summarizeKaldik(parsedRows);
+      setJpSemester1(`${sum.s1.jp} JP`);
+      setJpSemester2(`${sum.s2.jp} JP`);
+      notify(
+        "success",
+        `Berhasil mengimpor ${parsedRows.length} bulan Kaldik dari "${file.name}". JP otomatis tersinkron: Sem 1 = ${sum.s1.jp} JP, Sem 2 = ${sum.s2.jp} JP.`
+      );
+    } catch (err) {
+      notify("error", `Gagal membaca file Excel Kaldik: ${err.message}`);
+    } finally {
+      e.target.value = "";
+    }
   }
 
   function handleDeleteLocalProject(id) {
@@ -3243,6 +3485,9 @@ Struktur Wajib:
 
       return `${personaInstruksi}
 
+DATA KALENDER PENDIDIKAN (KALDIK) RESMI SEKOLAH (WAJIB DIGUNAKAN UNTUK TABEL MINGGU EFEKTIF & ALOKASI JP):
+${formatKaldikForPrompt(kaldikRows, "all")}
+
 DAFTAR TP ACUAN UNTUK PROTA (SEMESTER 1 & SEMESTER 2):
 ${tpRef}
 KONTEKS ATP SEBELUMNYA (JIKA ADA): ${atpContext || "Selaraskan urutan dan alokasi JP tiap TP"}
@@ -3335,6 +3580,9 @@ Struktur Wajib:
 
         return `${personaInstruksi}
 
+DATA KALENDER PENDIDIKAN (KALDIK) RESMI SEKOLAH (WAJIB DIGUNAKAN UNTUK TABEL MINGGU EFEKTIF & SEBARAN BULAN):
+${formatKaldikForPrompt(kaldikRows, "all")}
+
 DAFTAR TP SEMESTER 1 (GANJIL — JULI–DESEMBER | ALOKASI ${jpSemester1}):
 ${tpSem1Ref}
 
@@ -3415,6 +3663,9 @@ Struktur Wajib:
         : "Juli, Agustus, September, Oktober, November, Desember";
 
       return `${personaInstruksi}
+
+DATA KALENDER PENDIDIKAN (KALDIK) RESMI SEKOLAH (WAJIB DIGUNAKAN):
+${formatKaldikForPrompt(kaldikRows, isGenap ? "sem2" : "sem1")}
 
 DAFTAR TP ACUAN YANG WAJIB MASUK SEMUA KE DALAM PROMES (${targetSemLabel}):
 ${tpRef}
@@ -4470,7 +4721,7 @@ ${rawTemplate.slice(0, 12000)}
       </div>
 
       <div className="flex-1 max-w-[1480px] w-full mx-auto flex flex-col">
-        {/* === AREA UTAMA KANAN (8 TAB + KONTROL + EDITOR) === */}
+        {/* === AREA UTAMA KANAN (9 TAB + KONTROL + EDITOR) === */}
         <main className="flex flex-col min-w-0">
           <div className="bg-gradient-to-r from-white via-indigo-50/50 to-pink-50/50 border-b border-indigo-200/80 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -4503,7 +4754,7 @@ ${rawTemplate.slice(0, 12000)}
               })}
             </div>
             <div className="text-[11px] font-bold text-indigo-900 pb-2">
-              8 Dokumen Terintegrasi (TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi)
+              9 Dokumen Terintegrasi (TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi → Jurnal)
             </div>
           </div>
 
@@ -4529,6 +4780,155 @@ ${rawTemplate.slice(0, 12000)}
                 Terhubung otomatis ke seluruh daftar TP{annualModeActive ? ` (Semester 1 = ${jpSemester1} dan Semester 2 = ${jpSemester2} berurutan lengkap dengan rekapitulasi total JP per semester & setahun)` : " (baik hasil AI maupun TP Manual)"}. Memuat Rasional Alur, Matriks ATP (<em>Memahami–Mengaplikasikan–Merefleksikan</em>), Rencana Asesmen, &amp; Rekapitulasi JP.
               </div>
             )}
+
+            {(activeTab === "prota" || activeTab === "promes") && (() => {
+              const kaldikSum = summarizeKaldik(kaldikRows);
+              return (
+                <div className="bg-white border border-teal-200 rounded-xl p-3 space-y-2.5 text-xs text-slate-700 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-teal-950 flex items-center gap-1.5">
+                        <FileSpreadsheet className="w-4 h-4 text-teal-700" />
+                        Kalender Pendidikan (Kaldik) — Terintegrasi Prota &amp; Promes
+                      </span>
+                      <span className="text-[10.5px] font-bold bg-indigo-50 text-indigo-900 border border-indigo-200 px-2 py-0.5 rounded-full">
+                        Sem 1: {kaldikSum.s1.me} mgg efektif ({kaldikSum.s1.jp} JP)
+                      </span>
+                      <span className="text-[10.5px] font-bold bg-violet-50 text-violet-900 border border-violet-200 px-2 py-0.5 rounded-full">
+                        Sem 2: {kaldikSum.s2.me} mgg efektif ({kaldikSum.s2.jp} JP)
+                      </span>
+                      <span className="text-[10.5px] font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        Total: {kaldikSum.total.me} mgg ({kaldikSum.total.jp} JP)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        ref={kaldikFileInputRef}
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleKaldikFileUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => kaldikFileInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold text-[11px] flex items-center gap-1"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Unggah Excel Kaldik
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadKaldikTemplate}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-[11px] flex items-center gap-1"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Template Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleApplyKaldikToJp}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-[11px]"
+                      >
+                        Sinkronkan ke JP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowKaldikPanel((v) => !v)}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold text-[11px]"
+                      >
+                        {showKaldikPanel ? "Tutup Tabel" : "Edit Manual"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showKaldikPanel && (
+                    <div className="space-y-2 pt-1">
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full text-[11px] border-collapse">
+                          <thead className="bg-slate-100 text-slate-800">
+                            <tr>
+                              <th className="p-1.5 border-b border-slate-200 text-left">Semester</th>
+                              <th className="p-1.5 border-b border-slate-200 text-left">Bulan</th>
+                              <th className="p-1.5 border-b border-slate-200 text-center w-20">Jml Mgg</th>
+                              <th className="p-1.5 border-b border-slate-200 text-center w-20">Tdk Efektif</th>
+                              <th className="p-1.5 border-b border-slate-200 text-left">Keterangan Tidak Efektif</th>
+                              <th className="p-1.5 border-b border-slate-200 text-center w-16">Efektif</th>
+                              <th className="p-1.5 border-b border-slate-200 text-center w-20">JP/Mgg</th>
+                              <th className="p-1.5 border-b border-slate-200 text-center w-20">Total JP</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {kaldikRows.map((row) => {
+                              const me = Math.max(0, (Number(row.jumlahMinggu) || 0) - (Number(row.mingguTidakEfektif) || 0));
+                              const totJp = me * (Number(row.jpPerMinggu) || 0);
+                              return (
+                                <tr key={row.id} className="border-b border-slate-100 hover:bg-slate-50">
+                                  <td className="p-1.5 whitespace-nowrap font-semibold text-slate-600">
+                                    {String(row.semester).includes("2") ? "Sem 2" : "Sem 1"}
+                                  </td>
+                                  <td className="p-1.5 font-bold text-slate-800">{row.bulan}</td>
+                                  <td className="p-1 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={row.jumlahMinggu}
+                                      onChange={(e) => handleUpdateKaldikRow(row.id, "jumlahMinggu", e.target.value)}
+                                      className="w-14 px-1.5 py-0.5 border border-slate-300 rounded text-center bg-white"
+                                    />
+                                  </td>
+                                  <td className="p-1 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={row.mingguTidakEfektif}
+                                      onChange={(e) => handleUpdateKaldikRow(row.id, "mingguTidakEfektif", e.target.value)}
+                                      className="w-14 px-1.5 py-0.5 border border-slate-300 rounded text-center bg-white"
+                                    />
+                                  </td>
+                                  <td className="p-1">
+                                    <input
+                                      type="text"
+                                      value={row.keterangan}
+                                      onChange={(e) => handleUpdateKaldikRow(row.id, "keterangan", e.target.value)}
+                                      placeholder="mis. MPLS / STS / SAS / Libur"
+                                      className="w-full px-2 py-0.5 border border-slate-300 rounded bg-white"
+                                    />
+                                  </td>
+                                  <td className="p-1.5 text-center font-bold text-teal-800">{me}</td>
+                                  <td className="p-1 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={row.jpPerMinggu}
+                                      onChange={(e) => handleUpdateKaldikRow(row.id, "jpPerMinggu", e.target.value)}
+                                      className="w-14 px-1.5 py-0.5 border border-slate-300 rounded text-center bg-white"
+                                    />
+                                  </td>
+                                  <td className="p-1.5 text-center font-extrabold text-indigo-900">{totJp}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKaldikRows(cloneDefaultKaldikRows());
+                            notify("info", "Data Kalender Pendidikan dikembalikan ke nilai default.");
+                          }}
+                          className="text-[11px] font-semibold text-rose-700 hover:underline"
+                        >
+                          Reset Kaldik ke Default
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* === PEMBARUAN #5: INPUT TP MANUAL SEMESTER 1 & 2 KHUSUS TAB PROTA === */}
             {activeTab === "prota" && (
@@ -4705,9 +5105,9 @@ ${rawTemplate.slice(0, 12000)}
                           nipGuru,
                           namaKepsek,
                           nipKepsek,
-                          mapel,
+                          mapel: mataPelajaran,
                           kelas,
-                          tahunAjaran,
+                          tahunAjaran: tahunPelajaran,
                           filterSemester: journalFilterSemester,
                         });
                         setSupervisiDocs((prev) => ({ ...prev, jurnal: html }));
