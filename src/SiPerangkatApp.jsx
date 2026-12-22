@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth,
@@ -1997,6 +1997,10 @@ function SiPerangkatWorkspace() {
     [activeTpEntries]
   );
 
+  const notify = useCallback((type, text) => {
+    setStatusMsg({ type, text });
+  }, []);
+
   const kaldikResult = React.useMemo(
     () =>
       calculateKaldik({
@@ -2008,25 +2012,6 @@ function SiPerangkatWorkspace() {
       }),
     [tahunPelajaran, kaldikDaysPerWeek, kaldikEvents, kaldikJpPerWeek, kaldikCrossMonthMode]
   );
-
-  function handleAddKaldikEvent(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    const title = (kaldikDraftEvent.title || "").trim();
-    if (!title || !kaldikDraftEvent.startDate || !kaldikDraftEvent.endDate) {
-      notify("error", "Lengkapi nama kegiatan, tanggal mulai, dan tanggal selesai.");
-      return;
-    }
-    if (kaldikDraftEvent.endDate < kaldikDraftEvent.startDate) {
-      notify("error", "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
-      return;
-    }
-    setKaldikEvents((prev) => [
-      ...prev,
-      { ...kaldikDraftEvent, id: `ev_${Date.now()}`, title },
-    ]);
-    setKaldikDraftEvent((prev) => ({ ...prev, title: "" }));
-    notify("success", `Kegiatan "${title}" ditambahkan ke Kalender Pendidikan.`);
-  }
 
   function handleRemoveKaldikEvent(id) {
     setKaldikEvents((prev) => prev.filter((ev) => ev.id !== id));
@@ -2605,8 +2590,9 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
   }, []);
 
   useEffect(() => {
-    try {
-      const lightweightSupervisi = {
+    const timer = setTimeout(() => {
+      try {
+        const lightweightSupervisi = {
         ...supervisiDocs,
         lkpd: stripHeavyBase64ForStorage(supervisiDocs.lkpd),
       };
@@ -2678,9 +2664,11 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
           modeGambar3d,
         })
       );
-    } catch {
-      // Abaikan bila quota penuh
-    }
+      } catch {
+        // Abaikan bila quota penuh
+      }
+    }, 600);
+    return () => clearTimeout(timer);
   }, [
     namaSekolah,
     kotaSekolah,
@@ -2758,9 +2746,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showSetupModal]);
 
-  function notify(type, text) {
-    setStatusMsg({ type, text });
-  }
+
 
   async function handleLoginGoogle() {
     if (!hasFirebaseConfig || !auth || !googleProvider) {
@@ -2849,7 +2835,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
-    setActiveTab("tp");
+    setActiveTab("kaldik");
     setFeedbackRevisi("");
     setShowSetupModal(true);
     notify(
