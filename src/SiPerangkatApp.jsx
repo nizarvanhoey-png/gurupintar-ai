@@ -55,6 +55,10 @@ import {
   SlidersHorizontal,
   Eye,
   EyeOff,
+  Moon,
+  Sun,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -265,6 +269,19 @@ const DOC_TABS = Object.freeze([
     icon: BookMarked,
   },
 ]);
+
+
+const TAB_ACCENT_META = Object.freeze({
+  kaldik: { pill: "bg-sky-50 text-sky-800 border-sky-200", active: "bg-sky-600 text-white shadow-sm", dot: "bg-sky-500", bar: "border-t-sky-500" },
+  tp: { pill: "bg-indigo-50 text-indigo-800 border-indigo-200", active: "bg-indigo-600 text-white shadow-sm", dot: "bg-indigo-500", bar: "border-t-indigo-500" },
+  atp: { pill: "bg-violet-50 text-violet-800 border-violet-200", active: "bg-violet-600 text-white shadow-sm", dot: "bg-violet-500", bar: "border-t-violet-500" },
+  prota: { pill: "bg-emerald-50 text-emerald-800 border-emerald-200", active: "bg-emerald-600 text-white shadow-sm", dot: "bg-emerald-500", bar: "border-t-emerald-500" },
+  promes: { pill: "bg-teal-50 text-teal-800 border-teal-200", active: "bg-teal-600 text-white shadow-sm", dot: "bg-teal-500", bar: "border-t-teal-500" },
+  kktp: { pill: "bg-amber-50 text-amber-800 border-amber-200", active: "bg-amber-600 text-white shadow-sm", dot: "bg-amber-500", bar: "border-t-amber-500" },
+  rpm: { pill: "bg-rose-50 text-rose-800 border-rose-200", active: "bg-rose-600 text-white shadow-sm", dot: "bg-rose-500", bar: "border-t-rose-500" },
+  lkpd: { pill: "bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200", active: "bg-fuchsia-600 text-white shadow-sm", dot: "bg-fuchsia-500", bar: "border-t-fuchsia-500" },
+  materi: { pill: "bg-cyan-50 text-cyan-800 border-cyan-200", active: "bg-cyan-600 text-white shadow-sm", dot: "bg-cyan-500", bar: "border-t-cyan-500" },
+});
 
 const EMPTY_DOCS = () => ({
   kaldik: "",
@@ -1712,6 +1729,8 @@ function SiPerangkatWorkspace() {
   const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [darkChrome, setDarkChrome] = useState(() => safeLocalGet("siperangkat_dark_chrome") === "1");
+  const [bentoOpen, setBentoOpen] = useState(() => safeLocalGet("siperangkat_bento_open") !== "0");
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
   const [namaSekolah, setNamaSekolah] = useState("");
@@ -2415,6 +2434,11 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setLocalProjects((prev) => prev.filter((p) => p.id !== id));
     notify("info", "Pekerjaan tersimpan telah dihapus.");
   }
+
+  useEffect(() => {
+    safeLocalSet("siperangkat_dark_chrome", darkChrome ? "1" : "0");
+    safeLocalSet("siperangkat_bento_open", bentoOpen ? "1" : "0");
+  }, [darkChrome, bentoOpen]);
 
   useEffect(() => {
     try {
@@ -4668,9 +4692,9 @@ ${rawTemplate.slice(0, 12000)}
       : selectedCognitiveLevels.join(", ");
 
   return (
-    <div className="min-h-screen sipa-colorful-bg text-slate-900 flex flex-col">
+    <div className={`min-h-screen flex flex-col transition-colors duration-200 ${darkChrome ? "sipa-dark-chrome text-slate-100" : "sipa-colorful-bg text-slate-900"}`}>
       {/* === HEADER MODERN & FRESH (TAHAP 4) === */}
-      <header className="sipa-header-gradient text-slate-900 px-4 py-3 border-b-2 border-indigo-200/80 shadow-sm sticky top-0 z-30">
+      <header className={`px-4 py-3 border-b shadow-sm sticky top-0 z-30 transition-colors ${darkChrome ? "bg-slate-900/95 border-slate-700/80 text-slate-100" : "sipa-header-gradient border-indigo-200/80 text-slate-900"}`}>
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {isEditingHeader ? (
             <div className="flex flex-wrap items-center gap-2 bg-indigo-50/80 p-2 rounded-xl border border-indigo-200 flex-1 min-w-[280px]">
@@ -4719,7 +4743,7 @@ ${rawTemplate.slice(0, 12000)}
                   <h1
                     onClick={() => setIsEditingHeader(true)}
                     title="Klik untuk mengedit judul dashboard atas"
-                    className="text-base font-extrabold text-slate-900 tracking-tight leading-tight cursor-pointer hover:underline decoration-indigo-500"
+                    className={`text-base font-extrabold tracking-tight leading-tight cursor-pointer hover:underline decoration-indigo-500 ${darkChrome ? "text-white" : "text-slate-900"}`}
                   >
                     {appTitle}
                   </h1>
@@ -4734,7 +4758,7 @@ ${rawTemplate.slice(0, 12000)}
                 </div>
                 <p
                   onClick={() => setIsEditingHeader(true)}
-                  className="text-[11px] text-slate-500 cursor-pointer"
+                  className={`text-[11px] cursor-pointer ${darkChrome ? "text-slate-400" : "text-slate-500"}`}
                 >
                   {appSubtitle}
                 </p>
@@ -4743,6 +4767,20 @@ ${rawTemplate.slice(0, 12000)}
           )}
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDarkChrome((prev) => !prev)}
+              className={`sipa-btn-fun px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+                darkChrome
+                  ? "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-600"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+              title="Ubah tema area kerja (kertas dokumen tetap putih agar akurat saat dicetak)"
+            >
+              {darkChrome ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {darkChrome ? "Terang" : "Gelap"}
+            </button>
+
             <button
               type="button"
               onClick={() => setShowSetupModal((prev) => !prev)}
@@ -4912,50 +4950,107 @@ ${rawTemplate.slice(0, 12000)}
         </div>
       )}
 
-      {/* === BAR RINGKASAN IDENTITAS & TOMBOL TAMPILKAN / SEMBUNYIKAN DASBOR === */}
-      <div className="bg-gradient-to-r from-indigo-50/90 via-fuchsia-50/60 to-teal-50/90 border-b border-indigo-200/70 px-4 py-2 shadow-2xs">
-        <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
-            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold">
-              {namaSekolah.trim() || "Satuan Pendidikan Belum Diisi"}
-            </span>
-            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-semibold">
-              {mataPelajaran.trim() || "Mata Pelajaran"} • {fase} ({kelas})
-            </span>
-            <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-900 border border-teal-200 font-semibold">
-              {semester} • Sem 1: {jpSemester1} | Sem 2: {jpSemester2}
-            </span>
-            {activeTpEntries.length > 0 && (
-              <span className="sipa-pill-fun inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                {activeTpEntries.length} TP Aktif
+      {/* === COLLAPSIBLE BENTO DASHBOARD (RINGKASAN STATUS & PROGRES) === */}
+      <div className={`border-b px-4 py-2 transition-colors ${darkChrome ? "bg-slate-900/70 border-slate-800" : "bg-white/75 border-indigo-100"}`}>
+        <div className="max-w-[1480px] mx-auto space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBentoOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold border transition ${
+                  darkChrome
+                    ? "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
+                    : "bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200"
+                }`}
+              >
+                {bentoOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                Ringkasan Bento ({completedCount}/{DOC_TABS.length})
+              </button>
+              <span className={`text-[11px] font-medium ${darkChrome ? "text-slate-400" : "text-slate-600"}`}>
+                {namaSekolah.trim() || "Satuan Pendidikan"} • {mataPelajaran.trim() || "Mata Pelajaran"} ({kelas})
               </span>
-            )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSetupModal((prev) => !prev)}
+              className="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition shrink-0"
+            >
+              {showSetupModal ? (
+                <>
+                  <EyeOff className="w-3.5 h-3.5" />
+                  Sembunyikan Pengaturan
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5" />
+                  Edit Data &amp; Identitas
+                </>
+              )}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowSetupModal((prev) => !prev)}
-            className="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 shadow-2xs transition shrink-0"
-          >
-            {showSetupModal ? (
-              <>
-                <EyeOff className="w-3.5 h-3.5" />
-                Sembunyikan Pengaturan
-              </>
-            ) : (
-              <>
-                <Eye className="w-3.5 h-3.5" />
-                Tampilkan Pengaturan &amp; Identitas
-              </>
-            )}
-          </button>
+          {bentoOpen && (
+            <div className="sipa-pop-in grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 pb-1">
+              <div className={`rounded-xl border p-2.5 ${darkChrome ? "bg-slate-800/90 border-slate-700" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+                <div className={`text-[10px] font-bold uppercase tracking-wide ${darkChrome ? "text-indigo-300" : "text-indigo-700"}`}>
+                  Identitas &amp; Fase
+                </div>
+                <div className={`text-xs font-extrabold truncate mt-0.5 ${darkChrome ? "text-white" : "text-slate-900"}`}>
+                  {namaSekolah.trim() || "Belum Diisi"}
+                </div>
+                <div className={`text-[10.5px] truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
+                  {mataPelajaran.trim() || "Mata Pelajaran"} • {fase}
+                </div>
+              </div>
+
+              <div className={`rounded-xl border p-2.5 ${darkChrome ? "bg-slate-800/90 border-slate-700" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+                <div className={`text-[10px] font-bold uppercase tracking-wide ${darkChrome ? "text-teal-300" : "text-teal-700"}`}>
+                  Alokasi JP Aktif
+                </div>
+                <div className={`text-xs font-extrabold mt-0.5 ${darkChrome ? "text-white" : "text-slate-900"}`}>
+                  Sem 1: {jpSemester1} | Sem 2: {jpSemester2}
+                </div>
+                <div className={`text-[10.5px] truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
+                  {semester}
+                </div>
+              </div>
+
+              <div className={`rounded-xl border p-2.5 ${darkChrome ? "bg-slate-800/90 border-slate-700" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+                <div className={`text-[10px] font-bold uppercase tracking-wide ${darkChrome ? "text-emerald-300" : "text-emerald-700"}`}>
+                  Progres Paket ({Math.round((completedCount / DOC_TABS.length) * 100)}%)
+                </div>
+                <div className={`text-xs font-extrabold mt-0.5 ${darkChrome ? "text-white" : "text-slate-900"}`}>
+                  {completedCount} dari {DOC_TABS.length} Dokumen Siap
+                </div>
+                <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mt-1.5 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-300"
+                    style={{ width: `${Math.round((completedCount / DOC_TABS.length) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className={`rounded-xl border p-2.5 ${darkChrome ? "bg-slate-800/90 border-slate-700" : "bg-white border-slate-200/90 shadow-2xs"}`}>
+                <div className={`text-[10px] font-bold uppercase tracking-wide ${darkChrome ? "text-amber-300" : "text-amber-700"}`}>
+                  Tujuan Pembelajaran &amp; AI
+                </div>
+                <div className={`text-xs font-extrabold mt-0.5 ${darkChrome ? "text-white" : "text-slate-900"}`}>
+                  {activeTpEntries.length} TP Aktif • {activeKeyCount > 0 ? `${activeKeyCount} API Aktif` : "Belum Ada API"}
+                </div>
+                <div className={`text-[10.5px] truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
+                  Level: {activeLevelBadgeText}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex-1 max-w-[1480px] w-full mx-auto flex flex-col">
         {/* === AREA UTAMA KANAN (8 TAB + KONTROL + EDITOR) === */}
         <main className="flex flex-col min-w-0">
-          <div className="bg-gradient-to-r from-white via-indigo-50/50 to-pink-50/50 border-b border-indigo-200/80 px-4 pt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className={`border-b px-4 pt-2.5 pb-1.5 flex flex-wrap items-center justify-between gap-2 transition-colors ${darkChrome ? "bg-slate-900/80 border-slate-800" : "bg-white/90 border-slate-200/80"}`}>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {DOC_TABS.map((t) => {
                 const Icon = t.icon;
@@ -4966,10 +5061,12 @@ ${rawTemplate.slice(0, 12000)}
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id)}
-                    className={`sipa-tab-fun px-3 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`sipa-tab-fun px-3 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 whitespace-nowrap border ${
                       isActive
-                        ? "bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 text-white shadow-md scale-[1.02]"
-                        : "bg-white/80 text-slate-700 border border-slate-200/80 hover:bg-gradient-to-r hover:from-indigo-50 hover:to-pink-50 hover:text-indigo-950 hover:border-indigo-300"
+                        ? `${(TAB_ACCENT_META[t.id] || TAB_ACCENT_META.tp).active} border-transparent scale-[1.02]`
+                        : darkChrome
+                        ? "bg-slate-800/90 text-slate-200 border-slate-700 hover:bg-slate-700"
+                        : `${(TAB_ACCENT_META[t.id] || TAB_ACCENT_META.tp).pill} hover:brightness-95`
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -4990,7 +5087,7 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           </div>
 
-          <div className="bg-gradient-to-r from-indigo-100/80 via-fuchsia-50/80 to-amber-100/75 border-b border-indigo-200/80 p-4 space-y-3">
+          <div className={`border-b p-4 space-y-3 transition-colors ${darkChrome ? "bg-slate-900/50 border-slate-800" : "bg-slate-50/90 border-slate-200/80"}`}>
             {activeTab === "kaldik" && (
               <div className="space-y-3 text-xs text-slate-800">
                 <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
@@ -5726,6 +5823,12 @@ ${rawTemplate.slice(0, 12000)}
   75% { transform: rotate(3deg); }
 }
 
+.sipa-dark-chrome {
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(circle at 10% 10%, rgba(79, 70, 229, 0.14), transparent 36%),
+    radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
+}
 .sipa-colorful-bg {
   background-color: #f3f6ff;
   background-image:
@@ -5781,7 +5884,7 @@ ${rawTemplate.slice(0, 12000)}
 
             `}</style>
 
-            <div className="sipa-pop-in max-w-[980px] mx-auto bg-white border border-indigo-200/90 border-t-4 border-t-pink-500 rounded-2xl p-9 shadow-md min-h-[620px] relative">
+            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
