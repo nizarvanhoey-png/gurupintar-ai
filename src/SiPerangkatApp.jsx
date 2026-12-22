@@ -1379,6 +1379,27 @@ function formatKaldikForPrompt(rows, filterSem = "all") {
   );
 }
 
+function parseJpNumber(jpText) {
+  const cleaned = String(jpText || "")
+    .replace(/[^\d.,]/g, "")
+    .replace(",", ".");
+  const val = parseFloat(cleaned);
+  return Number.isFinite(val) ? val : 0;
+}
+
+function compareKaldikWithJp(rows, jpSem1Text, jpSem2Text) {
+  const sum = summarizeKaldik(rows);
+  const target1 = parseJpNumber(jpSem1Text);
+  const target2 = parseJpNumber(jpSem2Text);
+  return {
+    sum,
+    target1,
+    target2,
+    diff1: sum.s1.jp - target1,
+    diff2: sum.s2.jp - target2,
+  };
+}
+
 const JOURNAL_STORAGE_KEY = "siperangkat_journal_entries_v1";
 
 const EMPTY_JOURNAL_ENTRY = (defaultSemester = "Semester 1 (Ganjil)") => ({
@@ -1944,6 +1965,7 @@ function SiPerangkatWorkspace() {
       lkpdType,
       levelLkpd,
       modeGambar3d,
+      kaldikRows: Array.isArray(kaldikRows) ? kaldikRows.map((r) => ({ ...r })) : cloneDefaultKaldikRows(),
     };
   }
 
@@ -1986,6 +2008,17 @@ function SiPerangkatWorkspace() {
     if (proj.promesScope) setPromesScope(proj.promesScope);
     if (proj.jpSemester1 !== undefined) setJpSemester1(proj.jpSemester1);
     if (proj.jpSemester2 !== undefined) setJpSemester2(proj.jpSemester2);
+    if (Array.isArray(proj.kaldikRows) && proj.kaldikRows.length > 0) {
+      setKaldikRows(proj.kaldikRows.map((r) => ({ ...r })));
+    } else {
+      try {
+        const raw = safeLocalGet(KALDIK_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        setKaldikRows(Array.isArray(parsed) && parsed.length > 0 ? parsed : cloneDefaultKaldikRows());
+      } catch {
+        setKaldikRows(cloneDefaultKaldikRows());
+      }
+    }
     if (proj.durasiPertemuan !== undefined) setDurasiPertemuan(proj.durasiPertemuan);
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
@@ -2180,9 +2213,13 @@ function SiPerangkatWorkspace() {
       const sum = summarizeKaldik(parsedRows);
       setJpSemester1(`${sum.s1.jp} JP`);
       setJpSemester2(`${sum.s2.jp} JP`);
+      const comp = compareKaldikWithJp(parsedRows, `${sum.s1.jp} JP`, `${sum.s2.jp} JP`);
+      if (isAnnualSemester(semester)) {
+        setPromesScope("both");
+      }
       notify(
         "success",
-        `Berhasil mengimpor ${parsedRows.length} bulan Kaldik dari "${file.name}". JP otomatis tersinkron: Sem 1 = ${sum.s1.jp} JP, Sem 2 = ${sum.s2.jp} JP.`
+        `Berhasil mengimpor ${parsedRows.length} bulan Kaldik dari "${file.name}". JP tersinkron: Sem 1 = ${sum.s1.jp} JP, Sem 2 = ${sum.s2.jp} JP (Selisih target sebelumnya: S1 ${comp.diff1 >= 0 ? "+" : ""}${comp.diff1} JP, S2 ${comp.diff2 >= 0 ? "+" : ""}${comp.diff2} JP).`
       );
     } catch (err) {
       notify("error", `Gagal membaca file Excel Kaldik: ${err.message}`);
@@ -2588,6 +2625,7 @@ function SiPerangkatWorkspace() {
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
+    setKaldikRows(cloneDefaultKaldikRows());
     setActiveTab("tp");
     setFeedbackRevisi("");
     setShowSetupModal(true);
@@ -4797,6 +4835,22 @@ ${rawTemplate.slice(0, 12000)}
                       <span className="text-[10.5px] font-bold bg-violet-50 text-violet-900 border border-violet-200 px-2 py-0.5 rounded-full">
                         Sem 2: {kaldikSum.s2.me} mgg efektif ({kaldikSum.s2.jp} JP)
                       </span>
+                      {(() => {
+                        const comp = compareKaldikWithJp(kaldikRows, jpSemester1, jpSemester2);
+                        const hasDiff = comp.diff1 !== 0 || comp.diff2 !== 0;
+                        if (!hasDiff) {
+                          return (
+                            <span className="text-[10.5px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full">
+                              JP Sinkron ✓
+                            </span>
+                          );
+                        }
+                        return (
+                          <span className="text-[10.5px] font-bold bg-amber-100 text-amber-950 border border-amber-300 px-2 py-0.5 rounded-full">
+                            Selisih JP: S1 {comp.diff1 > 0 ? `+${comp.diff1}` : comp.diff1} | S2 {comp.diff2 > 0 ? `+${comp.diff2}` : comp.diff2}
+                          </span>
+                        );
+                      })()}
                       <span className="text-[10.5px] font-bold bg-emerald-50 text-emerald-900 border border-emerald-200 px-2 py-0.5 rounded-full">
                         Total: {kaldikSum.total.me} mgg ({kaldikSum.total.jp} JP)
                       </span>
