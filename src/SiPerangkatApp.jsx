@@ -59,6 +59,7 @@ import {
   Sun,
   ChevronDown,
   ChevronUp,
+  Clock,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -1834,6 +1835,34 @@ function SiPerangkatWorkspace() {
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [darkChrome, setDarkChrome] = useState(() => safeLocalGet("siperangkat_dark_chrome") === "1");
+  const [showFooter, setShowFooter] = useState(() => safeLocalGet("siperangkat_show_footer") !== "0");
+  const [nowWib, setNowWib] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowWib(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    safeLocalSet("siperangkat_show_footer", showFooter ? "1" : "0");
+  }, [showFooter]);
+
+  const formattedDateWib = nowWib.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const formattedTimeWib = nowWib.toLocaleTimeString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).replace(/\./g, ":");
   const [bentoOpen, setBentoOpen] = useState(() => safeLocalGet("siperangkat_bento_open") !== "0");
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
@@ -4937,17 +4966,56 @@ ${rawTemplate.slice(0, 12000)}
                     <Pencil className="w-3 h-3" />
                   </button>
                 </div>
-                <p
-                  onClick={() => setIsEditingHeader(true)}
-                  className={`text-[11px] cursor-pointer ${darkChrome ? "text-slate-400" : "text-slate-500"}`}
-                >
-                  {appSubtitle}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                  <p
+                    onClick={() => setIsEditingHeader(true)}
+                    className={`text-[11px] cursor-pointer ${darkChrome ? "text-slate-400" : "text-slate-500"}`}
+                  >
+                    {appSubtitle}
+                  </p>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      darkChrome
+                        ? "bg-indigo-950/80 text-indigo-200 border-indigo-700/70"
+                        : "bg-indigo-50 text-indigo-800 border-indigo-200"
+                    }`}
+                  >
+                    By Pa Anzar
+                  </span>
+                </div>
               </div>
             </div>
           )}
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
+                darkChrome
+                  ? "bg-slate-800/90 text-slate-200 border-slate-700"
+                  : "bg-white/90 text-slate-700 border-slate-200"
+              }`}
+              title="Waktu Indonesia Barat (WIB) - Real-time"
+            >
+              <Clock className={`w-3.5 h-3.5 ${darkChrome ? "text-indigo-300" : "text-indigo-600"}`} />
+              <span className="hidden md:inline">{formattedDateWib}</span>
+              <span className="hidden md:inline opacity-40">•</span>
+              <span className="font-mono font-bold tabular-nums">{formattedTimeWib} WIB</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFooter((prev) => !prev)}
+              className={`sipa-btn-fun px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+                darkChrome
+                  ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+              title={showFooter ? "Sembunyikan footer" : "Tampilkan footer"}
+            >
+              {showFooter ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span className="hidden xl:inline">{showFooter ? "Footer" : "Footer"}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setDarkChrome((prev) => !prev)}
@@ -6126,18 +6194,80 @@ ${rawTemplate.slice(0, 12000)}
           }}
           className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-start justify-center p-3 sm:p-5 overflow-y-auto"
         >
-          <div className="sipa-pop-in bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 rounded-2xl max-w-[1360px] w-full shadow-2xl border-2 border-indigo-200/80 my-auto flex flex-col max-h-[92vh]">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-200 bg-slate-50/90 rounded-t-2xl shrink-0">
+          <div
+            className={`sipa-pop-in rounded-2xl max-w-[1360px] w-full shadow-2xl border-2 my-auto flex flex-col max-h-[92vh] transition-colors ${
+              darkChrome
+                ? "sipa-setup-modal-dark bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/90 border-slate-700 text-slate-100"
+                : "bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 border-indigo-200/80 text-slate-900"
+            }`}
+          >
+            {darkChrome && (
+              <style>{`
+                .sipa-setup-modal-dark section {
+                  background-color: rgba(30, 41, 59, 0.85) !important;
+                  border-color: rgba(71, 85, 105, 0.85) !important;
+                }
+                .sipa-setup-modal-dark label,
+                .sipa-setup-modal-dark h2,
+                .sipa-setup-modal-dark h3 {
+                  color: #e2e8f0 !important;
+                }
+                .sipa-setup-modal-dark input[type="text"],
+                .sipa-setup-modal-dark input[type="number"],
+                .sipa-setup-modal-dark input[type="date"],
+                .sipa-setup-modal-dark select,
+                .sipa-setup-modal-dark textarea {
+                  background-color: #0f172a !important;
+                  border-color: #475569 !important;
+                  color: #f1f5f9 !important;
+                }
+                .sipa-setup-modal-dark input::placeholder,
+                .sipa-setup-modal-dark textarea::placeholder {
+                  color: #94a3b8 !important;
+                }
+                .sipa-setup-modal-dark .text-slate-500,
+                .sipa-setup-modal-dark .text-slate-600,
+                .sipa-setup-modal-dark .text-slate-700 {
+                  color: #cbd5e1 !important;
+                }
+                .sipa-setup-modal-dark .bg-white,
+                .sipa-setup-modal-dark .bg-slate-50,
+                .sipa-setup-modal-dark .bg-slate-50\/90 {
+                  background-color: rgba(15, 23, 42, 0.72) !important;
+                  border-color: rgba(71, 85, 105, 0.8) !important;
+                }
+              `}</style>
+            )}
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b rounded-t-2xl shrink-0 transition-colors ${
+                darkChrome
+                  ? "border-slate-700 bg-slate-900/95"
+                  : "border-slate-200 bg-slate-50/90"
+              }`}
+            >
               <div>
-                <h2 className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                <h2 className={`text-sm font-extrabold flex items-center gap-2 ${darkChrome ? "text-slate-100" : "text-indigo-950"}`}>
+                  <SlidersHorizontal className={`w-4 h-4 ${darkChrome ? "text-indigo-400" : "text-indigo-600"}`} />
                   Pengaturan Identitas Satuan Pendidikan, JP, CP, Ruang Lingkup &amp; Profil Lulusan
                 </h2>
-                <p className="text-[11px] text-slate-500">
+                <p className={`text-[11px] ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                   Seluruh isian tersimpan otomatis. Sembunyikan pop-up ini kapan saja untuk ruang baca &amp; edit dokumen yang lebih lega.
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDarkChrome((prev) => !prev)}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+                    darkChrome
+                      ? "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-600"
+                      : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
+                  title="Beralih antara Mode Gelap dan Mode Terang"
+                >
+                  {darkChrome ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  {darkChrome ? "Terang" : "Gelap"}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -6154,7 +6284,11 @@ ${rawTemplate.slice(0, 12000)}
                   type="button"
                   onClick={() => setShowSetupModal(false)}
                   title="Tutup Pop-up (Esc)"
-                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-200/80 hover:text-slate-800 transition"
+                  className={`p-1.5 rounded-xl transition ${
+                    darkChrome
+                      ? "text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                      : "text-slate-500 hover:bg-slate-200/80 hover:text-slate-800"
+                  }`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -7595,6 +7729,40 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           </div>
         </div>
+      )}
+
+      {showFooter && (
+        <footer
+          className={`mt-auto border-t px-4 py-2.5 text-[11px] transition-colors ${
+            darkChrome
+              ? "bg-slate-900/90 border-slate-800 text-slate-400"
+              : "bg-white/80 border-slate-200/80 text-slate-500"
+          }`}
+        >
+          <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className={`font-bold ${darkChrome ? "text-slate-200" : "text-slate-700"}`}>
+                By Pa Anzar
+              </span>
+              <span className="opacity-40">•</span>
+              <span>
+                {formattedDateWib} • <span className="font-mono tabular-nums">{formattedTimeWib} WIB</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFooter(false)}
+              className={`px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold transition flex items-center gap-1 ${
+                darkChrome
+                  ? "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
+                  : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200"
+              }`}
+            >
+              <EyeOff className="w-3 h-3" />
+              Sembunyikan Footer
+            </button>
+          </div>
+        </footer>
       )}
     </div>
   );
