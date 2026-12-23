@@ -2310,6 +2310,54 @@ function SiPerangkatWorkspace() {
     }
   }
 
+  const GLOBAL_KALDIK_STORAGE_KEY = "siperangkat_global_kaldik_v1";
+
+  function loadGlobalKaldik() {
+    try {
+      const raw = safeLocalGet(GLOBAL_KALDIK_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function handleSaveAsGlobalKaldik() {
+    const payload = {
+      tahunPelajaran,
+      kaldikDaysPerWeek,
+      kaldikCrossMonthMode,
+      kaldikRegionLabel,
+      kaldikEvents,
+      savedAt: new Date().toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+    safeLocalSet(GLOBAL_KALDIK_STORAGE_KEY, JSON.stringify(payload));
+    notify("success", "Kaldik berhasil dikunci sebagai Kaldik Global untuk semua kerjaan baru!");
+  }
+
+  function handleLoadFromGlobalKaldik() {
+    const g = loadGlobalKaldik();
+    if (!g) {
+      notify("info", "Belum ada Kaldik Global yang tersimpan. Klik 'Simpan sbg Kaldik Global' terlebih dahulu.");
+      return;
+    }
+    if (g.tahunPelajaran) setTahunPelajaran(g.tahunPelajaran);
+    if (g.kaldikDaysPerWeek) setKaldikDaysPerWeek(Number(g.kaldikDaysPerWeek) === 6 ? 6 : 5);
+    if (["majority", "monday", "per_month"].includes(g.kaldikCrossMonthMode)) {
+      setKaldikCrossMonthMode(g.kaldikCrossMonthMode);
+    }
+    if (g.kaldikRegionLabel !== undefined) setKaldikRegionLabel(g.kaldikRegionLabel);
+    if (Array.isArray(g.kaldikEvents)) setKaldikEvents(g.kaldikEvents);
+    notify("success", `Kaldik Global (${g.tahunPelajaran || tahunPelajaran}) berhasil dimuat ulang!`);
+  }
+
   useEffect(() => {
     if (!kaldikResult) return;
     if (activeTab !== "kaldik" && !supervisiDocs.kaldik) return;
@@ -3051,6 +3099,23 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setTemplateDocs(EMPTY_DOCS());
     setActiveTab("kaldik");
     setFeedbackRevisi("");
+    // Pertahankan Kaldik Global saat memulai mata pelajaran / proyek baru
+    const globalKaldik = loadGlobalKaldik();
+    if (globalKaldik) {
+      if (globalKaldik.tahunPelajaran) setTahunPelajaran(globalKaldik.tahunPelajaran);
+      if (globalKaldik.kaldikDaysPerWeek) {
+        setKaldikDaysPerWeek(Number(globalKaldik.kaldikDaysPerWeek) === 6 ? 6 : 5);
+      }
+      if (["majority", "monday", "per_month"].includes(globalKaldik.kaldikCrossMonthMode)) {
+        setKaldikCrossMonthMode(globalKaldik.kaldikCrossMonthMode);
+      }
+      if (globalKaldik.kaldikRegionLabel !== undefined) {
+        setKaldikRegionLabel(globalKaldik.kaldikRegionLabel);
+      }
+      if (Array.isArray(globalKaldik.kaldikEvents)) {
+        setKaldikEvents(globalKaldik.kaldikEvents);
+      }
+    }
     setShowSetupModal(true);
     notify(
       "success",
@@ -5493,6 +5558,22 @@ ${rawTemplate.slice(0, 12000)}
                         className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
                       >
                         Impor JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveAsGlobalKaldik}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-2xs"
+                        title="Kunci Kaldik ini agar otomatis terpakai di semua kerjaan / mapel baru"
+                      >
+                        Simpan sbg Kaldik Global
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLoadFromGlobalKaldik}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200"
+                        title="Tarik ulang Kaldik Global yang sudah dikunci"
+                      >
+                        Muat Kaldik Global
                       </button>
                     </div>
                   </div>
