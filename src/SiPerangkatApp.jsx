@@ -5930,19 +5930,20 @@ ${rawTemplate.slice(0, 12000)}
           </div>
 
             <style>{`
-              .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin: 0 0 14px 0; }
-              .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
-              .doc-paper h3 { font-size: 13.5px; background: #eef2ff; color: #1e1b4b; border-left: 4px solid #312e81; padding: 6px 10px; margin: 20px 0 8px 0; text-transform: uppercase; }
+              .doc-paper { color: #292524; }
+              .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #1c1917; border-bottom: 3px double #44403c; padding-bottom: 10px; margin: 0 0 14px 0; }
+              .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #57534e; text-transform: none; margin-top: 3px; }
+              .doc-paper h3 { font-size: 13.5px; background: #ece8de; color: #292524; border-left: 4px solid #57534e; padding: 6px 10px; margin: 20px 0 8px 0; text-transform: uppercase; }
               .doc-paper h4 { font-size: 12.5px; color: #0f766e; margin: 14px 0 6px 0; font-weight: 800; }
               .doc-paper p, .doc-paper li { font-size: 12.5px; line-height: 1.55; }
               .doc-paper table { width: 100%; border-collapse: collapse; margin: 10px 0 16px 0; font-size: 12px; }
-              .doc-paper th, .doc-paper td { border: 1px solid #334155; padding: 7px 9px; vertical-align: top; text-align: left; }
-              .doc-paper th { background: #e2e8f0; color: #0f172a; font-weight: 700; }
+              .doc-paper th, .doc-paper td { border: 1px solid #a8a29e; padding: 7px 9px; vertical-align: top; text-align: left; }
+              .doc-paper th { background: #e7e3d8; color: #1c1917; font-weight: 700; }
               .doc-paper ul, .doc-paper ol { margin: 4px 0; padding-left: 18px; }
-              .doc-paper .lkpd-illustration-box { border: 1.5px solid #93c5fd; background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%); border-radius: 10px; padding: 14px; margin: 12px 0; text-align: center; box-shadow: 0 4px 12px rgba(30,58,138,0.06); }
-              .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(15,23,42,0.12); margin: 0 auto; display: block; }
-              .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(15,23,42,0.12)); }
-              .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #1e3a8a; margin-top: 8px; }
+              .doc-paper .lkpd-illustration-box { border: 1.5px solid #d6d3cb; background: linear-gradient(180deg, #faf9f5 0%, #f3efe6 100%); border-radius: 10px; padding: 14px; margin: 12px 0; text-align: center; box-shadow: 0 4px 12px rgba(41,37,36,0.06); }
+              .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(41,37,36,0.12); margin: 0 auto; display: block; }
+              .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(41,37,36,0.12)); }
+              .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #44403c; margin-top: 8px; }
 
 /* === TAMPILAN BERWARNA & ANIMASI RINGAN (GPU-OPTIMIZED) === */
 @keyframes sipaFloat {
@@ -5966,19 +5967,20 @@ ${rawTemplate.slice(0, 12000)}
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
 }
 .sipa-colorful-bg {
-  background-color: #f3f6ff;
+  background-color: #f4f1ea;
   background-image:
-    radial-gradient(circle at 10% 12%, rgba(99, 102, 241, 0.11), transparent 36%),
-    radial-gradient(circle at 90% 15%, rgba(236, 72, 153, 0.09), transparent 34%),
-    radial-gradient(circle at 85% 88%, rgba(20, 184, 166, 0.10), transparent 38%);
+    radial-gradient(circle at 12% 10%, rgba(180, 160, 130, 0.08), transparent 40%),
+    radial-gradient(circle at 88% 85%, rgba(130, 150, 140, 0.07), transparent 42%);
   background-attachment: fixed;
+  color: #292524;
 }
 .sipa-header-gradient {
-  background: linear-gradient(110deg, #ffffff 0%, #eef2ff 45%, #fdf2f8 78%, #f0fdfa 100%);
+  background: linear-gradient(110deg, #faf8f3 0%, #f3efe6 55%, #eeeae0 100%);
+  border-color: #d6d3cb !important;
   contain: layout style;
 }
 .sipa-badge-fun {
-  background: linear-gradient(135deg, #4f46e5, #ec4899, #f59e0b);
+  background: linear-gradient(135deg, #475569, #6366f1);
   will-change: transform;
   animation: sipaFloat 3.6s ease-in-out infinite;
 }
@@ -6021,7 +6023,7 @@ ${rawTemplate.slice(0, 12000)}
             `}</style>
           <div className="flex-1 overflow-y-auto p-6">
 
-            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
+            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-[#faf9f5] text-stone-800 border border-stone-300/80 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-md min-h-[620px] relative`}>
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
