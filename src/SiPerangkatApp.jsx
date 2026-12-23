@@ -1626,6 +1626,58 @@ function calculateKaldik({
   };
 }
 
+
+function buildKaldikSummaryForPrompt(kaldik, events = [], scope = "full") {
+  if (!kaldik || !Array.isArray(kaldik.months)) return "";
+  const safeEvents = Array.isArray(events) ? events : [];
+  const jpPerWeek = kaldik.jpPerWeek || 0;
+
+  const formatMonthLine = (m) => {
+    const monthStart = `${m.year}-${String(m.monthIndex + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(m.year, m.monthIndex + 1, 0).getDate();
+    const monthEnd = `${m.year}-${String(m.monthIndex + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    const overlapping = safeEvents
+      .filter((e) => e && e.startDate <= monthEnd && e.endDate >= monthStart)
+      .map((e) => `${e.title} (${e.startDate} s.d. ${e.endDate})`)
+      .join("; ");
+    const ket = overlapping || "Tidak ada kegiatan/libur tercatat";
+    const jpBulan = m.effectiveWeeks * jpPerWeek;
+    return `- ${m.monthName} ${m.year}: Total ${m.totalWeeks} mgg | Tidak Efektif Penuh: ${m.nonEffectiveWeeks} mgg | Minggu Efektif: ${m.effectiveWeeks} mgg | JP Efektif: ${jpBulan} JP | Ket: ${ket}`;
+  };
+
+  const lines = [
+    `DATA KALENDER PENDIDIKAN (KALDIK) RESMI — WAJIB DIGUNAKAN:`,
+    `- Tahun Ajaran: ${kaldik.tahunPelajaran} | Hari Efektif: ${kaldik.effectiveDaysPerWeek} hari/minggu | Beban JP: ${jpPerWeek} JP/minggu`,
+  ];
+
+  if (scope === "full" || scope === "sem1") {
+    const s1Months = kaldik.months.filter((m) => m.semester === 1);
+    lines.push(
+      ``,
+      `SEMESTER 1 (GANJIL — Juli–Desember): Total ${kaldik.sem1.totalWeeks} mgg | Tidak Efektif Penuh: ${kaldik.sem1.nonEffectiveWeeks} mgg | Minggu Efektif: ${kaldik.sem1.effectiveWeeks} mgg | Total JP: ${kaldik.sem1.jp} JP`,
+      ...s1Months.map(formatMonthLine)
+    );
+  }
+
+  if (scope === "full" || scope === "sem2") {
+    const s2Months = kaldik.months.filter((m) => m.semester === 2);
+    lines.push(
+      ``,
+      `SEMESTER 2 (GENAP — Januari–Juni): Total ${kaldik.sem2.totalWeeks} mgg | Tidak Efektif Penuh: ${kaldik.sem2.nonEffectiveWeeks} mgg | Minggu Efektif: ${kaldik.sem2.effectiveWeeks} mgg | Total JP: ${kaldik.sem2.jp} JP`,
+      ...s2Months.map(formatMonthLine)
+    );
+  }
+
+  if (scope === "full") {
+    lines.push(
+      ``,
+      `TOTAL TAHUNAN: Total ${kaldik.annual.totalWeeks} mgg | Tidak Efektif Penuh: ${kaldik.annual.nonEffectiveWeeks} mgg | Minggu Efektif: ${kaldik.annual.effectiveWeeks} mgg | Total JP Setahun: ${kaldik.annual.jp} JP`
+    );
+  }
+
+  return lines.join("\n");
+}
+
 function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
   const { namaSekolah, kotaSekolah, mataPelajaran, fase, kelas, namaGuru, nipGuru, namaKepsek, nipKepsek } = info;
   const sigYear = escapeHtml(getSignatureYearLabel(kaldik.tahunPelajaran));
@@ -3913,7 +3965,9 @@ Struktur Wajib:
      </tbody>
    </table>
 3. <h3>A. Perhitungan Minggu Efektif &amp; Alokasi Jam Pelajaran (JP) Setahun</h3>:
-   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember = ${jpSemester1}) dan Semester 2 (Genap: Januari–Juni = ${jpSemester2}) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif.
+   Gunakan ANGKA & KETERANGAN PERSIS dari inputan Kaldik berikut (dilarang mengarang ulang angka minggu atau JP):
+   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "full")}
+   Sajikan tabel rekapitulasi kalender akademik untuk Semester 1 (Ganjil: Juli–Desember = ${kaldikResult.sem1.jp} JP) dan Semester 2 (Genap: Januari–Juni = ${kaldikResult.sem2.jp} JP) serta baris Total Setahun (${kaldikResult.annual.jp} JP) dengan kolom: Semester | Jumlah Minggu Kalender | Minggu Tidak Efektif (MPLS, STS, SAS/SAT, Jeda & Libur) | Minggu Efektif Belajar | Total Jam Pelajaran (JP) Efektif.
 4. <h3>B. Matriks Distribusi Program Tahunan (Semester 1 &amp; Semester 2)</h3>:
    Sajikan tabel 6 kolom lengkap dengan <thead> dan <tbody>:
    - Semester (${SEMESTER_GANJIL} & ${SEMESTER_GENAP})
@@ -4008,7 +4062,9 @@ Struktur Wajib:
      </tbody>
    </table>
 3. <h3>BAGIAN I: PROGRAM SEMESTER 1 (GANJIL — JULI s.d. DESEMBER ${tahunPelajaran.split("/")[0] || "2026"})</h3>:
-   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong>.
+   Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN PERSIS dari inputan Kaldik berikut (dilarang mengarang ulang angka minggu atau JP):
+   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "full")}
+   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${kaldikResult.sem1.jp} JP)</strong>.
    - Sub-tabel I.B: Matriks Sebaran Program Semester 1 (Juli–Desember) yang memetakan SELURUH TP Semester 1 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAS, Cadangan/Pengayaan, dan baris <strong>Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong>.
 4. <h3>BAGIAN II: PROGRAM SEMESTER 2 (GENAP — JANUARI s.d. JUNI ${tahunPelajaran.split("/")[1] || "2027"})</h3>:
    - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari–Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong>.
@@ -4085,6 +4141,8 @@ Struktur Wajib:
      </tbody>
    </table>
 3. <h3>A. Rincian Minggu Efektif &amp; Alokasi Waktu (${bulanList})</h3>:
+   Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN PERSIS dari inputan Kaldik berikut (dilarang mengarang ulang angka minggu atau JP):
+   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, effectiveScope)}
    Sajikan tabel 5 kolom (Bulan | Jumlah Minggu | Minggu Tidak Efektif &amp; Keterangan | Minggu Efektif | Jumlah JP Efektif) untuk seluruh bulan pada ${targetSemLabel} (${bulanList}) beserta baris <strong>Total Minggu Efektif &amp; Total JP (${escapeHtml(targetSemJp)})</strong> di bagian bawah.
 4. <h3>B. Matriks Sebaran Program Semester (${targetSemLabel})</h3>:
    Pastikan SEMUA TP pada daftar acuan di atas masuk tanpa satu pun terlewat dalam tabel matriks distribusi bulanan yang rapi dengan <thead> dan <tbody>:
@@ -5930,20 +5988,19 @@ ${rawTemplate.slice(0, 12000)}
           </div>
 
             <style>{`
-              .doc-paper { color: #292524; }
-              .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #1c1917; border-bottom: 3px double #44403c; padding-bottom: 10px; margin: 0 0 14px 0; }
-              .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #57534e; text-transform: none; margin-top: 3px; }
-              .doc-paper h3 { font-size: 13.5px; background: #ece8de; color: #292524; border-left: 4px solid #57534e; padding: 6px 10px; margin: 20px 0 8px 0; text-transform: uppercase; }
+              .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin: 0 0 14px 0; }
+              .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
+              .doc-paper h3 { font-size: 13.5px; background: #eef2ff; color: #1e1b4b; border-left: 4px solid #312e81; padding: 6px 10px; margin: 20px 0 8px 0; text-transform: uppercase; }
               .doc-paper h4 { font-size: 12.5px; color: #0f766e; margin: 14px 0 6px 0; font-weight: 800; }
               .doc-paper p, .doc-paper li { font-size: 12.5px; line-height: 1.55; }
               .doc-paper table { width: 100%; border-collapse: collapse; margin: 10px 0 16px 0; font-size: 12px; }
-              .doc-paper th, .doc-paper td { border: 1px solid #a8a29e; padding: 7px 9px; vertical-align: top; text-align: left; }
-              .doc-paper th { background: #e7e3d8; color: #1c1917; font-weight: 700; }
+              .doc-paper th, .doc-paper td { border: 1px solid #334155; padding: 7px 9px; vertical-align: top; text-align: left; }
+              .doc-paper th { background: #e2e8f0; color: #0f172a; font-weight: 700; }
               .doc-paper ul, .doc-paper ol { margin: 4px 0; padding-left: 18px; }
-              .doc-paper .lkpd-illustration-box { border: 1.5px solid #d6d3cb; background: linear-gradient(180deg, #faf9f5 0%, #f3efe6 100%); border-radius: 10px; padding: 14px; margin: 12px 0; text-align: center; box-shadow: 0 4px 12px rgba(41,37,36,0.06); }
-              .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(41,37,36,0.12); margin: 0 auto; display: block; }
-              .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(41,37,36,0.12)); }
-              .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #44403c; margin-top: 8px; }
+              .doc-paper .lkpd-illustration-box { border: 1.5px solid #93c5fd; background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%); border-radius: 10px; padding: 14px; margin: 12px 0; text-align: center; box-shadow: 0 4px 12px rgba(30,58,138,0.06); }
+              .doc-paper .lkpd-illustration-box img { max-width: 100%; max-height: 360px; border-radius: 8px; box-shadow: 0 6px 16px rgba(15,23,42,0.12); margin: 0 auto; display: block; }
+              .doc-paper .lkpd-illustration-box svg { max-width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(15,23,42,0.12)); }
+              .doc-paper .lkpd-img-caption { font-size: 11.5px; font-weight: 700; color: #1e3a8a; margin-top: 8px; }
 
 /* === TAMPILAN BERWARNA & ANIMASI RINGAN (GPU-OPTIMIZED) === */
 @keyframes sipaFloat {
@@ -5967,20 +6024,19 @@ ${rawTemplate.slice(0, 12000)}
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
 }
 .sipa-colorful-bg {
-  background-color: #f4f1ea;
+  background-color: #f3f6ff;
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(180, 160, 130, 0.08), transparent 40%),
-    radial-gradient(circle at 88% 85%, rgba(130, 150, 140, 0.07), transparent 42%);
+    radial-gradient(circle at 10% 12%, rgba(99, 102, 241, 0.11), transparent 36%),
+    radial-gradient(circle at 90% 15%, rgba(236, 72, 153, 0.09), transparent 34%),
+    radial-gradient(circle at 85% 88%, rgba(20, 184, 166, 0.10), transparent 38%);
   background-attachment: fixed;
-  color: #292524;
 }
 .sipa-header-gradient {
-  background: linear-gradient(110deg, #faf8f3 0%, #f3efe6 55%, #eeeae0 100%);
-  border-color: #d6d3cb !important;
+  background: linear-gradient(110deg, #ffffff 0%, #eef2ff 45%, #fdf2f8 78%, #f0fdfa 100%);
   contain: layout style;
 }
 .sipa-badge-fun {
-  background: linear-gradient(135deg, #475569, #6366f1);
+  background: linear-gradient(135deg, #4f46e5, #ec4899, #f59e0b);
   will-change: transform;
   animation: sipaFloat 3.6s ease-in-out infinite;
 }
@@ -6023,7 +6079,7 @@ ${rawTemplate.slice(0, 12000)}
             `}</style>
           <div className="flex-1 overflow-y-auto p-6">
 
-            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-[#faf9f5] text-stone-800 border border-stone-300/80 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-md min-h-[620px] relative`}>
+            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
