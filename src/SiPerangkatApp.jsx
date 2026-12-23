@@ -2123,6 +2123,33 @@ function SiPerangkatWorkspace() {
     }
   }
 
+  useEffect(() => {
+    if (!kaldikResult) return;
+    if (activeTab !== "kaldik" && !supervisiDocs.kaldik) return;
+    const kaldikDocHtml = buildKaldikDocumentHtml(
+      kaldikResult,
+      kaldikEvents,
+      { namaSekolah, kotaSekolah, mataPelajaran, fase, kelas, namaGuru, nipGuru, namaKepsek, nipKepsek },
+      kaldikAiConclusionHtml
+    );
+    setSupervisiDocs((prev) => (prev.kaldik === kaldikDocHtml ? prev : { ...prev, kaldik: kaldikDocHtml }));
+  }, [
+    kaldikResult,
+    kaldikEvents,
+    kaldikAiConclusionHtml,
+    namaSekolah,
+    kotaSekolah,
+    mataPelajaran,
+    fase,
+    kelas,
+    namaGuru,
+    nipGuru,
+    namaKepsek,
+    nipKepsek,
+    activeTab,
+    supervisiDocs.kaldik,
+  ]);
+
   function handleApplyKaldikToJp(silent = false) {
     const s1 = `${kaldikResult.sem1.jp} JP`;
     const s2 = `${kaldikResult.sem2.jp} JP`;
@@ -5778,7 +5805,6 @@ ${rawTemplate.slice(0, 12000)}
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6">
             <style>{`
               .doc-paper h2 { text-align: center; font-size: 16px; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 10px; margin: 0 0 14px 0; }
               .doc-paper h2 small { display: block; font-size: 12px; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
@@ -5869,6 +5895,7 @@ ${rawTemplate.slice(0, 12000)}
 }
 
             `}</style>
+          <div className="flex-1 overflow-y-auto p-6">
 
             <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
               {!currentDocHtml && (
@@ -5953,6 +5980,9 @@ ${rawTemplate.slice(0, 12000)}
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Nama Sekolah / Madrasah
                 </label>
+              <p className="text-[10px] text-amber-700 mt-1">
+                Catatan: Untuk PDF hasil scan atau terkompresi, hasil ekstraksi teks bisa terbatas—disarankan gunakan .docx atau .txt agar struktur lebih akurat.
+              </p>
                 <input
                   type="text"
                   value={namaSekolah}
@@ -6836,6 +6866,9 @@ ${rawTemplate.slice(0, 12000)}
               </select>
             </div>
 
+            <div className="text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-2.5 py-2 mb-2">
+              <strong>Peringatan Keamanan:</strong> API Key disimpan secara lokal di browser (<code>localStorage</code>). Hindari menyimpan key di perangkat umum atau komputer sekolah bersama.
+            </div>
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-700">
