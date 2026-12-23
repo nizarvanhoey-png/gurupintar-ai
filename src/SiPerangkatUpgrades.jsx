@@ -1,5 +1,12 @@
 // SiPerangkatUpgrades.jsx — Satu file gabungan untuk di-upload ke GitHub
 import React, { useMemo, useRef, useState } from "react";
+import {
+  KopSekolahModal,
+  DEFAULT_KOP_CONFIG,
+  buildKopHeaderHtml,
+  stripKopFromHtml,
+  injectKopIntoDocument,
+} from "./KopSekolahModal";
 
 const KKO_LEVEL = {
   C1: ["menyebutkan", "mengidentifikasi", "mendaftar", "mengenal", "menamai"],
@@ -285,9 +292,13 @@ export function SiPerangkatUpgradeSuite({
   };
 
   const handleExport = async () => {
-    const docs = extraHtml
-      ? [...documents, { filename: "10_Rubrik_Kisi_Kisi.html", title: "Rubrik", html: extraHtml }]
+    const kopCfg = state?.kopConfig || loadKopConfig();
+    const schoolName = state?.identitas?.namaSekolah || "";
+    const logoFallback = state?.logoBase64 || "";
+    const baseDocs = extraHtml
+      ? [...documents, { filename: "10_Rubrik_Kisi_Kisi.html", title: "Rubrik", html: stripKopFromHtml(extraHtml) }]
       : documents;
+    const docs = applyKopToDocuments(baseDocs, kopCfg, schoolName, logoFallback);
     return exportPerangkatZip({ namaPaket: "SiPerangkat_Bundle", auditReport: audit, documents: docs });
   };
 
@@ -331,9 +342,27 @@ export function SiPerangkatUpgradeSuite({
             </button>
           ))}
         </div>
-        <button type="button" onClick={handleExport} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white">
-          Export ZIP / Bundle
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <SiPerangkatKopIntegration
+            kopConfig={state?.kopConfig}
+            onChangeKopConfig={(updater) =>
+              onChangeState?.((prev) => {
+                const base = { ...DEFAULT_KOP_CONFIG, ...(prev?.kopConfig || {}) };
+                const nextKop = typeof updater === "function" ? updater(base) : { ...base, ...(updater || {}) };
+                return { ...(prev || {}), kopConfig: nextKop };
+              })
+            }
+            namaSekolah={state?.identitas?.namaSekolah || ""}
+            schoolLogoDataUrl={state?.logoBase64 || ""}
+            documents={documents}
+            onApplyDocuments={(updatedDocs) =>
+              onChangeState?.((prev) => ({ ...(prev || {}), documentsWithKop: updatedDocs }))
+            }
+          />
+          <button type="button" onClick={handleExport} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white">
+            Export ZIP / Bundle
+          </button>
+        </div>
       </div>
 
       {subTab === "audit" && (
@@ -423,5 +452,88 @@ export function SiPerangkatUpgradeSuite({
         </div>
       )}
     </div>
+  );
+}
+
+
+const KOP_STORAGE_KEY = "siperangkat_kop_config_v1";
+
+export function loadKopConfig() {
+  if (typeof window === "undefined") return { ...DEFAULT_KOP_CONFIG };
+  try {
+    const raw = window.localStorage.getItem(KOP_STORAGE_KEY);
+    return raw ? { ...DEFAULT_KOP_CONFIG, ...JSON.parse(raw) } : { ...DEFAULT_KOP_CONFIG };
+  } catch {
+    return { ...DEFAULT_KOP_CONFIG };
+  }
+}
+
+export function saveKopConfig(cfg) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(KOP_STORAGE_KEY, JSON.stringify({ ...DEFAULT_KOP_CONFIG, ...(cfg || {}) }));
+  } catch {
+    // Abaikan error kuota storage
+  }
+}
+
+export function applyKopToDocuments(documents = [], kopConfig, namaSekolah = "", fallbackLogo = "") {
+  return (documents || []).map((d) => ({
+    ...d,
+    html: injectKopIntoDocument(d?.html || "", kopConfig, namaSekolah, fallbackLogo),
+  }));
+}
+
+export function SiPerangkatKopIntegration({
+  kopConfig,
+  onChangeKopConfig,
+  namaSekolah = "",
+  schoolLogoDataUrl = "",
+  documents = [],
+  onApplyDocuments,
+  onNotify,
+  buttonLabel = "Kop Sekolah",
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const cfg = { ...DEFAULT_KOP_CONFIG, ...(kopConfig || {}) };
+
+  const handleUpdateConfig = (updater) => {
+    onChangeKopConfig?.((prev) => {
+      const base = { ...DEFAULT_KOP_CONFIG, ...(prev || {}) };
+      const next = typeof updater === "function" ? updater(base) : { ...base, ...(updater || {}) };
+      saveKopConfig(next);
+      return next;
+    });
+  };
+
+  const handleApplyAll = () => {
+    if (onApplyDocuments) {
+      onApplyDocuments(applyKopToDocuments(documents, cfg, namaSekolah, schoolLogoDataUrl));
+    }
+    setIsOpen(false);
+    onNotify?.("success", "Kop Sekolah diterapkan ke dokumen yang tersedia.");
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="rounded-lg border border-teal-600 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+      >
+        {buttonLabel} ({cfg.enabled ? "Aktif" : "Mati"})
+      </button>
+
+      <KopSekolahModal
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        kopConfig={cfg}
+        setKopConfig={handleUpdateConfig}
+        namaSekolah={namaSekolah}
+        schoolLogoDataUrl={schoolLogoDataUrl}
+        onApplyAll={documents.length ? handleApplyAll : undefined}
+        onNotify={onNotify}
+      />
+    </>
   );
 }
