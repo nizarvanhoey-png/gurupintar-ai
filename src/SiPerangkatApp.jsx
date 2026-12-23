@@ -488,6 +488,58 @@ function stripHeavyBase64ForStorage(htmlString) {
   );
 }
 
+function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
+  if (!kopConfig || !kopConfig.enabled) return "";
+  const line1 = escapeHtml((kopConfig.line1 || "").trim());
+  const line2 = escapeHtml((kopConfig.line2 || "").trim());
+  const line3 = escapeHtml((kopConfig.line3 || fallbackSchoolName || "SATUAN PENDIDIKAN").trim());
+  const line4 = escapeHtml((kopConfig.line4 || "").trim());
+  const align = kopConfig.align === "left" ? "left" : "center";
+  const borderStyle =
+    kopConfig.borderStyle === "single"
+      ? "2.5px solid #0f172a"
+      : kopConfig.borderStyle === "none"
+      ? "none"
+      : "4px double #0f172a";
+
+  const logoLeftHtml = kopConfig.logoLeft
+    ? `<img src="${kopConfig.logoLeft}" alt="Logo Kiri" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    : "";
+  const logoRightHtml = kopConfig.logoRight
+    ? `<img src="${kopConfig.logoRight}" alt="Logo Kanan" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    : "";
+
+  const leftColWidth = kopConfig.logoLeft ? "78px" : "0px";
+  const rightColWidth = kopConfig.logoRight ? "78px" : "0px";
+
+  return `
+<div class="kop-surat-block" style="margin-bottom:14px;padding-bottom:8px;border-bottom:${borderStyle};">
+  <table style="width:100%;border-collapse:collapse;border:none;margin:0;">
+    <tbody>
+      <tr>
+        ${
+          kopConfig.logoLeft
+            ? `<td style="width:${leftColWidth};border:none;padding:2px 6px 2px 0;vertical-align:middle;text-align:center;">${logoLeftHtml}</td>`
+            : ""
+        }
+        <td style="border:none;padding:2px 6px;vertical-align:middle;text-align:${align};line-height:1.25;font-family:'Times New Roman',Georgia,serif;">
+          ${line1 ? `<div style="font-size:11.5pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line1}</div>` : ""}
+          ${line2 ? `<div style="font-size:11.5pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line2}</div>` : ""}
+          <div style="font-size:14pt;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:0.4px;">${line3}</div>
+          ${line4 ? `<div style="font-size:9.5pt;color:#334155;margin-top:2px;">${line4}</div>` : ""}
+        </td>
+        ${
+          kopConfig.logoRight
+            ? `<td style="width:${rightColWidth};border:none;padding:2px 0 2px 6px;vertical-align:middle;text-align:center;">${logoRightHtml}</td>`
+            : ""
+        }
+      </tr>
+    </tbody>
+  </table>
+</div>
+`.trim();
+}
+
 function parseManualTpEntries(rawText, currentSemester = SEMESTER_GANJIL) {
   if (!rawText || !rawText.trim()) return [];
   const rawLines = rawText
@@ -1862,6 +1914,60 @@ function SiPerangkatWorkspace() {
 
   // Pembaruan #3: Modal & Pengaturan Cetak Cover A4 dengan unggah logo sekolah
   const [showCoverModal, setShowCoverModal] = useState(false);
+
+  // Pengaturan Kop Surat Sekolah (Global untuk semua dokumen)
+  const [showKopModal, setShowKopModal] = useState(false);
+  const [kopConfig, setKopConfig] = useState(() => {
+    try {
+      const saved = safeLocalGet("siperangkat_kop_config");
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // Abaikan jika gagal parse
+    }
+    return {
+      enabled: false,
+      line1: "PEMERINTAH KABUPATEN / KOTA",
+      line2: "DINAS PENDIDIKAN",
+      line3: "",
+      line4: "Alamat: Jl. Pendidikan No. 1 • Telp. (021) 000000 • Email: sekolah@sch.id",
+      borderStyle: "double",
+      align: "center",
+      logoLeft: "",
+      logoRight: "",
+    };
+  });
+
+  const kopLogoLeftRef = useRef(null);
+  const kopLogoRightRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      safeLocalSet("siperangkat_kop_config", JSON.stringify(kopConfig));
+    } catch {
+      // Abaikan jika kuota penuh
+    }
+  }, [kopConfig]);
+
+  function handleKopLogoUpload(side, e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      notify("error", "Ukuran file logo maksimal 2 MB agar ringan disimpan.");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setKopConfig((prev) => ({
+        ...prev,
+        [side === "left" ? "logoLeft" : "logoRight"]: dataUrl,
+      }));
+      notify("success", `Logo ${side === "left" ? "kiri" : "kanan"} kop surat berhasil diunggah.`);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
   const [showSetupModal, setShowSetupModal] = useState(() => {
     try {
       const saved =
@@ -4609,7 +4715,8 @@ ${rawTemplate.slice(0, 12000)}
     }
 
     notify("info", "Menyiapkan file Word (.docx)...");
-    const preparedHtml = await convertSvgIllustrationsToPng(rawHtml);
+    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
+    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + rawHtml);
     const modeSuffix =
       currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
     const savedName = await exportHtmlToRealDocxOrFallback(
@@ -4620,6 +4727,7 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   async function handleDownloadBundleWord() {
+    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
     const sections = [];
     DOC_TABS.forEach((t) => {
       const htmlContent =
@@ -4630,7 +4738,7 @@ ${rawTemplate.slice(0, 12000)}
           : supervisiDocs[t.id] || templateDocs[t.id];
 
       if (htmlContent && htmlContent.trim()) {
-        sections.push(htmlContent);
+        sections.push(kopHtml + htmlContent);
       }
     });
 
@@ -4663,6 +4771,7 @@ ${rawTemplate.slice(0, 12000)}
       notify("error", "Izinkan pop-up browser untuk mencetak atau menyimpan PDF.");
       return;
     }
+    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
     const safeTitle = escapeHtml(`Cetak ${activeTab.toUpperCase()} — ${appTitle}`);
     win.document.write(`
       <html>
@@ -4677,12 +4786,13 @@ ${rawTemplate.slice(0, 12000)}
             tr { page-break-inside: avoid; }
             th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; }
             th { background: #e2e8f0; }
+            .kop-surat-block table, .kop-surat-block td { border: none !important; }
             .lkpd-illustration-box { border: 1px solid #93c5fd; padding: 10px; text-align: center; margin: 10px 0; }
             .lkpd-illustration-box img { max-width: 90%; max-height: 320px; }
             @media print { @page { margin: 1.5cm; } }
           </style>
         </head>
-        <body>${rawHtml}</body>
+        <body>${kopHtml}${rawHtml}</body>
       </html>
     `);
     win.document.close();
@@ -4819,6 +4929,20 @@ ${rawTemplate.slice(0, 12000)}
             >
               <KeyRound className="w-3.5 h-3.5" />
               {activeKeyCount > 0 ? `${activeKeyCount} Mesin AI` : "Atur API Key"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowKopModal(true)}
+              className={`sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${
+                kopConfig.enabled
+                  ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
+                  : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+              title="Atur kop surat sekolah (logo kiri/kanan, instansi, alamat & garis pembatas) untuk semua dokumen"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Kop Sekolah {kopConfig.enabled ? "✓" : ""}
             </button>
 
             <button
@@ -5913,6 +6037,17 @@ ${rawTemplate.slice(0, 12000)}
                 </div>
               )}
 
+              {kopConfig.enabled && (
+                <div
+                  onClick={() => setShowKopModal(true)}
+                  title="Klik untuk mengedit pengaturan Kop Sekolah"
+                  className="cursor-pointer hover:opacity-85 transition"
+                  dangerouslySetInnerHTML={{
+                    __html: buildKopSuratHtml(kopConfig, namaSekolah),
+                  }}
+                />
+              )}
+
               <div
                 ref={editorRef}
                 contentEditable
@@ -6821,6 +6956,274 @@ ${rawTemplate.slice(0, 12000)}
               >
                 <Printer className="w-4 h-4" />
                 Cetak Cover A4 / Simpan PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* === MODAL PENGATURAN KOP SEKOLAH (GLOBAL UNTUK SEMUA DOKUMEN) === */}
+      {showKopModal && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowKopModal(false);
+          }}
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-3xl w-full p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  Pengaturan Kop Sekolah (Berlaku untuk Semua Dokumen)
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Otomatis tampil di editor, file Word (.docx), Paket Lengkap, dan hasil Cetak / PDF pada seluruh 9 tab dokumen.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKopModal(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between bg-indigo-50/70 border border-indigo-200 rounded-xl p-3">
+              <div>
+                <div className="text-xs font-extrabold text-indigo-950">
+                  Aktifkan Kop Surat di Semua Dokumen
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  Jika aktif, kop surat akan otomatis disisipkan pada bagian paling atas setiap dokumen.
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={kopConfig.enabled}
+                  onChange={(e) =>
+                    setKopConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-emerald-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full" />
+              </label>
+            </div>
+
+            {/* Live Preview */}
+            <div className="bg-slate-100 border border-slate-300 rounded-xl p-4 space-y-2">
+              <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                Pratinjau Langsung Kop Surat
+              </div>
+              <div
+                className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs"
+                dangerouslySetInnerHTML={{
+                  __html: buildKopSuratHtml(
+                    { ...kopConfig, enabled: true },
+                    namaSekolah
+                  ),
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Baris 1 (Instansi Atas)
+                  </label>
+                  <input
+                    type="text"
+                    value={kopConfig.line1}
+                    onChange={(e) =>
+                      setKopConfig((prev) => ({ ...prev, line1: e.target.value }))
+                    }
+                    placeholder="PEMERINTAH KABUPATEN TANGERANG"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Baris 2 (Dinas / Yayasan)
+                  </label>
+                  <input
+                    type="text"
+                    value={kopConfig.line2}
+                    onChange={(e) =>
+                      setKopConfig((prev) => ({ ...prev, line2: e.target.value }))
+                    }
+                    placeholder="DINAS PENDIDIKAN"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Baris 3 (Nama Sekolah — kosongkan untuk ikut Identitas)
+                  </label>
+                  <input
+                    type="text"
+                    value={kopConfig.line3}
+                    onChange={(e) =>
+                      setKopConfig((prev) => ({ ...prev, line3: e.target.value }))
+                    }
+                    placeholder={namaSekolah || "SD NEGERI 1 CONTOH"}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Baris 4 (Alamat, Telepon, Email, Website)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={kopConfig.line4}
+                    onChange={(e) =>
+                      setKopConfig((prev) => ({ ...prev, line4: e.target.value }))
+                    }
+                    placeholder="Alamat lengkap, telepon, email, kode pos..."
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Gaya Garis Bawah
+                    </label>
+                    <select
+                      value={kopConfig.borderStyle}
+                      onChange={(e) =>
+                        setKopConfig((prev) => ({
+                          ...prev,
+                          borderStyle: e.target.value,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="double">Garis Ganda Resmi</option>
+                      <option value="single">Garis Tunggal Tebal</option>
+                      <option value="none">Tanpa Garis</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Perataan Teks
+                    </label>
+                    <select
+                      value={kopConfig.align}
+                      onChange={(e) =>
+                        setKopConfig((prev) => ({ ...prev, align: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="center">Tengah (Center)</option>
+                      <option value="left">Kiri (Left)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5 text-center">
+                    <div className="text-[11px] font-bold text-slate-700">
+                      Logo Kiri (Pemda)
+                    </div>
+                    <div className="h-14 flex items-center justify-center">
+                      {kopConfig.logoLeft ? (
+                        <img
+                          src={kopConfig.logoLeft}
+                          alt="Logo Kiri"
+                          className="max-h-14 max-w-14 object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400">Kosong</span>
+                      )}
+                    </div>
+                    <input
+                      ref={kopLogoLeftRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => handleKopLogoUpload("left", e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => kopLogoLeftRef.current?.click()}
+                      className="w-full px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-700 hover:bg-indigo-800 text-white"
+                    >
+                      Unggah
+                    </button>
+                    {kopConfig.logoLeft && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setKopConfig((prev) => ({ ...prev, logoLeft: "" }))
+                        }
+                        className="text-[10px] font-semibold text-rose-600 hover:underline"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5 text-center">
+                    <div className="text-[11px] font-bold text-slate-700">
+                      Logo Kanan (Sekolah)
+                    </div>
+                    <div className="h-14 flex items-center justify-center">
+                      {kopConfig.logoRight ? (
+                        <img
+                          src={kopConfig.logoRight}
+                          alt="Logo Kanan"
+                          className="max-h-14 max-w-14 object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400">Kosong</span>
+                      )}
+                    </div>
+                    <input
+                      ref={kopLogoRightRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => handleKopLogoUpload("right", e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => kopLogoRightRef.current?.click()}
+                      className="w-full px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-700 hover:bg-indigo-800 text-white"
+                    >
+                      Unggah
+                    </button>
+                    {kopConfig.logoRight && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setKopConfig((prev) => ({ ...prev, logoRight: "" }))
+                        }
+                        className="text-[10px] font-semibold text-rose-600 hover:underline"
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowKopModal(false);
+                  notify("success", "Pengaturan Kop Sekolah tersimpan otomatis.");
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4" />
+                Simpan &amp; Tutup
               </button>
             </div>
           </div>
