@@ -6266,6 +6266,43 @@ ${rawTemplate.slice(0, 12000)}
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
 }
 
+/* === OVERRIDE KOTAK PUTIH & PASTEL DI HEADER & BANNER SAAT MODE MALAM === */
+.sipa-dark-chrome header .bg-white,
+.sipa-dark-chrome header .bg-slate-100 {
+  background-color: rgba(30, 41, 59, 0.95) !important;
+  border-color: rgba(71, 85, 105, 0.85) !important;
+  color: #e2e8f0 !important;
+}
+.sipa-dark-chrome header .bg-white:hover,
+.sipa-dark-chrome header .bg-slate-100:hover {
+  background-color: rgba(51, 65, 85, 0.95) !important;
+}
+.sipa-dark-chrome header .bg-indigo-50,
+.sipa-dark-chrome header .bg-indigo-50\/80 {
+  background-color: rgba(49, 46, 129, 0.52) !important;
+  border-color: rgba(99, 102, 241, 0.55) !important;
+  color: #e0e7ff !important;
+}
+.sipa-dark-chrome header .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.52) !important;
+  border-color: rgba(52, 211, 153, 0.5) !important;
+  color: #d1fae5 !important;
+}
+.sipa-dark-chrome header .bg-amber-50,
+.sipa-dark-chrome > .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.5) !important;
+  border-color: rgba(251, 191, 36, 0.5) !important;
+  color: #fef3c7 !important;
+}
+.sipa-dark-chrome > .bg-amber-50 a {
+  color: #c7d2fe !important;
+}
+.sipa-dark-chrome header input {
+  background-color: #0f172a !important;
+  border-color: #475569 !important;
+  color: #f8fafc !important;
+}
+
 /* === PERBAIKAN KONTRAS & KETERBACAAN MODE GELAP: SEMUA MODAL & DRAWER === */
 .sipa-setup-modal-dark section {
   background-color: rgba(30, 41, 59, 0.92) !important;
