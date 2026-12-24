@@ -5457,12 +5457,12 @@ ${rawTemplate.slice(0, 12000)}
                 );
               })}
             </div>
-            <div className="text-[11px] font-bold text-indigo-900 pb-2">
+            <div className={`text-[11px] font-bold pb-2 ${darkChrome ? "text-indigo-200" : "text-indigo-900"}`}>
               9 Dokumen Terintegrasi (0. Kaldik → TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi)
             </div>
           </div>
 
-          <div className={`border-b p-4 space-y-3 transition-colors ${darkChrome ? "bg-slate-900/50 border-slate-800" : "bg-slate-50/90 border-slate-200/80"}`}>
+          <div className={`sipa-control-panel border-b p-4 space-y-3 transition-colors ${darkChrome ? "bg-slate-900/60 border-slate-800" : "bg-slate-50/90 border-slate-200/80"}`}>
             {activeTab === "kaldik" && (
               <div className="space-y-3 text-xs text-slate-800">
                 <div className="bg-white border border-indigo-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
@@ -6221,6 +6221,112 @@ ${rawTemplate.slice(0, 12000)}
   background-image:
     radial-gradient(circle at 10% 10%, rgba(79, 70, 229, 0.14), transparent 36%),
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
+}
+.sipa-dark-chrome .sipa-control-panel .bg-white {
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  border-color: rgba(71, 85, 105, 0.85) !important;
+  color: #f1f5f9 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-slate-50,
+.sipa-dark-chrome .sipa-control-panel .bg-slate-50\/90,
+.sipa-dark-chrome .sipa-control-panel .bg-slate-100,
+.sipa-dark-chrome .sipa-control-panel .bg-slate-200,
+.sipa-dark-chrome .sipa-control-panel .bg-slate-200\/75 {
+  background-color: rgba(15, 23, 42, 0.8) !important;
+  border-color: rgba(71, 85, 105, 0.75) !important;
+  color: #e2e8f0 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-indigo-50,
+.sipa-dark-chrome .sipa-control-panel .bg-indigo-50\/40,
+.sipa-dark-chrome .sipa-control-panel .bg-indigo-50\/70,
+.sipa-dark-chrome .sipa-control-panel .bg-indigo-100 {
+  background-color: rgba(49, 46, 129, 0.45) !important;
+  border-color: rgba(99, 102, 241, 0.55) !important;
+  color: #e0e7ff !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-teal-50,
+.sipa-dark-chrome .sipa-control-panel .bg-teal-100 {
+  background-color: rgba(19, 78, 74, 0.5) !important;
+  border-color: rgba(45, 212, 191, 0.45) !important;
+  color: #ccfbf1 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-emerald-50\/70 {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #d1fae5 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-violet-50\/70,
+.sipa-dark-chrome .sipa-control-panel .bg-violet-100 {
+  background-color: rgba(76, 29, 149, 0.45) !important;
+  border-color: rgba(167, 139, 250, 0.45) !important;
+  color: #ede9fe !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-amber-100 {
+  background-color: rgba(120, 53, 15, 0.55) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  color: #fef3c7 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-rose-50,
+.sipa-dark-chrome .sipa-control-panel .bg-rose-100 {
+  background-color: rgba(136, 19, 55, 0.5) !important;
+  border-color: rgba(251, 113, 133, 0.45) !important;
+  color: #ffe4e6 !important;
+}
+.sipa-dark-chrome .sipa-control-panel input,
+.sipa-dark-chrome .sipa-control-panel select,
+.sipa-dark-chrome .sipa-control-panel textarea {
+  background-color: #0f172a !important;
+  border-color: #475569 !important;
+  color: #f8fafc !important;
+}
+.sipa-dark-chrome .sipa-control-panel select option {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+.sipa-dark-chrome .sipa-control-panel input::placeholder,
+.sipa-dark-chrome .sipa-control-panel textarea::placeholder {
+  color: #94a3b8 !important;
+}
+.sipa-dark-chrome .sipa-control-panel label,
+.sipa-dark-chrome .sipa-control-panel h3,
+.sipa-dark-chrome .sipa-control-panel strong {
+  color: #f1f5f9 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-slate-500,
+.sipa-dark-chrome .sipa-control-panel .text-slate-600,
+.sipa-dark-chrome .sipa-control-panel .text-slate-700,
+.sipa-dark-chrome .sipa-control-panel .text-slate-800 {
+  color: #cbd5e1 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-indigo-800,
+.sipa-dark-chrome .sipa-control-panel .text-indigo-950 {
+  color: #c7d2fe !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-teal-800 {
+  color: #99f6e4 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-emerald-800,
+.sipa-dark-chrome .sipa-control-panel .text-emerald-950 {
+  color: #a7f3d0 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-violet-800,
+.sipa-dark-chrome .sipa-control-panel .text-violet-950 {
+  color: #ddd6fe !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-amber-700,
+.sipa-dark-chrome .sipa-control-panel .text-amber-900 {
+  color: #fde68a !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-rose-700,
+.sipa-dark-chrome .sipa-control-panel .text-rose-800 {
+  color: #fecdd3 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .border-slate-200,
+.sipa-dark-chrome .sipa-control-panel .border-slate-300,
+.sipa-dark-chrome .sipa-control-panel .border-indigo-200,
+.sipa-dark-chrome .sipa-control-panel .border-indigo-200\/80,
+.sipa-dark-chrome .sipa-control-panel .border-violet-200 {
+  border-color: rgba(71, 85, 105, 0.85) !important;
 }
 .sipa-colorful-bg {
   background-color: #f3f6ff;
