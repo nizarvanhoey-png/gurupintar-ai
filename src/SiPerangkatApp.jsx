@@ -451,11 +451,11 @@ function sanitizeGeneratedHtml(rawHtml) {
       Array.from(el.attributes).forEach((attr) => {
         const attrName = attr.name.toLowerCase();
         const attrVal = (attr.value || "").trim().toLowerCase();
-        if (attrName.startsWith("on")) {
+        if (attrName.startsWith("on") || attrName === "srcdoc") {
           el.removeAttribute(attr.name);
         } else if (
-          (attrName === "href" || attrName === "src") &&
-          attrVal.startsWith("javascript:")
+          (attrName === "href" || attrName === "src" || attrName === "xlink:href") &&
+          /^(javascript:|vbscript:|data:text\/html)/i.test(attrVal)
         ) {
           el.removeAttribute(attr.name);
         }
@@ -1191,7 +1191,7 @@ async function convertSvgIllustrationsToPng(htmlString) {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       const pngUrl = canvas.toDataURL("image/png");
       const replacementImg = doc.createElement("img");
       replacementImg.src = pngUrl;
@@ -1242,7 +1242,7 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
       link.href = url;
       link.download = `${fileBaseName}.docx`;
       link.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return `${fileBaseName}.docx`;
     }
   } catch {
@@ -1256,7 +1256,7 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
   link.href = url;
   link.download = `${fileBaseName}.doc`;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   return `${fileBaseName}.doc`;
 }
 
@@ -1283,7 +1283,7 @@ async function callGeminiText(prompt, apiKey) {
           }),
         }
       );
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(data?.error?.message || `HTTP ${response.status}`);
       }
@@ -1315,7 +1315,7 @@ async function callOpenAIText(prompt, apiKey) {
       temperature: 0.55,
     }),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data?.error?.message || `OpenAI HTTP ${response.status}`);
   }
@@ -1342,7 +1342,7 @@ async function callClaudeText(prompt, apiKey) {
       messages: [{ role: "user", content: prompt }],
     }),
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data?.error?.message || `Claude HTTP ${response.status}`);
   }
@@ -2323,7 +2323,7 @@ function SiPerangkatWorkspace() {
     const safeName = (payload.regionLabel || "kaldik").replace(/[^a-zA-Z0-9_-]+/g, "_");
     a.download = `Kaldik_${safeName}_${tahunPelajaran.replace("/", "-")}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify("success", "Preset Kaldik berhasil diekspor ke JSON.");
   }
 
@@ -2651,6 +2651,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
   function handleLoadLocalProject(proj) {
     if (!proj) return;
     autoSaveCurrentProjectToLocal();
+    kaldikManualDirtyRef.current = false;
 
     setCurrentProjectId(proj.id || `proj_${Date.now()}`);
     if (proj.namaSekolah !== undefined) setNamaSekolah(proj.namaSekolah);
@@ -2870,6 +2871,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         } else if (Array.isArray(parsed.tpList)) {
           setTpList(
             parsed.tpList
+              .map((item) => (typeof item === "string" ? item : item?.text || ""))
               .filter((item) => isValidTpText(item))
               .map((item) => toDirectKkoSentence(item))
           );
@@ -3043,13 +3045,18 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
 
   useEffect(() => {
     function handleKeyDown(e) {
-      if (e.key === "Escape" && showSetupModal) {
-        setShowSetupModal(false);
-      }
+      if (e.key !== "Escape") return;
+      if (showCoverModal) setShowCoverModal(false);
+      else if (showKopModal) setShowKopModal(false);
+      else if (showKeyModal) {
+        setTestingKeyStatus(null);
+        setShowKeyModal(false);
+      } else if (showHistoryDrawer) setShowHistoryDrawer(false);
+      else if (showSetupModal) setShowSetupModal(false);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showSetupModal]);
+  }, [showSetupModal, showCoverModal, showKopModal, showKeyModal, showHistoryDrawer]);
 
 
 
@@ -3142,6 +3149,17 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setTemplateDocs(EMPTY_DOCS());
     setKaldikAiConclusionHtml("");
     kaldikManualDirtyRef.current = false;
+    setActiveDocModeByTab({
+      kaldik: "supervisi",
+      tp: "supervisi",
+      atp: "supervisi",
+      prota: "supervisi",
+      promes: "supervisi",
+      kktp: "supervisi",
+      rpm: "supervisi",
+      lkpd: "supervisi",
+      materi: "supervisi",
+    });
     setActiveTab("kaldik");
     setFeedbackRevisi("");
     // Pertahankan Kaldik Global saat memulai mata pelajaran / proyek baru
@@ -3431,10 +3449,16 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      setSchoolLogoDataUrl(dataUrl);
-      safeLocalSet("siperangkat_school_logo", dataUrl);
+    reader.onload = async () => {
+      const rawDataUrl = String(reader.result || "");
+      let finalDataUrl = rawDataUrl;
+      try {
+        finalDataUrl = await compressDataUrlImage(rawDataUrl, 600, 0.88);
+      } catch {
+        finalDataUrl = rawDataUrl;
+      }
+      setSchoolLogoDataUrl(finalDataUrl);
+      safeLocalSet("siperangkat_school_logo", finalDataUrl);
       notify("success", "Logo sekolah berhasil diunggah untuk sampul A4.");
     };
     reader.readAsDataURL(file);
@@ -3461,8 +3485,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     const safeGuru = escapeHtml(namaGuru || "........................................");
     const safeNip = escapeHtml(nipGuru || "........................................");
 
-    const logoMarkup = schoolLogoDataUrl
-      ? `<img src="${schoolLogoDataUrl}" alt="Logo Sekolah" style="max-height:135px;max-width:135px;object-fit:contain;margin:0 auto;display:block;" />`
+    const safeLogoSrc =
+      typeof schoolLogoDataUrl === "string" && schoolLogoDataUrl.startsWith("data:image/")
+        ? schoolLogoDataUrl
+        : "";
+    const logoMarkup = safeLogoSrc
+      ? `<img src="${safeLogoSrc}" alt="Logo Sekolah" style="max-height:135px;max-width:135px;object-fit:contain;margin:0 auto;display:block;" />`
       : `<div style="width:120px;height:120px;border:2px dashed #94a3b8;border-radius:16px;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11pt;font-weight:bold;">LOGO SEKOLAH</div>`;
 
     win.document.write(`<!DOCTYPE html>
@@ -4855,6 +4883,7 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   function handleLoadHistoryItem(item) {
+    kaldikManualDirtyRef.current = false;
     const tab =
       item.docType && Object.prototype.hasOwnProperty.call(EMPTY_DOCS(), item.docType)
         ? item.docType
@@ -4900,6 +4929,7 @@ ${rawTemplate.slice(0, 12000)}
 
   async function handleDeleteHistoryItem(id) {
     if (!db) return;
+    if (!window.confirm("Hapus riwayat cloud ini secara permanen?")) return;
     try {
       await deleteDoc(doc(db, "perangkat_pembelajaran", id));
       setHistoryList((prev) => prev.filter((item) => item.id !== id));
@@ -4974,6 +5004,7 @@ ${rawTemplate.slice(0, 12000)}
       return;
     }
     const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
+    const safeBodyHtml = sanitizeGeneratedHtml(rawHtml);
     const safeTitle = escapeHtml(`Cetak ${activeTab.toUpperCase()} — ${appTitle}`);
     win.document.write(`
       <html>
@@ -4994,7 +5025,7 @@ ${rawTemplate.slice(0, 12000)}
             @media print { @page { margin: 1.5cm; } }
           </style>
         </head>
-        <body>${kopHtml}${rawHtml}</body>
+        <body>${kopHtml}${safeBodyHtml}</body>
       </html>
     `);
     win.document.close();
@@ -5902,7 +5933,7 @@ ${rawTemplate.slice(0, 12000)}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
                       {activeTpEntries.length === 0 ? (
-                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di kiri</option>
+                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di Data &amp; Identitas</option>
                       ) : (
                         activeTpEntries.map((tpEntry, idx) => {
                           const safeText = String(tpEntry?.text || "");
@@ -6155,9 +6186,17 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           </div>
 
-          <div className="bg-slate-200/75 border-b border-slate-300 px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div
+            className={`border-b px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
+              darkChrome
+                ? "bg-slate-900/90 border-slate-700 text-slate-200"
+                : "bg-slate-200/75 border-slate-300 text-slate-700"
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">Versi Ditampilkan:</span>
+              <span className={`font-bold ${darkChrome ? "text-slate-200" : "text-slate-700"}`}>
+                Versi Ditampilkan:
+              </span>
               <button
                 type="button"
                 onClick={() => setModeForCurrentTab("supervisi")}
@@ -6181,7 +6220,7 @@ ${rawTemplate.slice(0, 12000)}
                 Templat Baku {templateDocs[activeTab] ? "✓" : ""}
               </button>
             </div>
-            <span className="text-[11px] text-slate-600">
+            <span className={`text-[11px] ${darkChrome ? "text-slate-400" : "text-slate-600"}`}>
               Dokumen dapat diedit langsung di lembar kerja sebelum diunduh atau dicetak.
             </span>
           </div>
@@ -6221,6 +6260,43 @@ ${rawTemplate.slice(0, 12000)}
   background-image:
     radial-gradient(circle at 10% 10%, rgba(79, 70, 229, 0.14), transparent 36%),
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
+}
+.sipa-setup-modal-dark section {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(71, 85, 105, 0.85) !important;
+}
+.sipa-setup-modal-dark label,
+.sipa-setup-modal-dark h2,
+.sipa-setup-modal-dark h3 {
+  color: #e2e8f0 !important;
+}
+.sipa-setup-modal-dark input[type="text"],
+.sipa-setup-modal-dark input[type="number"],
+.sipa-setup-modal-dark input[type="date"],
+.sipa-setup-modal-dark input[type="password"],
+.sipa-setup-modal-dark select,
+.sipa-setup-modal-dark textarea {
+  background-color: #0f172a !important;
+  border-color: #475569 !important;
+  color: #f1f5f9 !important;
+}
+.sipa-setup-modal-dark input::placeholder,
+.sipa-setup-modal-dark textarea::placeholder {
+  color: #94a3b8 !important;
+}
+.sipa-setup-modal-dark .text-slate-500,
+.sipa-setup-modal-dark .text-slate-600,
+.sipa-setup-modal-dark .text-slate-700,
+.sipa-setup-modal-dark .text-slate-800,
+.sipa-setup-modal-dark .text-slate-900 {
+  color: #cbd5e1 !important;
+}
+.sipa-setup-modal-dark .bg-white,
+.sipa-setup-modal-dark .bg-slate-50,
+.sipa-setup-modal-dark .bg-slate-50\/90,
+.sipa-setup-modal-dark .bg-slate-100 {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  border-color: rgba(71, 85, 105, 0.8) !important;
 }
 .sipa-dark-chrome .sipa-control-panel .bg-white {
   background-color: rgba(30, 41, 59, 0.92) !important;
@@ -6438,43 +6514,7 @@ ${rawTemplate.slice(0, 12000)}
                 : "bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 border-indigo-200/80 text-slate-900"
             }`}
           >
-            {darkChrome && (
-              <style>{`
-                .sipa-setup-modal-dark section {
-                  background-color: rgba(30, 41, 59, 0.85) !important;
-                  border-color: rgba(71, 85, 105, 0.85) !important;
-                }
-                .sipa-setup-modal-dark label,
-                .sipa-setup-modal-dark h2,
-                .sipa-setup-modal-dark h3 {
-                  color: #e2e8f0 !important;
-                }
-                .sipa-setup-modal-dark input[type="text"],
-                .sipa-setup-modal-dark input[type="number"],
-                .sipa-setup-modal-dark input[type="date"],
-                .sipa-setup-modal-dark select,
-                .sipa-setup-modal-dark textarea {
-                  background-color: #0f172a !important;
-                  border-color: #475569 !important;
-                  color: #f1f5f9 !important;
-                }
-                .sipa-setup-modal-dark input::placeholder,
-                .sipa-setup-modal-dark textarea::placeholder {
-                  color: #94a3b8 !important;
-                }
-                .sipa-setup-modal-dark .text-slate-500,
-                .sipa-setup-modal-dark .text-slate-600,
-                .sipa-setup-modal-dark .text-slate-700 {
-                  color: #cbd5e1 !important;
-                }
-                .sipa-setup-modal-dark .bg-white,
-                .sipa-setup-modal-dark .bg-slate-50,
-                .sipa-setup-modal-dark .bg-slate-50\/90 {
-                  background-color: rgba(15, 23, 42, 0.72) !important;
-                  border-color: rgba(71, 85, 105, 0.8) !important;
-                }
-              `}</style>
-            )}
+
             <div
               className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b rounded-t-2xl shrink-0 transition-colors ${
                 darkChrome
@@ -7021,12 +7061,11 @@ ${rawTemplate.slice(0, 12000)}
                 <div className="grid grid-cols-2 gap-1.5">
                   {LEVEL_KOGNITIF_LIST.map((lvl) => {
                     const isSelected = selectedCognitiveLevels.includes(lvl.code);
-                    const bandColor =
-                      lvl.band === "HOTS"
-                        ? "bg-amber-100 text-amber-900 border-amber-300"
-                        : lvl.band === "MOTS"
-                        ? "bg-teal-100 text-teal-900 border-teal-300"
-                        : "bg-slate-100 text-slate-700 border-slate-300";
+                    const bandColor = lvl.band.startsWith("HOTS")
+                      ? "bg-amber-100 text-amber-900 border-amber-300"
+                      : lvl.band.startsWith("MOTS")
+                      ? "bg-teal-100 text-teal-900 border-teal-300"
+                      : "bg-slate-100 text-slate-700 border-slate-300";
                     return (
                       <button
                         key={lvl.code}
@@ -7819,7 +7858,12 @@ ${rawTemplate.slice(0, 12000)}
 
       {/* === DRAWER PEKERJAAN TERSIMPAN === */}
       {showHistoryDrawer && (
-        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowHistoryDrawer(false);
+          }}
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end"
+        >
           <div className={`w-full max-w-md h-full p-5 shadow-2xl flex flex-col border-l transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b pb-3">
               <div>
