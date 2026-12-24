@@ -1823,6 +1823,51 @@ function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
   `.trim();
 }
 
+function WibClock({ darkChrome, variant = "header" }) {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const dateStr = now.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const timeStr = now
+    .toLocaleTimeString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    })
+    .replace(/\./g, ":");
+
+  if (variant === "footer") {
+    return (
+      <span>
+        {dateStr} • <span className="font-mono tabular-nums">{timeStr} WIB</span>
+      </span>
+    );
+  }
+
+  return (
+    <>
+      <Clock className={`w-3.5 h-3.5 ${darkChrome ? "text-indigo-300" : "text-indigo-600"}`} />
+      <span className="hidden md:inline">{dateStr}</span>
+      <span className="hidden md:inline opacity-40">•</span>
+      <span className="font-mono font-bold tabular-nums">{timeStr} WIB</span>
+    </>
+  );
+}
+
 function SiPerangkatWorkspace() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(hasFirebaseConfig);
@@ -1845,33 +1890,11 @@ function SiPerangkatWorkspace() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [darkChrome, setDarkChrome] = useState(() => safeLocalGet("siperangkat_dark_chrome") === "1");
   const [showFooter, setShowFooter] = useState(() => safeLocalGet("siperangkat_show_footer") !== "0");
-  const [nowWib, setNowWib] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNowWib(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const kaldikManualDirtyRef = useRef(false);
 
   useEffect(() => {
     safeLocalSet("siperangkat_show_footer", showFooter ? "1" : "0");
   }, [showFooter]);
-
-  const formattedDateWib = nowWib.toLocaleDateString("id-ID", {
-    timeZone: "Asia/Jakarta",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  const formattedTimeWib = nowWib.toLocaleTimeString("id-ID", {
-    timeZone: "Asia/Jakarta",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).replace(/\./g, ":");
   const [bentoOpen, setBentoOpen] = useState(() => safeLocalGet("siperangkat_bento_open") !== "0");
   const [testingKeyStatus, setTestingKeyStatus] = useState(null);
 
@@ -2370,12 +2393,15 @@ function SiPerangkatWorkspace() {
     }
     if (g.kaldikRegionLabel !== undefined) setKaldikRegionLabel(g.kaldikRegionLabel);
     if (Array.isArray(g.kaldikEvents)) setKaldikEvents(g.kaldikEvents);
+    kaldikManualDirtyRef.current = false;
     notify("success", `Kaldik Global (${g.tahunPelajaran || tahunPelajaran}) berhasil dimuat ulang!`);
   }
 
   useEffect(() => {
     if (!kaldikResult) return;
     if (activeTab !== "kaldik" && !supervisiDocs.kaldik) return;
+    // Jangan menimpa otomatis jika guru sudah mengedit manual dokumen Kaldik di editor
+    if (kaldikManualDirtyRef.current && supervisiDocs.kaldik) return;
     const kaldikDocHtml = buildKaldikDocumentHtml(
       kaldikResult,
       kaldikEvents,
@@ -2401,6 +2427,7 @@ function SiPerangkatWorkspace() {
   ]);
 
   function handleApplyKaldikToJp(silent = false) {
+    kaldikManualDirtyRef.current = false;
     const s1 = `${kaldikResult.sem1.jp} JP`;
     const s2 = `${kaldikResult.sem2.jp} JP`;
     setJpSemester1(s1);
@@ -2444,6 +2471,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         openaiKey,
         claudeKey,
       });
+      kaldikManualDirtyRef.current = false;
       setKaldikAiConclusionHtml(html);
       const kaldikDocHtml = buildKaldikDocumentHtml(
         kaldikResult,
@@ -3112,6 +3140,8 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setSelectedTpIndex(0);
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
+    setKaldikAiConclusionHtml("");
+    kaldikManualDirtyRef.current = false;
     setActiveTab("kaldik");
     setFeedbackRevisi("");
     // Pertahankan Kaldik Global saat memulai mata pelajaran / proyek baru
@@ -3601,6 +3631,9 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       }
       autoSaveCurrentProjectToLocal(supervisiDocs, updated, nextTps);
     } else {
+      if (activeTab === "kaldik" && editedHtml !== supervisiDocs.kaldik) {
+        kaldikManualDirtyRef.current = true;
+      }
       const updated = { ...supervisiDocs, [activeTab]: editedHtml };
       setSupervisiDocs(updated);
       let nextTps = tpList;
@@ -4172,11 +4205,13 @@ Struktur Wajib:
    </table>
 3. <h3>BAGIAN I: PROGRAM SEMESTER 1 (GANJIL — JULI s.d. DESEMBER ${tahunPelajaran.split("/")[0] || "2026"})</h3>:
    Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN PERSIS dari inputan Kaldik berikut (dilarang mengarang ulang angka minggu atau JP):
-   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "full")}
-   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong> (acuan Kaldik: ${kaldikResult.sem1.jp} JP — pastikan konsisten dengan Sub-tabel I.B).
+   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "sem1")}
+   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong>${parseInt(String(jpSemester1).replace(/\D/g, ""), 10) !== kaldikResult.sem1.jp ? ` — gunakan target aktif <strong>${escapeHtml(jpSemester1)}</strong> secara konsisten (catatan: kalkulasi Kaldik saat ini ${kaldikResult.sem1.jp} JP)` : ""}.
    - Sub-tabel I.B: Matriks Sebaran Program Semester 1 (Juli–Desember) yang memetakan SELURUH TP Semester 1 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAS, Cadangan/Pengayaan, dan baris <strong>Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong>.
 4. <h3>BAGIAN II: PROGRAM SEMESTER 2 (GENAP — JANUARI s.d. JUNI ${tahunPelajaran.split("/")[1] || "2027"})</h3>:
-   - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari–Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong>.
+   Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN Semester 2 PERSIS dari inputan Kaldik berikut:
+   ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "sem2")}
+   - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari–Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong>${parseInt(String(jpSemester2).replace(/\D/g, ""), 10) !== kaldikResult.sem2.jp ? ` — gunakan target aktif <strong>${escapeHtml(jpSemester2)}</strong> secara konsisten (catatan: kalkulasi Kaldik saat ini ${kaldikResult.sem2.jp} JP)` : ""}.
    - Sub-tabel II.B: Matriks Sebaran Program Semester 2 (Januari–Juni) yang memetakan SELURUH TP Semester 2 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAT/UKK, Cadangan/Pengayaan, serta baris <strong>Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong> dan <strong>Rekapitulasi Total JP Setahun</strong>.
 5. ${sigBlock}`;
       }
@@ -5076,10 +5111,7 @@ ${rawTemplate.slice(0, 12000)}
               }`}
               title="Waktu Indonesia Barat (WIB) - Real-time"
             >
-              <Clock className={`w-3.5 h-3.5 ${darkChrome ? "text-indigo-300" : "text-indigo-600"}`} />
-              <span className="hidden md:inline">{formattedDateWib}</span>
-              <span className="hidden md:inline opacity-40">•</span>
-              <span className="font-mono font-bold tabular-nums">{formattedTimeWib} WIB</span>
+              <WibClock darkChrome={darkChrome} variant="header" />
             </div>
 
             <button
@@ -7040,8 +7072,8 @@ ${rawTemplate.slice(0, 12000)}
               </div>
             </div>
 
-            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/90 rounded-b-2xl flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span className="text-[11px] text-slate-500">
+            <div className={`px-5 py-3 border-t rounded-b-2xl flex flex-wrap items-center justify-between gap-2 shrink-0 transition-colors ${darkChrome ? "border-slate-700 bg-slate-900/95" : "border-slate-200 bg-slate-50/90"}`}>
+              <span className={`text-[11px] ${darkChrome ? "text-slate-300" : "text-slate-500"}`}>
                 Tekan tombol <strong>Esc</strong> atau klik area gelap di luar kotak untuk menyembunyikan.
               </span>
               <button
@@ -7063,7 +7095,7 @@ ${rawTemplate.slice(0, 12000)}
       {/* === MODAL PENGATURAN & PRATINJAU CETAK COVER A4 (PEMBARUAN #3) === */}
       {showCoverModal && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
+          <div className={`rounded-2xl max-w-3xl w-full p-5 shadow-2xl border max-h-[92vh] overflow-y-auto space-y-4 transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900">
@@ -7258,7 +7290,7 @@ ${rawTemplate.slice(0, 12000)}
           }}
           className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
+          <div className={`rounded-2xl max-w-3xl w-full p-5 shadow-2xl border max-h-[92vh] overflow-y-auto space-y-4 transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900">
@@ -7523,7 +7555,7 @@ ${rawTemplate.slice(0, 12000)}
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveApiKeys}
-            className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 space-y-3"
+            className={`rounded-2xl max-w-lg w-full p-5 shadow-2xl border space-y-3 transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold text-slate-900">
@@ -7682,7 +7714,7 @@ ${rawTemplate.slice(0, 12000)}
       {/* === DRAWER PEKERJAAN TERSIMPAN === */}
       {showHistoryDrawer && (
         <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end">
-          <div className="bg-white w-full max-w-md h-full p-5 shadow-2xl flex flex-col">
+          <div className={`w-full max-w-md h-full p-5 shadow-2xl flex flex-col border-l transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900">
@@ -7841,9 +7873,7 @@ ${rawTemplate.slice(0, 12000)}
                 By Pa Anzar
               </span>
               <span className="opacity-40">•</span>
-              <span>
-                {formattedDateWib} • <span className="font-mono tabular-nums">{formattedTimeWib} WIB</span>
-              </span>
+              <WibClock darkChrome={darkChrome} variant="footer" />
             </div>
             <button
               type="button"
