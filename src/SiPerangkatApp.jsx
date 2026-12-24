@@ -503,15 +503,24 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
       ? "none"
       : "4px double #0f172a";
 
-  const logoLeftHtml = kopConfig.logoLeft
-    ? `<img src="${kopConfig.logoLeft}" alt="Logo Kiri" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+  const safeLogoLeft =
+    typeof kopConfig.logoLeft === "string" && kopConfig.logoLeft.startsWith("data:image/")
+      ? kopConfig.logoLeft
+      : "";
+  const safeLogoRight =
+    typeof kopConfig.logoRight === "string" && kopConfig.logoRight.startsWith("data:image/")
+      ? kopConfig.logoRight
+      : "";
+
+  const logoLeftHtml = safeLogoLeft
+    ? `<img src="${safeLogoLeft}" alt="Logo Kiri" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
     : "";
-  const logoRightHtml = kopConfig.logoRight
-    ? `<img src="${kopConfig.logoRight}" alt="Logo Kanan" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+  const logoRightHtml = safeLogoRight
+    ? `<img src="${safeLogoRight}" alt="Logo Kanan" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
     : "";
 
-  const leftColWidth = kopConfig.logoLeft ? "78px" : "0px";
-  const rightColWidth = kopConfig.logoRight ? "78px" : "0px";
+  const leftColWidth = safeLogoLeft ? "78px" : "0px";
+  const rightColWidth = safeLogoRight ? "78px" : "0px";
 
   return `
 <div class="kop-surat-block" style="margin-bottom:14px;padding-bottom:8px;border-bottom:${borderStyle};">
@@ -519,7 +528,7 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
     <tbody>
       <tr>
         ${
-          kopConfig.logoLeft
+          safeLogoLeft
             ? `<td style="width:${leftColWidth};border:none;padding:2px 6px 2px 0;vertical-align:middle;text-align:center;">${logoLeftHtml}</td>`
             : ""
         }
@@ -530,7 +539,7 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
           ${line4 ? `<div style="font-size:9.5pt;color:#334155;margin-top:2px;">${line4}</div>` : ""}
         </td>
         ${
-          kopConfig.logoRight
+          safeLogoRight
             ? `<td style="width:${rightColWidth};border:none;padding:2px 0 2px 6px;vertical-align:middle;text-align:center;">${logoRightHtml}</td>`
             : ""
         }
@@ -2038,13 +2047,19 @@ function SiPerangkatWorkspace() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
+    reader.onload = async () => {
+      const rawDataUrl = String(reader.result || "");
+      let finalDataUrl = rawDataUrl;
+      try {
+        finalDataUrl = await compressDataUrlImage(rawDataUrl, 360, 0.85);
+      } catch {
+        finalDataUrl = rawDataUrl;
+      }
       setKopConfig((prev) => ({
         ...prev,
-        [side === "left" ? "logoLeft" : "logoRight"]: dataUrl,
+        [side === "left" ? "logoLeft" : "logoRight"]: finalDataUrl,
       }));
-      notify("success", `Logo ${side === "left" ? "kiri" : "kanan"} kop surat berhasil diunggah.`);
+      notify("success", `Logo ${side === "left" ? "kiri" : "kanan"} kop surat berhasil diunggah & dioptimalkan.`);
     };
     reader.readAsDataURL(file);
     e.target.value = "";
@@ -4158,7 +4173,7 @@ Struktur Wajib:
 3. <h3>BAGIAN I: PROGRAM SEMESTER 1 (GANJIL — JULI s.d. DESEMBER ${tahunPelajaran.split("/")[0] || "2026"})</h3>:
    Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN PERSIS dari inputan Kaldik berikut (dilarang mengarang ulang angka minggu atau JP):
    ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "full")}
-   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${kaldikResult.sem1.jp} JP)</strong>.
+   - Sub-tabel I.A: Rincian Minggu Efektif & Alokasi Waktu (Juli–Desember) beserta baris <strong>Total Minggu Efektif & Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong> (acuan Kaldik: ${kaldikResult.sem1.jp} JP — pastikan konsisten dengan Sub-tabel I.B).
    - Sub-tabel I.B: Matriks Sebaran Program Semester 1 (Juli–Desember) yang memetakan SELURUH TP Semester 1 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAS, Cadangan/Pengayaan, dan baris <strong>Total JP Semester 1 (${escapeHtml(jpSemester1)})</strong>.
 4. <h3>BAGIAN II: PROGRAM SEMESTER 2 (GENAP — JANUARI s.d. JUNI ${tahunPelajaran.split("/")[1] || "2027"})</h3>:
    - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari–Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong>.
@@ -5078,7 +5093,7 @@ ${rawTemplate.slice(0, 12000)}
               title={showFooter ? "Sembunyikan footer" : "Tampilkan footer"}
             >
               {showFooter ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span className="hidden xl:inline">{showFooter ? "Footer" : "Footer"}</span>
+              <span className="hidden xl:inline">{showFooter ? "Tutup Footer" : "Tampil Footer"}</span>
             </button>
 
             <button
@@ -5351,7 +5366,7 @@ ${rawTemplate.slice(0, 12000)}
                 <div className={`text-xs font-extrabold mt-0.5 ${darkChrome ? "text-white" : "text-slate-900"}`}>
                   {completedCount} dari {DOC_TABS.length} Dokumen Siap
                 </div>
-                <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mt-1.5 overflow-hidden">
+                <div className={`w-full h-1.5 rounded-full mt-1.5 overflow-hidden ${darkChrome ? "bg-slate-700" : "bg-slate-200"}`}>
                   <div
                     className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-300"
                     style={{ width: `${Math.round((completedCount / DOC_TABS.length) * 100)}%` }}
@@ -5641,7 +5656,7 @@ ${rawTemplate.slice(0, 12000)}
                   </>
                 ) : (
                   <>
-                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional sesuai <strong>Level Kognitif ({activeLevelBadgeText})</strong>, Prinsip Deep Learning, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari panel kiri.
+                    Memuat Rujukan Regulasi, Pemetaan CP Fase, Perumusan TP Operasional sesuai <strong>Level Kognitif ({activeLevelBadgeText})</strong>, Prinsip Deep Learning, &amp; Pengesahan Kepala Sekolah. Anda juga dapat langsung memakai <strong>TP Manual</strong> dari menu Pengaturan.
                   </>
                 )}
               </div>
@@ -5835,7 +5850,7 @@ ${rawTemplate.slice(0, 12000)}
                             } else {
                               notify(
                                 "info",
-                                "Belum ada TP yang dibuat. Susun TP di Tab 1 atau tulis TP Manual di panel kiri."
+                                "Belum ada TP yang dibuat. Susun TP di Tab 1 atau tulis TP Manual di menu Pengaturan."
                               );
                             }
                           }}
@@ -6048,6 +6063,9 @@ ${rawTemplate.slice(0, 12000)}
                     </button>
                   )}
                 </div>
+                <p className="w-full text-[10px] text-amber-700 mt-1">
+                  Catatan: Untuk PDF hasil scan atau terkompresi, hasil ekstraksi teks bisa terbatas—disarankan gunakan .docx atau .txt agar struktur lebih akurat.
+                </p>
               </div>
 
               <div className="flex flex-wrap gap-2 pt-1">
@@ -6235,8 +6253,8 @@ ${rawTemplate.slice(0, 12000)}
                     Pratinjau Dokumen Perangkat Pembelajaran, LKPD &amp; Bahan Ajar
                   </p>
                   <p className="text-xs max-w-xl mx-auto leading-relaxed">
-                    Lengkapi identitas sekolah, JP Semester 1 &amp; 2, serta Ruang Lingkup Materi masing-masing semester di panel kiri, lalu susun dokumen secara berurutan dari{" "}
-                    <strong>1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa → 8. Materi, Glosarium &amp; Pustaka</strong>.
+                    Lengkapi identitas sekolah, JP Semester 1 &amp; 2, serta Ruang Lingkup Materi masing-masing semester melalui tombol <strong>Pengaturan</strong>, lalu susun dokumen secara berurutan dari{" "}
+                    <strong>0. Kaldik → 1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa → 8. Materi, Glosarium &amp; Pustaka</strong>.
                     <br />
                     <br />
                     Gunakan tombol <strong>Cetak Cover A4</strong> di bagian atas kapan saja untuk mencetak sampul perangkat pembelajaran dengan logo sekolah Anda.
@@ -6388,9 +6406,6 @@ ${rawTemplate.slice(0, 12000)}
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                   Nama Sekolah / Madrasah
                 </label>
-              <p className="text-[10px] text-amber-700 mt-1">
-                Catatan: Untuk PDF hasil scan atau terkompresi, hasil ekstraksi teks bisa terbatas—disarankan gunakan .docx atau .txt agar struktur lebih akurat.
-              </p>
                 <input
                   type="text"
                   value={namaSekolah}
