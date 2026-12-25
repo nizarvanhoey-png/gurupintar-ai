@@ -6763,8 +6763,10 @@ ${rawTemplate.slice(0, 12000)}
 }
 
 /* === PENYEMPURNAAN KONTRAS & KETERBACAAN MODE GELAP (MENYELURUH) === */
-.sipa-dark-chrome {
+.sipa-dark-chrome,
+.sipa-setup-modal-dark {
   color: #f1f5f9;
+  color-scheme: dark;
 }
 
 /* Pastikan teks & ikon di banner peringatan/API key tetap jelas */
@@ -6779,9 +6781,9 @@ ${rawTemplate.slice(0, 12000)}
 }
 
 /* Ikon date picker & scrollbar form agar terlihat jelas di mode gelap */
-.sipa-dark-chrome .sipa-control-panel input,
-.sipa-dark-chrome .sipa-control-panel select,
-.sipa-dark-chrome .sipa-control-panel textarea,
+.sipa-dark-chrome input,
+.sipa-dark-chrome select,
+.sipa-dark-chrome textarea,
 .sipa-setup-modal-dark input,
 .sipa-setup-modal-dark select,
 .sipa-setup-modal-dark textarea {
@@ -6910,25 +6912,16 @@ ${rawTemplate.slice(0, 12000)}
   }
 }
 
-/* === OVERRIDE MODE GELAP MENYELURUH: SEMUA TEKS PUTIH & LATAR MENGIKUTI MODE GELAP === */
+/* === PENYELARASAN MODE GELAP BERSIH (PERTAHANKAN WARNA SEMANTIK & KERTAS PUTIH PRATINJAU) === */
 @media screen {
-  .sipa-dark-chrome,
-  .sipa-dark-chrome *,
-  .sipa-setup-modal-dark,
-  .sipa-setup-modal-dark * {
-    color: #ffffff !important;
-  }
-
   .sipa-dark-chrome input::placeholder,
   .sipa-dark-chrome textarea::placeholder,
   .sipa-setup-modal-dark input::placeholder,
   .sipa-setup-modal-dark textarea::placeholder {
-    color: rgba(255, 255, 255, 0.7) !important;
+    color: #94a3b8 !important;
   }
 
-  /* Pastikan area pratinjau dokumen utama & konten editor ikut gelap */
-  .sipa-dark-chrome .sipa-pop-in,
-  .sipa-dark-chrome .sipa-pop-in.bg-white,
+  /* Latar panel putih/abu terang di luar modal pratinjau kertas tetap nyaman di mata */
   .sipa-dark-chrome .bg-white,
   .sipa-dark-chrome .bg-white\/75,
   .sipa-dark-chrome .bg-white\/90,
@@ -6937,53 +6930,13 @@ ${rawTemplate.slice(0, 12000)}
   .sipa-dark-chrome .bg-slate-100,
   .sipa-dark-chrome .bg-slate-200,
   .sipa-dark-chrome .bg-slate-200\/70,
-  .sipa-dark-chrome .bg-slate-200\/75,
-  .sipa-setup-modal-dark .sipa-paper-preview,
-  .sipa-setup-modal-dark .sipa-paper-preview .bg-white,
-  .sipa-setup-modal-dark .sipa-paper-preview .bg-slate-50,
-  .sipa-setup-modal-dark .sipa-paper-preview .bg-indigo-50 {
+  .sipa-dark-chrome .bg-slate-200\/75 {
     background-color: #1e293b !important;
     border-color: #475569 !important;
-    color: #ffffff !important;
+    color: #f1f5f9;
   }
 
-  /* Seluruh elemen di dalam pratinjau dokumen (HTML hasil AI, tabel, kop, dll.) */
-  .sipa-dark-chrome .sipa-pop-in *,
-  .sipa-dark-chrome [contenteditable="true"],
-  .sipa-dark-chrome [contenteditable="true"] * {
-    color: #ffffff !important;
-    border-color: #475569 !important;
-  }
-
-  .sipa-dark-chrome .sipa-pop-in [style*="background"],
-  .sipa-dark-chrome [contenteditable="true"] [style*="background"],
-  .sipa-dark-chrome [contenteditable="true"] td,
-  .sipa-dark-chrome [contenteditable="true"] div,
-  .sipa-dark-chrome [contenteditable="true"] section,
-  .sipa-dark-chrome [contenteditable="true"] article,
-  .sipa-dark-chrome [contenteditable="true"] blockquote,
-  .sipa-dark-chrome [contenteditable="true"] pre,
-  .sipa-dark-chrome [contenteditable="true"] code {
-    background-color: #1e293b !important;
-    background-image: none !important;
-  }
-
-  .sipa-dark-chrome [contenteditable="true"] th,
-  .sipa-dark-chrome [contenteditable="true"] thead tr,
-  .sipa-dark-chrome .sipa-pop-in table thead th {
-    background-color: #334155 !important;
-    color: #ffffff !important;
-  }
-
-  .sipa-dark-chrome [contenteditable="true"] tr:nth-child(even) td {
-    background-color: #0f172a !important;
-  }
-
-  .sipa-dark-chrome .sipa-pop-in hr,
-  .sipa-dark-chrome [contenteditable="true"] hr {
-    border-color: #64748b !important;
-  }
-
+  /* Pastikan kolom/input di seluruh area mode gelap kontras & jelas terbaca */
   .sipa-dark-chrome input,
   .sipa-dark-chrome select,
   .sipa-dark-chrome textarea,
@@ -6993,20 +6946,48 @@ ${rawTemplate.slice(0, 12000)}
   .sipa-setup-modal-dark textarea,
   .sipa-setup-modal-dark select option {
     background-color: #0f172a !important;
-    border-color: #475569 !important;
-    color: #ffffff !important;
+    border-color: #64748b !important;
+    color: #f8fafc !important;
   }
 
+  /* Area editor dokumen utama (contenteditable) mudah dibaca di mode gelap */
+  .sipa-dark-chrome [contenteditable="true"] {
+    background-color: #1e293b !important;
+    color: #f1f5f9 !important;
+    border-color: #475569 !important;
+  }
+  .sipa-dark-chrome [contenteditable="true"] * {
+    color: #f1f5f9 !important;
+    border-color: #475569 !important;
+  }
+  .sipa-dark-chrome [contenteditable="true"] [style*="background"],
+  .sipa-dark-chrome [contenteditable="true"] td,
+  .sipa-dark-chrome [contenteditable="true"] blockquote,
+  .sipa-dark-chrome [contenteditable="true"] pre,
+  .sipa-dark-chrome [contenteditable="true"] code {
+    background-color: #1e293b !important;
+    background-image: none !important;
+  }
+  .sipa-dark-chrome [contenteditable="true"] th,
+  .sipa-dark-chrome [contenteditable="true"] thead tr {
+    background-color: #334155 !important;
+    color: #f8fafc !important;
+  }
+  .sipa-dark-chrome [contenteditable="true"] tr:nth-child(even) td {
+    background-color: #0f172a !important;
+  }
+  .sipa-dark-chrome [contenteditable="true"] hr {
+    border-color: #64748b !important;
+  }
+
+  /* Border netral di shell utama (tidak menimpa .sipa-paper-preview) */
   .sipa-dark-chrome .border-b,
   .sipa-dark-chrome .border-t,
   .sipa-dark-chrome .border-l,
   .sipa-dark-chrome .border-r,
   .sipa-dark-chrome .border-indigo-100,
   .sipa-dark-chrome .border-slate-200,
-  .sipa-dark-chrome .border-slate-300,
-  .sipa-setup-modal-dark .sipa-paper-preview .border-indigo-900,
-  .sipa-setup-modal-dark .sipa-paper-preview .border-slate-200,
-  .sipa-setup-modal-dark .sipa-paper-preview .border-slate-300 {
+  .sipa-dark-chrome .border-slate-300 {
     border-color: #475569 !important;
   }
 }
