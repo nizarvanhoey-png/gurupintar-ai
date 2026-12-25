@@ -451,11 +451,11 @@ function sanitizeGeneratedHtml(rawHtml) {
       Array.from(el.attributes).forEach((attr) => {
         const attrName = attr.name.toLowerCase();
         const attrVal = (attr.value || "").trim().toLowerCase();
-        if (attrName.startsWith("on") || attrName === "srcdoc") {
+        if (attrName.startsWith("on")) {
           el.removeAttribute(attr.name);
         } else if (
-          (attrName === "href" || attrName === "src" || attrName === "xlink:href") &&
-          /^(javascript:|vbscript:|data:text\/html)/i.test(attrVal)
+          (attrName === "href" || attrName === "src") &&
+          attrVal.startsWith("javascript:")
         ) {
           el.removeAttribute(attr.name);
         }
@@ -1191,7 +1191,7 @@ async function convertSvgIllustrationsToPng(htmlString) {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      URL.revokeObjectURL(url);
       const pngUrl = canvas.toDataURL("image/png");
       const replacementImg = doc.createElement("img");
       replacementImg.src = pngUrl;
@@ -1242,7 +1242,7 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
       link.href = url;
       link.download = `${fileBaseName}.docx`;
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      URL.revokeObjectURL(url);
       return `${fileBaseName}.docx`;
     }
   } catch {
@@ -1256,7 +1256,7 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
   link.href = url;
   link.download = `${fileBaseName}.doc`;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  URL.revokeObjectURL(url);
   return `${fileBaseName}.doc`;
 }
 
@@ -1283,7 +1283,7 @@ async function callGeminiText(prompt, apiKey) {
           }),
         }
       );
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json();
       if (!response.ok) {
         throw new Error(data?.error?.message || `HTTP ${response.status}`);
       }
@@ -1315,7 +1315,7 @@ async function callOpenAIText(prompt, apiKey) {
       temperature: 0.55,
     }),
   });
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.error?.message || `OpenAI HTTP ${response.status}`);
   }
@@ -1342,7 +1342,7 @@ async function callClaudeText(prompt, apiKey) {
       messages: [{ role: "user", content: prompt }],
     }),
   });
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.error?.message || `Claude HTTP ${response.status}`);
   }
@@ -2323,7 +2323,7 @@ function SiPerangkatWorkspace() {
     const safeName = (payload.regionLabel || "kaldik").replace(/[^a-zA-Z0-9_-]+/g, "_");
     a.download = `Kaldik_${safeName}_${tahunPelajaran.replace("/", "-")}.json`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    URL.revokeObjectURL(url);
     notify("success", "Preset Kaldik berhasil diekspor ke JSON.");
   }
 
@@ -2651,7 +2651,6 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
   function handleLoadLocalProject(proj) {
     if (!proj) return;
     autoSaveCurrentProjectToLocal();
-    kaldikManualDirtyRef.current = false;
 
     setCurrentProjectId(proj.id || `proj_${Date.now()}`);
     if (proj.namaSekolah !== undefined) setNamaSekolah(proj.namaSekolah);
@@ -2871,7 +2870,6 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         } else if (Array.isArray(parsed.tpList)) {
           setTpList(
             parsed.tpList
-              .map((item) => (typeof item === "string" ? item : item?.text || ""))
               .filter((item) => isValidTpText(item))
               .map((item) => toDirectKkoSentence(item))
           );
@@ -3045,18 +3043,13 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
 
   useEffect(() => {
     function handleKeyDown(e) {
-      if (e.key !== "Escape") return;
-      if (showCoverModal) setShowCoverModal(false);
-      else if (showKopModal) setShowKopModal(false);
-      else if (showKeyModal) {
-        setTestingKeyStatus(null);
-        setShowKeyModal(false);
-      } else if (showHistoryDrawer) setShowHistoryDrawer(false);
-      else if (showSetupModal) setShowSetupModal(false);
+      if (e.key === "Escape" && showSetupModal) {
+        setShowSetupModal(false);
+      }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showSetupModal, showCoverModal, showKopModal, showKeyModal, showHistoryDrawer]);
+  }, [showSetupModal]);
 
 
 
@@ -3149,17 +3142,6 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setTemplateDocs(EMPTY_DOCS());
     setKaldikAiConclusionHtml("");
     kaldikManualDirtyRef.current = false;
-    setActiveDocModeByTab({
-      kaldik: "supervisi",
-      tp: "supervisi",
-      atp: "supervisi",
-      prota: "supervisi",
-      promes: "supervisi",
-      kktp: "supervisi",
-      rpm: "supervisi",
-      lkpd: "supervisi",
-      materi: "supervisi",
-    });
     setActiveTab("kaldik");
     setFeedbackRevisi("");
     // Pertahankan Kaldik Global saat memulai mata pelajaran / proyek baru
@@ -3449,16 +3431,10 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       return;
     }
     const reader = new FileReader();
-    reader.onload = async () => {
-      const rawDataUrl = String(reader.result || "");
-      let finalDataUrl = rawDataUrl;
-      try {
-        finalDataUrl = await compressDataUrlImage(rawDataUrl, 600, 0.88);
-      } catch {
-        finalDataUrl = rawDataUrl;
-      }
-      setSchoolLogoDataUrl(finalDataUrl);
-      safeLocalSet("siperangkat_school_logo", finalDataUrl);
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setSchoolLogoDataUrl(dataUrl);
+      safeLocalSet("siperangkat_school_logo", dataUrl);
       notify("success", "Logo sekolah berhasil diunggah untuk sampul A4.");
     };
     reader.readAsDataURL(file);
@@ -3485,12 +3461,8 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     const safeGuru = escapeHtml(namaGuru || "........................................");
     const safeNip = escapeHtml(nipGuru || "........................................");
 
-    const safeLogoSrc =
-      typeof schoolLogoDataUrl === "string" && schoolLogoDataUrl.startsWith("data:image/")
-        ? schoolLogoDataUrl
-        : "";
-    const logoMarkup = safeLogoSrc
-      ? `<img src="${safeLogoSrc}" alt="Logo Sekolah" style="max-height:135px;max-width:135px;object-fit:contain;margin:0 auto;display:block;" />`
+    const logoMarkup = schoolLogoDataUrl
+      ? `<img src="${schoolLogoDataUrl}" alt="Logo Sekolah" style="max-height:135px;max-width:135px;object-fit:contain;margin:0 auto;display:block;" />`
       : `<div style="width:120px;height:120px;border:2px dashed #94a3b8;border-radius:16px;margin:0 auto;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:11pt;font-weight:bold;">LOGO SEKOLAH</div>`;
 
     win.document.write(`<!DOCTYPE html>
@@ -4883,7 +4855,6 @@ ${rawTemplate.slice(0, 12000)}
   }
 
   function handleLoadHistoryItem(item) {
-    kaldikManualDirtyRef.current = false;
     const tab =
       item.docType && Object.prototype.hasOwnProperty.call(EMPTY_DOCS(), item.docType)
         ? item.docType
@@ -4929,7 +4900,6 @@ ${rawTemplate.slice(0, 12000)}
 
   async function handleDeleteHistoryItem(id) {
     if (!db) return;
-    if (!window.confirm("Hapus riwayat cloud ini secara permanen?")) return;
     try {
       await deleteDoc(doc(db, "perangkat_pembelajaran", id));
       setHistoryList((prev) => prev.filter((item) => item.id !== id));
@@ -5004,7 +4974,6 @@ ${rawTemplate.slice(0, 12000)}
       return;
     }
     const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
-    const safeBodyHtml = sanitizeGeneratedHtml(rawHtml);
     const safeTitle = escapeHtml(`Cetak ${activeTab.toUpperCase()} — ${appTitle}`);
     win.document.write(`
       <html>
@@ -5025,7 +4994,7 @@ ${rawTemplate.slice(0, 12000)}
             @media print { @page { margin: 1.5cm; } }
           </style>
         </head>
-        <body>${kopHtml}${safeBodyHtml}</body>
+        <body>${kopHtml}${rawHtml}</body>
       </html>
     `);
     win.document.close();
@@ -5933,7 +5902,7 @@ ${rawTemplate.slice(0, 12000)}
                       className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                     >
                       {activeTpEntries.length === 0 ? (
-                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di Data &amp; Identitas</option>
+                        <option value="0">Susun TP di Tab 1 atau isi TP Manual di kiri</option>
                       ) : (
                         activeTpEntries.map((tpEntry, idx) => {
                           const safeText = String(tpEntry?.text || "");
@@ -6186,25 +6155,15 @@ ${rawTemplate.slice(0, 12000)}
             </div>
           </div>
 
-          <div
-            className={`border-b px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
-              darkChrome
-                ? "bg-slate-900/90 border-slate-700 text-slate-200"
-                : "bg-slate-200/75 border-slate-300 text-slate-700"
-            }`}
-          >
+          <div className="bg-slate-200/75 border-b border-slate-300 px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className={`font-bold ${darkChrome ? "text-slate-200" : "text-slate-700"}`}>
-                Versi Ditampilkan:
-              </span>
+              <span className="font-bold text-slate-700">Versi Ditampilkan:</span>
               <button
                 type="button"
                 onClick={() => setModeForCurrentTab("supervisi")}
                 className={`px-3 py-1 rounded-lg font-bold transition ${
                   currentDocMode === "supervisi"
                     ? "bg-indigo-900 text-white shadow-2xs"
-                    : darkChrome
-                    ? "bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700"
                     : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                 }`}
               >
@@ -6216,15 +6175,13 @@ ${rawTemplate.slice(0, 12000)}
                 className={`px-3 py-1 rounded-lg font-bold transition ${
                   currentDocMode === "template"
                     ? "bg-amber-600 text-white shadow-2xs"
-                    : darkChrome
-                    ? "bg-slate-800 text-slate-200 border border-slate-600 hover:bg-slate-700"
                     : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                 }`}
               >
                 Templat Baku {templateDocs[activeTab] ? "✓" : ""}
               </button>
             </div>
-            <span className={`text-[11px] ${darkChrome ? "text-slate-400" : "text-slate-600"}`}>
+            <span className="text-[11px] text-slate-600">
               Dokumen dapat diedit langsung di lembar kerja sebelum diunduh atau dicetak.
             </span>
           </div>
@@ -6261,333 +6218,13 @@ ${rawTemplate.slice(0, 12000)}
 
 .sipa-dark-chrome {
   background-color: #0f172a;
-  color: #f1f5f9 !important;
   background-image:
     radial-gradient(circle at 10% 10%, rgba(79, 70, 229, 0.14), transparent 36%),
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
 }
-
-/* === KONTRAS TINGGI GLOBAL UNTUK MODE GELAP (HEADER, BANNER, BENTO, FOOTER) === */
-.sipa-dark-chrome header,
-.sipa-dark-chrome footer {
-  color: #f1f5f9 !important;
-}
-.sipa-dark-chrome header .text-slate-400,
-.sipa-dark-chrome header .text-slate-500,
-.sipa-dark-chrome header .text-slate-600,
-.sipa-dark-chrome header .text-slate-700,
-.sipa-dark-chrome header .text-slate-800,
-.sipa-dark-chrome header .text-slate-900,
-.sipa-dark-chrome footer .text-slate-400,
-.sipa-dark-chrome footer .text-slate-500,
-.sipa-dark-chrome footer .text-slate-600,
-.sipa-dark-chrome footer .text-slate-700 {
-  color: #f1f5f9 !important;
-}
-.sipa-dark-chrome header .bg-white,
-.sipa-dark-chrome header .bg-slate-100 {
-  background-color: #1e293b !important;
-  border-color: #475569 !important;
-  color: #f1f5f9 !important;
-}
-.sipa-dark-chrome header .bg-white:hover,
-.sipa-dark-chrome header .bg-slate-100:hover {
-  background-color: #334155 !important;
-  border-color: #64748b !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome header .bg-indigo-50,
-.sipa-dark-chrome header .bg-indigo-50\/80 {
-  background-color: #312e81 !important;
-  border-color: #6366f1 !important;
-  color: #e0e7ff !important;
-}
-.sipa-dark-chrome header .bg-indigo-50:hover,
-.sipa-dark-chrome header .bg-indigo-50\/80:hover {
-  background-color: #3730a3 !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome header .bg-emerald-50 {
-  background-color: #064e3b !important;
-  border-color: #34d399 !important;
-  color: #d1fae5 !important;
-}
-.sipa-dark-chrome header .bg-emerald-50:hover {
-  background-color: #065f46 !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome header .bg-amber-50,
-.sipa-dark-chrome > .bg-amber-50 {
-  background-color: #78350f !important;
-  border-color: #f59e0b !important;
-  color: #fef3c7 !important;
-}
-.sipa-dark-chrome header .bg-amber-50:hover {
-  background-color: #92400e !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome header .text-indigo-700,
-.sipa-dark-chrome header .text-indigo-800,
-.sipa-dark-chrome header .text-indigo-900 {
-  color: #e0e7ff !important;
-}
-.sipa-dark-chrome header .text-emerald-800 {
-  color: #a7f3d0 !important;
-}
-.sipa-dark-chrome header .text-amber-900,
-.sipa-dark-chrome > .bg-amber-50 .text-amber-700,
-.sipa-dark-chrome > .bg-amber-50 strong {
-  color: #fef3c7 !important;
-}
-.sipa-dark-chrome > .bg-amber-50 a {
-  color: #c7d2fe !important;
-}
-.sipa-dark-chrome header input {
-  background-color: #0f172a !important;
-  border-color: #475569 !important;
-  color: #f8fafc !important;
-}
-.sipa-dark-chrome header input::placeholder {
-  color: #94a3b8 !important;
-}
-
-/* Terangkan teks sekunder di Ringkasan Bento & bar versi editor */
-.sipa-dark-chrome .text-slate-400 {
-  color: #cbd5e1 !important;
-}
-
-/* === SEMUA MODAL & DRAWER SAAT MODE GELAP === */
-.sipa-setup-modal-dark {
-  color: #f1f5f9 !important;
-}
-.sipa-setup-modal-dark section {
-  background-color: rgba(30, 41, 59, 0.94) !important;
-  border-color: rgba(71, 85, 105, 0.85) !important;
-}
-.sipa-setup-modal-dark label,
-.sipa-setup-modal-dark h2,
-.sipa-setup-modal-dark h3,
-.sipa-setup-modal-dark h4,
-.sipa-setup-modal-dark strong,
-.sipa-setup-modal-dark code {
-  color: #f8fafc !important;
-}
-.sipa-setup-modal-dark input[type="text"],
-.sipa-setup-modal-dark input[type="number"],
-.sipa-setup-modal-dark input[type="date"],
-.sipa-setup-modal-dark input[type="password"],
-.sipa-setup-modal-dark select,
-.sipa-setup-modal-dark textarea {
-  background-color: #0f172a !important;
-  border-color: #64748b !important;
-  color: #f8fafc !important;
-}
-.sipa-setup-modal-dark select option {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
-}
-.sipa-setup-modal-dark input::placeholder,
-.sipa-setup-modal-dark textarea::placeholder {
-  color: #94a3b8 !important;
-}
-.sipa-setup-modal-dark .bg-white,
-.sipa-setup-modal-dark .bg-slate-50,
-.sipa-setup-modal-dark .bg-slate-50\/90,
-.sipa-setup-modal-dark .bg-slate-100,
-.sipa-setup-modal-dark .bg-slate-200,
-.sipa-setup-modal-dark .bg-slate-200\/70,
-.sipa-setup-modal-dark .bg-slate-200\/75 {
-  background-color: #1e293b !important;
-  border-color: #475569 !important;
-  color: #f1f5f9 !important;
-}
-.sipa-setup-modal-dark button.bg-white:hover,
-.sipa-setup-modal-dark button.bg-slate-50:hover,
-.sipa-setup-modal-dark button.bg-slate-100:hover,
-.sipa-setup-modal-dark button.bg-slate-200:hover,
-.sipa-setup-modal-dark button:hover.hover\:bg-slate-100,
-.sipa-setup-modal-dark button:hover.hover\:bg-slate-200,
-.sipa-setup-modal-dark button:hover.hover\:bg-indigo-100,
-.sipa-setup-modal-dark button:hover.hover\:bg-indigo-50\/60,
-.sipa-setup-modal-dark button:hover.hover\:bg-teal-50 {
-  background-color: #334155 !important;
-  border-color: #64748b !important;
-  color: #ffffff !important;
-}
-.sipa-setup-modal-dark button.bg-indigo-900 {
-  background-color: #4338ca !important;
-  border: 1px solid #6366f1 !important;
-  color: #ffffff !important;
-}
-.sipa-setup-modal-dark button.bg-indigo-900:hover {
-  background-color: #4f46e5 !important;
-}
-.sipa-setup-modal-dark .bg-indigo-50,
-.sipa-setup-modal-dark .bg-indigo-50\/40,
-.sipa-setup-modal-dark .bg-indigo-50\/50,
-.sipa-setup-modal-dark .bg-indigo-50\/70,
-.sipa-setup-modal-dark .bg-indigo-50\/80,
-.sipa-setup-modal-dark .bg-indigo-100 {
-  background-color: rgba(49, 46, 129, 0.58) !important;
-  border-color: rgba(99, 102, 241, 0.65) !important;
-  color: #e0e7ff !important;
-}
-.sipa-setup-modal-dark .bg-violet-50,
-.sipa-setup-modal-dark .bg-violet-50\/70,
-.sipa-setup-modal-dark .bg-violet-50\/80,
-.sipa-setup-modal-dark .bg-violet-100 {
-  background-color: rgba(76, 29, 149, 0.55) !important;
-  border-color: rgba(167, 139, 250, 0.55) !important;
-  color: #ede9fe !important;
-}
-.sipa-setup-modal-dark .bg-blue-50,
-.sipa-setup-modal-dark .bg-blue-50\/70,
-.sipa-setup-modal-dark .bg-sky-50 {
-  background-color: rgba(12, 74, 110, 0.55) !important;
-  border-color: rgba(56, 189, 248, 0.5) !important;
-  color: #e0f2fe !important;
-}
-.sipa-setup-modal-dark .bg-teal-50,
-.sipa-setup-modal-dark .bg-teal-50\/80,
-.sipa-setup-modal-dark .bg-teal-100 {
-  background-color: rgba(19, 78, 74, 0.62) !important;
-  border-color: rgba(45, 212, 191, 0.5) !important;
-  color: #ccfbf1 !important;
-}
-.sipa-setup-modal-dark .bg-emerald-50,
-.sipa-setup-modal-dark .bg-emerald-50\/70,
-.sipa-setup-modal-dark .bg-emerald-100 {
-  background-color: rgba(6, 78, 59, 0.6) !important;
-  border-color: rgba(52, 211, 153, 0.5) !important;
-  color: #d1fae5 !important;
-}
-.sipa-setup-modal-dark .bg-amber-50,
-.sipa-setup-modal-dark .bg-amber-50\/70,
-.sipa-setup-modal-dark .bg-amber-100,
-.sipa-setup-modal-dark .bg-amber-200 {
-  background-color: rgba(120, 53, 15, 0.65) !important;
-  border-color: rgba(251, 191, 36, 0.55) !important;
-  color: #fef3c7 !important;
-}
-.sipa-setup-modal-dark .bg-rose-50,
-.sipa-setup-modal-dark .bg-rose-100 {
-  background-color: rgba(136, 19, 55, 0.62) !important;
-  border-color: rgba(251, 113, 133, 0.55) !important;
-  color: #ffe4e6 !important;
-}
-.sipa-setup-modal-dark button.bg-rose-100:hover {
-  background-color: rgba(159, 18, 57, 0.85) !important;
-  color: #ffffff !important;
-}
-.sipa-setup-modal-dark .text-slate-400,
-.sipa-setup-modal-dark .text-slate-500,
-.sipa-setup-modal-dark .text-slate-600,
-.sipa-setup-modal-dark .text-slate-700,
-.sipa-setup-modal-dark .text-slate-800,
-.sipa-setup-modal-dark .text-slate-900 {
-  color: #f1f5f9 !important;
-}
-.sipa-setup-modal-dark .text-indigo-600,
-.sipa-setup-modal-dark .text-indigo-700,
-.sipa-setup-modal-dark .text-indigo-800,
-.sipa-setup-modal-dark .text-indigo-900,
-.sipa-setup-modal-dark .text-indigo-950 {
-  color: #c7d2fe !important;
-}
-.sipa-setup-modal-dark .text-violet-700,
-.sipa-setup-modal-dark .text-violet-800,
-.sipa-setup-modal-dark .text-violet-950 {
-  color: #ddd6fe !important;
-}
-.sipa-setup-modal-dark .text-blue-700,
-.sipa-setup-modal-dark .text-blue-800,
-.sipa-setup-modal-dark .text-blue-950 {
-  color: #bae6fd !important;
-}
-.sipa-setup-modal-dark .text-teal-700,
-.sipa-setup-modal-dark .text-teal-800,
-.sipa-setup-modal-dark .text-teal-950 {
-  color: #99f6e4 !important;
-}
-.sipa-setup-modal-dark .text-emerald-700,
-.sipa-setup-modal-dark .text-emerald-800,
-.sipa-setup-modal-dark .text-emerald-950 {
-  color: #a7f3d0 !important;
-}
-.sipa-setup-modal-dark .text-amber-700,
-.sipa-setup-modal-dark .text-amber-800,
-.sipa-setup-modal-dark .text-amber-900,
-.sipa-setup-modal-dark .text-amber-950 {
-  color: #fde68a !important;
-}
-.sipa-setup-modal-dark .text-rose-600,
-.sipa-setup-modal-dark .text-rose-700,
-.sipa-setup-modal-dark .text-rose-800 {
-  color: #fecdd3 !important;
-}
-.sipa-setup-modal-dark .border-b,
-.sipa-setup-modal-dark .border-t,
-.sipa-setup-modal-dark .border-l,
-.sipa-setup-modal-dark .border-slate-200,
-.sipa-setup-modal-dark .border-slate-300,
-.sipa-setup-modal-dark .border-indigo-200,
-.sipa-setup-modal-dark .border-indigo-200\/80,
-.sipa-setup-modal-dark .border-indigo-300,
-.sipa-setup-modal-dark .border-violet-200,
-.sipa-setup-modal-dark .border-blue-200,
-.sipa-setup-modal-dark .border-blue-300,
-.sipa-setup-modal-dark .border-teal-200,
-.sipa-setup-modal-dark .border-teal-300,
-.sipa-setup-modal-dark .border-emerald-200,
-.sipa-setup-modal-dark .border-amber-200,
-.sipa-setup-modal-dark .border-amber-300,
-.sipa-setup-modal-dark .border-rose-200 {
-  border-color: rgba(100, 116, 139, 0.75) !important;
-}
-
-/* Lindungi pratinjau kertas Kop & Cover A4 agar selalu putih bersih & tajam */
-.sipa-setup-modal-dark .sipa-paper-preview,
-.sipa-setup-modal-dark .sipa-paper-preview .bg-white {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .bg-indigo-50 {
-  background-color: #eef2ff !important;
-  color: #1e1b4b !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .bg-slate-50 {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .text-slate-900,
-.sipa-setup-modal-dark .sipa-paper-preview .text-slate-800,
-.sipa-setup-modal-dark .sipa-paper-preview .text-slate-700,
-.sipa-setup-modal-dark .sipa-paper-preview strong {
-  color: #0f172a !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .text-slate-600,
-.sipa-setup-modal-dark .sipa-paper-preview .text-slate-500 {
-  color: #475569 !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .text-indigo-900,
-.sipa-setup-modal-dark .sipa-paper-preview .text-indigo-950 {
-  color: #1e1b4b !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .border-indigo-900 {
-  border-color: #312e81 !important;
-}
-.sipa-setup-modal-dark .sipa-paper-preview .border-slate-200,
-.sipa-setup-modal-dark .sipa-paper-preview .border-slate-300 {
-  border-color: #cbd5e1 !important;
-}
-
-/* === PANEL KONTROL SEMUA TAB SAAT MODE GELAP === */
-.sipa-dark-chrome .sipa-control-panel {
-  color: #f1f5f9 !important;
-}
 .sipa-dark-chrome .sipa-control-panel .bg-white {
-  background-color: rgba(30, 41, 59, 0.96) !important;
-  border-color: #475569 !important;
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  border-color: rgba(71, 85, 105, 0.85) !important;
   color: #f1f5f9 !important;
 }
 .sipa-dark-chrome .sipa-control-panel .bg-slate-50,
@@ -6595,102 +6232,51 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .bg-slate-100,
 .sipa-dark-chrome .sipa-control-panel .bg-slate-200,
 .sipa-dark-chrome .sipa-control-panel .bg-slate-200\/75 {
-  background-color: #1e293b !important;
-  border-color: #475569 !important;
-  color: #f1f5f9 !important;
-}
-.sipa-dark-chrome .sipa-control-panel button.bg-white:hover,
-.sipa-dark-chrome .sipa-control-panel button.bg-slate-50:hover,
-.sipa-dark-chrome .sipa-control-panel button.bg-slate-100:hover,
-.sipa-dark-chrome .sipa-control-panel button.bg-slate-200:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-slate-100:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-slate-200:hover {
-  background-color: #334155 !important;
-  border-color: #64748b !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome .sipa-control-panel button.bg-slate-900,
-.sipa-dark-chrome .sipa-control-panel button.bg-indigo-900 {
-  background-color: #4338ca !important;
-  border: 1px solid #6366f1 !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome .sipa-control-panel button.bg-slate-900:hover,
-.sipa-dark-chrome .sipa-control-panel button.bg-indigo-900:hover {
-  background-color: #4f46e5 !important;
+  background-color: rgba(15, 23, 42, 0.8) !important;
+  border-color: rgba(71, 85, 105, 0.75) !important;
+  color: #e2e8f0 !important;
 }
 .sipa-dark-chrome .sipa-control-panel .bg-indigo-50,
 .sipa-dark-chrome .sipa-control-panel .bg-indigo-50\/40,
 .sipa-dark-chrome .sipa-control-panel .bg-indigo-50\/70,
-.sipa-dark-chrome .sipa-control-panel .bg-indigo-50\/80,
 .sipa-dark-chrome .sipa-control-panel .bg-indigo-100 {
-  background-color: rgba(49, 46, 129, 0.58) !important;
-  border-color: rgba(99, 102, 241, 0.65) !important;
+  background-color: rgba(49, 46, 129, 0.45) !important;
+  border-color: rgba(99, 102, 241, 0.55) !important;
   color: #e0e7ff !important;
 }
-.sipa-dark-chrome .sipa-control-panel button.bg-indigo-50:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-indigo-100:hover {
-  background-color: #3730a3 !important;
-  color: #ffffff !important;
-}
 .sipa-dark-chrome .sipa-control-panel .bg-teal-50,
-.sipa-dark-chrome .sipa-control-panel .bg-teal-50\/70,
-.sipa-dark-chrome .sipa-control-panel .bg-teal-50\/80,
 .sipa-dark-chrome .sipa-control-panel .bg-teal-100 {
-  background-color: rgba(19, 78, 74, 0.65) !important;
-  border-color: rgba(45, 212, 191, 0.55) !important;
+  background-color: rgba(19, 78, 74, 0.5) !important;
+  border-color: rgba(45, 212, 191, 0.45) !important;
   color: #ccfbf1 !important;
 }
-.sipa-dark-chrome .sipa-control-panel button.bg-teal-50:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-teal-100:hover {
-  background-color: #115e59 !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome .sipa-control-panel .bg-emerald-50,
-.sipa-dark-chrome .sipa-control-panel .bg-emerald-50\/70,
-.sipa-dark-chrome .sipa-control-panel .bg-emerald-100 {
-  background-color: rgba(6, 78, 59, 0.6) !important;
-  border-color: rgba(52, 211, 153, 0.5) !important;
+.sipa-dark-chrome .sipa-control-panel .bg-emerald-50\/70 {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
   color: #d1fae5 !important;
 }
-.sipa-dark-chrome .sipa-control-panel .bg-violet-50,
 .sipa-dark-chrome .sipa-control-panel .bg-violet-50\/70,
-.sipa-dark-chrome .sipa-control-panel .bg-violet-50\/80,
 .sipa-dark-chrome .sipa-control-panel .bg-violet-100 {
-  background-color: rgba(76, 29, 149, 0.55) !important;
-  border-color: rgba(167, 139, 250, 0.55) !important;
+  background-color: rgba(76, 29, 149, 0.45) !important;
+  border-color: rgba(167, 139, 250, 0.45) !important;
   color: #ede9fe !important;
 }
-.sipa-dark-chrome .sipa-control-panel .bg-amber-50,
-.sipa-dark-chrome .sipa-control-panel .bg-amber-100,
-.sipa-dark-chrome .sipa-control-panel .bg-amber-200 {
-  background-color: rgba(120, 53, 15, 0.65) !important;
-  border-color: rgba(251, 191, 36, 0.55) !important;
+.sipa-dark-chrome .sipa-control-panel .bg-amber-100 {
+  background-color: rgba(120, 53, 15, 0.55) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
   color: #fef3c7 !important;
 }
 .sipa-dark-chrome .sipa-control-panel .bg-rose-50,
 .sipa-dark-chrome .sipa-control-panel .bg-rose-100 {
-  background-color: rgba(136, 19, 55, 0.62) !important;
-  border-color: rgba(251, 113, 133, 0.55) !important;
+  background-color: rgba(136, 19, 55, 0.5) !important;
+  border-color: rgba(251, 113, 133, 0.45) !important;
   color: #ffe4e6 !important;
-}
-.sipa-dark-chrome .sipa-control-panel button.bg-rose-50:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-rose-100:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:bg-rose-50:hover {
-  background-color: rgba(159, 18, 57, 0.85) !important;
-  color: #ffffff !important;
-}
-.sipa-dark-chrome .sipa-control-panel .bg-blue-50,
-.sipa-dark-chrome .sipa-control-panel .bg-sky-50 {
-  background-color: rgba(12, 74, 110, 0.55) !important;
-  border-color: rgba(56, 189, 248, 0.5) !important;
-  color: #e0f2fe !important;
 }
 .sipa-dark-chrome .sipa-control-panel input,
 .sipa-dark-chrome .sipa-control-panel select,
 .sipa-dark-chrome .sipa-control-panel textarea {
   background-color: #0f172a !important;
-  border-color: #64748b !important;
+  border-color: #475569 !important;
   color: #f8fafc !important;
 }
 .sipa-dark-chrome .sipa-control-panel select option {
@@ -6704,45 +6290,33 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel label,
 .sipa-dark-chrome .sipa-control-panel h3,
 .sipa-dark-chrome .sipa-control-panel strong {
-  color: #f8fafc !important;
+  color: #f1f5f9 !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-slate-400,
 .sipa-dark-chrome .sipa-control-panel .text-slate-500,
 .sipa-dark-chrome .sipa-control-panel .text-slate-600,
 .sipa-dark-chrome .sipa-control-panel .text-slate-700,
-.sipa-dark-chrome .sipa-control-panel .text-slate-800,
-.sipa-dark-chrome .sipa-control-panel .text-slate-900 {
-  color: #f1f5f9 !important;
+.sipa-dark-chrome .sipa-control-panel .text-slate-800 {
+  color: #cbd5e1 !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-indigo-600,
-.sipa-dark-chrome .sipa-control-panel .text-indigo-700,
 .sipa-dark-chrome .sipa-control-panel .text-indigo-800,
-.sipa-dark-chrome .sipa-control-panel .text-indigo-900,
 .sipa-dark-chrome .sipa-control-panel .text-indigo-950 {
   color: #c7d2fe !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-teal-700,
-.sipa-dark-chrome .sipa-control-panel .text-teal-800,
-.sipa-dark-chrome .sipa-control-panel .text-teal-950 {
+.sipa-dark-chrome .sipa-control-panel .text-teal-800 {
   color: #99f6e4 !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-emerald-700,
 .sipa-dark-chrome .sipa-control-panel .text-emerald-800,
 .sipa-dark-chrome .sipa-control-panel .text-emerald-950 {
   color: #a7f3d0 !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-violet-700,
 .sipa-dark-chrome .sipa-control-panel .text-violet-800,
 .sipa-dark-chrome .sipa-control-panel .text-violet-950 {
   color: #ddd6fe !important;
 }
 .sipa-dark-chrome .sipa-control-panel .text-amber-700,
-.sipa-dark-chrome .sipa-control-panel .text-amber-800,
-.sipa-dark-chrome .sipa-control-panel .text-amber-900,
-.sipa-dark-chrome .sipa-control-panel .text-amber-950 {
+.sipa-dark-chrome .sipa-control-panel .text-amber-900 {
   color: #fde68a !important;
 }
-.sipa-dark-chrome .sipa-control-panel .text-rose-600,
 .sipa-dark-chrome .sipa-control-panel .text-rose-700,
 .sipa-dark-chrome .sipa-control-panel .text-rose-800 {
   color: #fecdd3 !important;
@@ -6751,114 +6325,9 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .border-slate-300,
 .sipa-dark-chrome .sipa-control-panel .border-indigo-200,
 .sipa-dark-chrome .sipa-control-panel .border-indigo-200\/80,
-.sipa-dark-chrome .sipa-control-panel .border-indigo-300,
-.sipa-dark-chrome .sipa-control-panel .border-violet-200,
-.sipa-dark-chrome .sipa-control-panel .border-teal-200,
-.sipa-dark-chrome .sipa-control-panel .border-teal-300,
-.sipa-dark-chrome .sipa-control-panel .border-emerald-200,
-.sipa-dark-chrome .sipa-control-panel .border-amber-200,
-.sipa-dark-chrome .sipa-control-panel .border-amber-300,
-.sipa-dark-chrome .sipa-control-panel .border-rose-200 {
-  border-color: rgba(100, 116, 139, 0.75) !important;
+.sipa-dark-chrome .sipa-control-panel .border-violet-200 {
+  border-color: rgba(71, 85, 105, 0.85) !important;
 }
-
-/* === PENYEMPURNAAN KONTRAS & KETERBACAAN MODE GELAP (MENYELURUH) === */
-.sipa-dark-chrome,
-.sipa-setup-modal-dark {
-  color: #f1f5f9;
-  color-scheme: dark;
-}
-
-/* Pastikan teks & ikon di banner peringatan/API key tetap jelas */
-.sipa-dark-chrome > .bg-amber-50 .text-amber-700,
-.sipa-dark-chrome > .bg-amber-50 .text-amber-800,
-.sipa-dark-chrome > .bg-amber-50 .text-amber-900,
-.sipa-dark-chrome > .bg-amber-50 .text-amber-950 {
-  color: #fde68a !important;
-}
-.sipa-dark-chrome > .bg-amber-50 button {
-  color: #0f172a !important;
-}
-
-/* Ikon date picker & scrollbar form agar terlihat jelas di mode gelap */
-.sipa-dark-chrome input,
-.sipa-dark-chrome select,
-.sipa-dark-chrome textarea,
-.sipa-setup-modal-dark input,
-.sipa-setup-modal-dark select,
-.sipa-setup-modal-dark textarea {
-  color-scheme: dark;
-}
-
-/* Lengkapi warna teks yang belum ter-cover (termasuk badge MOTS text-teal-900) */
-.sipa-setup-modal-dark .text-teal-700,
-.sipa-setup-modal-dark .text-teal-900,
-.sipa-dark-chrome .sipa-control-panel .text-teal-700,
-.sipa-dark-chrome .sipa-control-panel .text-teal-900 {
-  color: #99f6e4 !important;
-}
-.sipa-setup-modal-dark .text-indigo-600,
-.sipa-dark-chrome .sipa-control-panel .text-indigo-600,
-.sipa-dark-chrome .sipa-control-panel .text-indigo-700 {
-  color: #c7d2fe !important;
-}
-.sipa-setup-modal-dark .text-violet-700,
-.sipa-setup-modal-dark .text-violet-900,
-.sipa-dark-chrome .sipa-control-panel .text-violet-700,
-.sipa-dark-chrome .sipa-control-panel .text-violet-900 {
-  color: #ddd6fe !important;
-}
-.sipa-setup-modal-dark .text-blue-700,
-.sipa-setup-modal-dark .text-blue-900,
-.sipa-setup-modal-dark .text-sky-800,
-.sipa-dark-chrome .sipa-control-panel .text-blue-700,
-.sipa-dark-chrome .sipa-control-panel .text-blue-800,
-.sipa-dark-chrome .sipa-control-panel .text-blue-900,
-.sipa-dark-chrome .sipa-control-panel .text-blue-950,
-.sipa-dark-chrome .sipa-control-panel .text-sky-800 {
-  color: #bae6fd !important;
-}
-.sipa-setup-modal-dark .text-emerald-600,
-.sipa-setup-modal-dark .text-emerald-900,
-.sipa-dark-chrome .sipa-control-panel .text-emerald-600,
-.sipa-dark-chrome .sipa-control-panel .text-emerald-700,
-.sipa-dark-chrome .sipa-control-panel .text-emerald-900 {
-  color: #a7f3d0 !important;
-}
-.sipa-setup-modal-dark .text-amber-600,
-.sipa-dark-chrome .sipa-control-panel .text-amber-600 {
-  color: #fde68a !important;
-}
-.sipa-setup-modal-dark .text-rose-500,
-.sipa-setup-modal-dark .text-rose-600,
-.sipa-dark-chrome .sipa-control-panel .text-rose-500,
-.sipa-dark-chrome .sipa-control-panel .text-rose-600 {
-  color: #fecdd3 !important;
-}
-.sipa-dark-chrome .sipa-control-panel .text-slate-400 {
-  color: #cbd5e1 !important;
-}
-
-/* Cegah teks tombol Tutup/Batal berubah gelap saat di-hover di mode gelap */
-.sipa-setup-modal-dark button.hover\:text-slate-800:hover,
-.sipa-setup-modal-dark button.hover\:text-slate-900:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:text-slate-800:hover,
-.sipa-dark-chrome .sipa-control-panel button.hover\:text-slate-900:hover {
-  color: #ffffff !important;
-}
-
-/* Latar belakang panel opsional/semi-transparan yang belum ter-cover */
-.sipa-dark-chrome .sipa-control-panel .bg-amber-50\/70,
-.sipa-dark-chrome .sipa-control-panel .bg-amber-50\/80 {
-  background-color: rgba(120, 53, 15, 0.62) !important;
-  border-color: rgba(251, 191, 36, 0.55) !important;
-  color: #fef3c7 !important;
-}
-.sipa-dark-chrome .sipa-control-panel .bg-slate-200\/70 {
-  background-color: #334155 !important;
-  color: #e2e8f0 !important;
-}
-
 .sipa-colorful-bg {
   background-color: #f3f6ff;
   background-image:
@@ -6912,69 +6381,10 @@ ${rawTemplate.slice(0, 12000)}
   }
 }
 
-/* === PENYELARASAN MODE GELAP BERSIH (PERTAHANKAN WARNA SEMANTIK & KERTAS PUTIH PRATINJAU) === */
-@media screen {
-  .sipa-dark-chrome input::placeholder,
-  .sipa-dark-chrome textarea::placeholder,
-  .sipa-setup-modal-dark input::placeholder,
-  .sipa-setup-modal-dark textarea::placeholder {
-    color: #94a3b8 !important;
-  }
-
-  /* Latar panel putih/abu terang di luar area kertas pratinjau tetap nyaman di mata */
-  .sipa-dark-chrome .bg-white:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-white\/75:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-white\/90:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-50:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-50\/90:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-100:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-200:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-200\/70:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .bg-slate-200\/75:not(.sipa-paper-preview):not(.sipa-paper-preview *) {
-    background-color: #1e293b !important;
-    border-color: #475569 !important;
-    color: #f1f5f9;
-  }
-
-  /* Pastikan kolom/input di seluruh area mode gelap kontras & jelas terbaca */
-  .sipa-dark-chrome input,
-  .sipa-dark-chrome select,
-  .sipa-dark-chrome textarea,
-  .sipa-dark-chrome select option,
-  .sipa-setup-modal-dark input,
-  .sipa-setup-modal-dark select,
-  .sipa-setup-modal-dark textarea,
-  .sipa-setup-modal-dark select option {
-    background-color: #0f172a !important;
-    border-color: #64748b !important;
-    color: #f8fafc !important;
-  }
-
-  /* Area editor dokumen utama tetap putih bersih seperti kertas cetak (.sipa-paper-preview) */
-  .sipa-dark-chrome .sipa-paper-preview,
-  .sipa-dark-chrome .sipa-paper-preview.bg-white,
-  .sipa-setup-modal-dark .sipa-paper-preview,
-  .sipa-setup-modal-dark .sipa-paper-preview .bg-white {
-    background-color: #ffffff !important;
-    color: #0f172a !important;
-  }
-
-  /* Border netral di shell utama (tidak menimpa .sipa-paper-preview) */
-  .sipa-dark-chrome .border-b:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-t:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-l:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-r:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-indigo-100:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-slate-200:not(.sipa-paper-preview):not(.sipa-paper-preview *),
-  .sipa-dark-chrome .border-slate-300:not(.sipa-paper-preview):not(.sipa-paper-preview *) {
-    border-color: #475569 !important;
-  }
-}
-
             `}</style>
           <div className="flex-1 overflow-y-auto p-6">
 
-            <div className={`sipa-paper-preview sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
+            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
@@ -7028,7 +6438,43 @@ ${rawTemplate.slice(0, 12000)}
                 : "bg-gradient-to-br from-white via-indigo-50/40 to-teal-50/40 border-indigo-200/80 text-slate-900"
             }`}
           >
-
+            {darkChrome && (
+              <style>{`
+                .sipa-setup-modal-dark section {
+                  background-color: rgba(30, 41, 59, 0.85) !important;
+                  border-color: rgba(71, 85, 105, 0.85) !important;
+                }
+                .sipa-setup-modal-dark label,
+                .sipa-setup-modal-dark h2,
+                .sipa-setup-modal-dark h3 {
+                  color: #e2e8f0 !important;
+                }
+                .sipa-setup-modal-dark input[type="text"],
+                .sipa-setup-modal-dark input[type="number"],
+                .sipa-setup-modal-dark input[type="date"],
+                .sipa-setup-modal-dark select,
+                .sipa-setup-modal-dark textarea {
+                  background-color: #0f172a !important;
+                  border-color: #475569 !important;
+                  color: #f1f5f9 !important;
+                }
+                .sipa-setup-modal-dark input::placeholder,
+                .sipa-setup-modal-dark textarea::placeholder {
+                  color: #94a3b8 !important;
+                }
+                .sipa-setup-modal-dark .text-slate-500,
+                .sipa-setup-modal-dark .text-slate-600,
+                .sipa-setup-modal-dark .text-slate-700 {
+                  color: #cbd5e1 !important;
+                }
+                .sipa-setup-modal-dark .bg-white,
+                .sipa-setup-modal-dark .bg-slate-50,
+                .sipa-setup-modal-dark .bg-slate-50\/90 {
+                  background-color: rgba(15, 23, 42, 0.72) !important;
+                  border-color: rgba(71, 85, 105, 0.8) !important;
+                }
+              `}</style>
+            )}
             <div
               className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b rounded-t-2xl shrink-0 transition-colors ${
                 darkChrome
@@ -7575,11 +7021,12 @@ ${rawTemplate.slice(0, 12000)}
                 <div className="grid grid-cols-2 gap-1.5">
                   {LEVEL_KOGNITIF_LIST.map((lvl) => {
                     const isSelected = selectedCognitiveLevels.includes(lvl.code);
-                    const bandColor = lvl.band.startsWith("HOTS")
-                      ? "bg-amber-100 text-amber-900 border-amber-300"
-                      : lvl.band.startsWith("MOTS")
-                      ? "bg-teal-100 text-teal-900 border-teal-300"
-                      : "bg-slate-100 text-slate-700 border-slate-300";
+                    const bandColor =
+                      lvl.band === "HOTS"
+                        ? "bg-amber-100 text-amber-900 border-amber-300"
+                        : lvl.band === "MOTS"
+                        ? "bg-teal-100 text-teal-900 border-teal-300"
+                        : "bg-slate-100 text-slate-700 border-slate-300";
                     return (
                       <button
                         key={lvl.code}
@@ -7863,7 +7310,7 @@ ${rawTemplate.slice(0, 12000)}
               </div>
 
               <div className="bg-slate-100 border border-slate-300 rounded-xl p-4 flex items-center justify-center">
-                <div className="sipa-paper-preview w-[230px] aspect-[210/297] bg-white border-2 border-indigo-900 rounded-md p-3.5 shadow-md flex flex-col justify-between text-center">
+                <div className="w-[230px] aspect-[210/297] bg-white border-2 border-indigo-900 rounded-md p-3.5 shadow-md flex flex-col justify-between text-center">
                   <div>
                     <div className="text-[7px] font-bold uppercase text-indigo-900 border-b border-slate-200 pb-1">
                       {coverTopHeader}
@@ -7996,7 +7443,7 @@ ${rawTemplate.slice(0, 12000)}
                 Pratinjau Langsung Kop Surat
               </div>
               <div
-                className="sipa-paper-preview bg-white border border-slate-200 rounded-lg p-4 shadow-2xs"
+                className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs"
                 dangerouslySetInnerHTML={{
                   __html: buildKopSuratHtml(
                     { ...kopConfig, enabled: true },
@@ -8372,12 +7819,7 @@ ${rawTemplate.slice(0, 12000)}
 
       {/* === DRAWER PEKERJAAN TERSIMPAN === */}
       {showHistoryDrawer && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowHistoryDrawer(false);
-          }}
-          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end"
-        >
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end">
           <div className={`w-full max-w-md h-full p-5 shadow-2xl flex flex-col border-l transition-colors ${darkChrome ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b pb-3">
               <div>
