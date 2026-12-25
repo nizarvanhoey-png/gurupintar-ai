@@ -1888,7 +1888,7 @@ function SiPerangkatWorkspace() {
   const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
-  const [darkChrome, setDarkChrome] = useState(() => safeLocalGet("siperangkat_dark_chrome") === "1");
+  const [darkChrome, setDarkChrome] = useState(() => { const v = safeLocalGet("siperangkat_dark_chrome"); return v === null ? true : v === "1"; });
   const [showFooter, setShowFooter] = useState(() => safeLocalGet("siperangkat_show_footer") !== "0");
   const [focusMode, setFocusMode] = useState(() => safeLocalGet("siperangkat_focus_mode") === "1");
   const kaldikManualDirtyRef = useRef(false);
@@ -5021,7 +5021,45 @@ ${rawTemplate.slice(0, 12000)}
       : selectedCognitiveLevels.join(", ");
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors duration-200 ${darkChrome ? "sipa-dark-chrome text-slate-100" : "sipa-colorful-bg text-slate-900"}`}>
+    <div data-ui-theme={darkChrome ? "dark-chrome" : "modern-clean"} className={`sp-shell min-h-screen flex flex-col transition-colors duration-200 ${darkChrome ? "sipa-dark-chrome text-slate-100" : "sipa-colorful-bg text-slate-900"}`}>
+      <style>{`
+        /* === UI THEME: PILIHAN 3 (DARK CHROME OPSI A - DEFAULT) & PILIHAN 1 (MODERN CLEAN) === */
+        [data-ui-theme="dark-chrome"] {
+          --ui-bg: #0f172a;
+          --ui-surface: #162033;
+          --ui-surface-2: #1e293b;
+          --ui-border: #334155;
+          --ui-text: #f8fafc;
+          --ui-muted: #94a3b8;
+          --ui-accent: #38bdf8;
+        }
+        [data-ui-theme="modern-clean"] {
+          --ui-bg: #eef4fa;
+          --ui-surface: #f8fafc;
+          --ui-surface-2: #ffffff;
+          --ui-border: #cbd5e1;
+          --ui-text: #0f172a;
+          --ui-muted: #475569;
+          --ui-accent: #2563eb;
+        }
+        .sp-shell {
+          background-color: var(--ui-bg);
+          font-variant-numeric: tabular-nums;
+        }
+        /* Kertas dokumen & KOP tetap putih bersih */
+        .sp-shell [data-doc-paper="true"],
+        .sp-shell .a4-paper,
+        .sp-shell .doc-paper {
+          background: #ffffff !important;
+          color: #0f172a !important;
+        }
+        @media print {
+          .sp-shell {
+            background: #ffffff !important;
+            color: #0f172a !important;
+          }
+        }
+      `}</style>
       {/* === HEADER MODERN & FRESH (TAHAP 4) === */}
       <header className={`px-4 py-3 border-b shadow-sm sticky top-0 z-30 transition-colors ${darkChrome ? "bg-slate-900/95 border-slate-700/80 text-slate-100" : "sipa-header-gradient border-indigo-200/80 text-slate-900"}`}>
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
