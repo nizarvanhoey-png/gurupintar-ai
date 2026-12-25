@@ -1889,13 +1889,9 @@ function SiPerangkatWorkspace() {
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [darkChrome, setDarkChrome] = useState(() => { const v = safeLocalGet("siperangkat_dark_chrome"); return v === null ? true : v === "1"; });
-  const [showFooter, setShowFooter] = useState(() => safeLocalGet("siperangkat_show_footer") !== "0");
   const [focusMode, setFocusMode] = useState(() => safeLocalGet("siperangkat_focus_mode") === "1");
   const kaldikManualDirtyRef = useRef(false);
 
-  useEffect(() => {
-    safeLocalSet("siperangkat_show_footer", showFooter ? "1" : "0");
-  }, [showFooter]);
   useEffect(() => {
     safeLocalSet("siperangkat_focus_mode", focusMode ? "1" : "0");
   }, [focusMode]);
@@ -5158,22 +5154,8 @@ ${rawTemplate.slice(0, 12000)}
 
             <button
               type="button"
-              onClick={() => setShowFooter((prev) => !prev)}
-              className={`sipa-btn-fun px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
-                darkChrome
-                  ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-              }`}
-              title={showFooter ? "Sembunyikan footer" : "Tampilkan footer"}
-            >
-              {showFooter ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span className="hidden xl:inline">{showFooter ? "Tutup Footer" : "Tampil Footer"}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setFocusMode((prev) => !prev)}
-              className={`sipa-btn-fun px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${
+              className={`sipa-btn-fun p-2 rounded-xl text-xs font-semibold border transition flex items-center justify-center ${
                 focusMode
                   ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
                   : darkChrome
@@ -5181,9 +5163,9 @@ ${rawTemplate.slice(0, 12000)}
                   : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
               }`}
               title={focusMode ? "Keluar dari Mode Fokus (tampilkan sidebar & ringkasan)" : "Aktifkan Mode Fokus (maksimalkan ruang editor dokumen)"}
+              aria-label={focusMode ? "Keluar dari Mode Fokus" : "Aktifkan Mode Fokus"}
             >
-              {focusMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span className="hidden md:inline">{focusMode ? "Keluar Fokus" : "Mode Fokus"}</span>
+              {focusMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
             </button>
 
             <button
@@ -8129,37 +8111,6 @@ ${rawTemplate.slice(0, 12000)}
         </div>
       )}
 
-      {showFooter && !focusMode && (
-        <footer
-          className={`mt-auto border-t px-4 py-2.5 text-[11px] transition-colors ${
-            darkChrome
-              ? "bg-slate-900/90 border-slate-800 text-slate-400"
-              : "bg-white/80 border-slate-200/80 text-slate-500"
-          }`}
-        >
-          <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className={`font-bold ${darkChrome ? "text-slate-200" : "text-slate-700"}`}>
-                By Pa Anzar
-              </span>
-              <span className="opacity-40">•</span>
-              <WibClock darkChrome={darkChrome} variant="footer" />
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowFooter(false)}
-              className={`px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold transition flex items-center gap-1 ${
-                darkChrome
-                  ? "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200"
-              }`}
-            >
-              <EyeOff className="w-3 h-3" />
-              Sembunyikan Footer
-            </button>
-          </div>
-        </footer>
-      )}
     </div>
   );
 }
