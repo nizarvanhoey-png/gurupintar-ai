@@ -2030,6 +2030,7 @@ function SiPerangkatWorkspace() {
 
   // Pengaturan Kop Surat Sekolah (Global untuk semua dokumen)
   const [showKopModal, setShowKopModal] = useState(false);
+  const [setupTab, setSetupTab] = useState("identitas"); // "identitas" | "kurikulum" | "kop"
   const [kopConfig, setKopConfig] = useState(() => {
     try {
       const saved = safeLocalGet("siperangkat_kop_config");
@@ -6678,8 +6679,93 @@ ${rawTemplate.slice(0, 12000)}
               </div>
             </div>
 
-            <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="space-y-4">
+            <div className={`flex flex-wrap gap-2 px-4 sm:px-5 pt-3 pb-2 border-b ${darkChrome ? "border-slate-700" : "border-slate-200"}`}>
+              {[
+                { id: "identitas", label: "1. Identitas & JP" },
+                { id: "kurikulum", label: "2. Kurikulum & KKO" },
+                { id: "kop", label: "3. Kop Surat" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSetupTab(t.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                    setupTab === t.id
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : darkChrome
+                      ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {setupTab === "kop" && (
+              <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+                <div className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${darkChrome ? "bg-slate-800/70 border-slate-700" : "bg-slate-50 border-slate-200"}`}>
+                  <div>
+                    <div className="text-sm font-bold">Kop Surat Resmi</div>
+                    <div className="text-xs opacity-75">
+                      Dipakai otomatis pada pratinjau, Word (.docx), paket ekspor, dan cetak A4.
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!kopConfig?.enabled}
+                      onChange={(e) =>
+                        setKopConfig((prev) => ({ ...prev, enabled: e.target.checked }))
+                      }
+                    />
+                    Aktifkan Kop
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    { key: "line1", label: "Baris Kop 1 (Instansi / Dinas)" },
+                    { key: "line2", label: "Baris Kop 2 (Nama Sekolah)" },
+                    { key: "line3", label: "Baris Kop 3 (Alamat / NPSN / NSS)" },
+                    { key: "line4", label: "Baris Kop 4 (Email / Website / Kontak)" },
+                  ].map((item) => (
+                    <div key={item.key}>
+                      <label className="block text-[11px] font-bold mb-1">
+                        {item.label}
+                      </label>
+                      <input
+                        type="text"
+                        value={kopConfig?.[item.key] || ""}
+                        onChange={(e) =>
+                          setKopConfig((prev) => ({ ...prev, [item.key]: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSetupModal(false);
+                      setShowKopModal(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm"
+                  >
+                    Buka Editor Kop Lengkap (Logo &amp; Pratinjau)
+                  </button>
+                  <span className="text-[11px] opacity-70">
+                    Perubahan tersimpan otomatis ke <code>kopConfig</code>.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className={setupTab === "kop" ? "hidden" : "p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4"}>
+              <div className={setupTab === "identitas" ? "space-y-4 lg:col-span-3" : "hidden"}>
                 <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-indigo-600" />
