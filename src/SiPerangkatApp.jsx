@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState, useEffect, useRef, useMemo } from "react";
 
 // ============================================================================
@@ -97,30 +99,75 @@ const DEFAULT_KALDIK = {
 };
 
 // ============================================================================
+// UTILITAS STORAGE AMAN (SSR & CORRUPTED JSON SAFE)
+// ============================================================================
+function safeGetStorage(key) {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key, value) {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeRemoveStorage(key) {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeParseJson(raw, fallback = null) {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+// ============================================================================
 // UTILITAS SINKRONISASI TP (SINGLE SOURCE OF TRUTH)
 // ============================================================================
 export function extractTpEntriesFromHtml(html = "") {
-  if (!html || typeof window === "undefined") return [];
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
-  const rows = Array.from(doc.querySelectorAll("table tbody tr"));
-  const entries = [];
-  rows.forEach((tr, idx) => {
-    const cells = Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim());
-    if (!cells.length) return;
-    const semesterText = cells.find((c) => /semester\s*[12]/i.test(c)) || "Semester 1";
-    const semester = /2/.test(semesterText) ? "Semester 2" : "Semester 1";
-    const ringkas = cells[3] || cells[2] || cells[1] || "";
-    if (ringkas && ringkas.length > 3) {
-      entries.push({
-        id: `tp-${idx + 1}`,
-        code: cells[0] || `TP-${idx + 1}`,
-        semester,
-        text: ringkas,
-      });
-    }
-  });
-  return entries;
+  if (!html || typeof window === "undefined" || typeof DOMParser === "undefined") return [];
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+    const rows = Array.from(doc.querySelectorAll("table tbody tr"));
+    const entries = [];
+    rows.forEach((tr, idx) => {
+      const cells = Array.from(tr.querySelectorAll("td")).map((td) => (td.textContent || "").trim());
+      if (!cells.length) return;
+      const semesterText = cells.find((c) => /semester\s*[12]/i.test(c)) || "Semester 1";
+      const semester = /2/.test(semesterText) ? "Semester 2" : "Semester 1";
+      const ringkas = cells[3] || cells[2] || cells[1] || "";
+      if (ringkas && ringkas.length > 3) {
+        entries.push({
+          id: `tp-${idx + 1}`,
+          code: cells[0] || `TP-${idx + 1}`,
+          semester,
+          text: ringkas,
+        });
+      }
+    });
+    return entries;
+  } catch {
+    return [];
+  }
 }
 
 export function extractTPOptionsFromHTML(html = "") {
@@ -175,6 +222,64 @@ function buildInitialDocs(identitas) {
     7: `<h2>LKPD Siswa</h2><p>Lembar Kerja Peserta Didik berbasis diferensiasi dengan opsi ilustrasi 3D, kunci jawaban, dan rubrik guru.</p>`,
     8: `<h2>Materi Pembelajaran, Glosarium & Daftar Pustaka</h2><p>Ringkasan materi ajar, istilah kunci, dan rujukan Kemendikdasmen.</p>`,
   };
+}
+
+// ============================================================================
+// ERROR BOUNDARY (MENCEGAH LAYAR PUTIH KOSONG SAAT RUNTIME ERROR)
+// ============================================================================
+class SiPerangkatErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || "Terjadi kesalahan render komponen." };
+  }
+
+  handleResetState = () => {
+    safeRemoveStorage(STORAGE_STATE_KEY);
+    safeRemoveStorage(STORAGE_LAYOUT_KEY);
+    this.setState({ hasError: false, message: "" });
+    if (typeof window !== "undefined") {
+      window.location.reload();
+    }
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#eef6f4] text-slate-900 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-white border border-teal-200 rounded-2xl p-6 shadow-md space-y-4">
+            <div className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+              SiPerangkat AI • Pemulihan Render
+            </div>
+            <h2 className="text-lg font-bold">Aplikasi sempat terhenti saat memuat</h2>
+            <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 font-mono break-all">
+              {this.state.message}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: "" })}
+                className="px-4 py-2 rounded-lg bg-teal-700 text-white text-xs font-medium"
+              >
+                Coba Render Ulang
+              </button>
+              <button
+                type="button"
+                onClick={this.handleResetState}
+                className="px-4 py-2 rounded-lg bg-amber-100 text-amber-950 border border-amber-300 text-xs font-medium"
+              >
+                Reset Cache State (Simpan Kaldik Global)
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 // ============================================================================
@@ -261,26 +366,19 @@ function TandaTanganBlok({ identitas }) {
 }
 
 // ============================================================================
-// KOMPONEN UTAMA: SiPerangkatApp (DEFAULT: MODE LEMBUT + 3-ZONA)
+// KOMPONEN INTI: SiPerangkatCore (DEFAULT: MODE LEMBUT + 3-ZONA)
 // ============================================================================
-export default function SiPerangkatApp() {
+function SiPerangkatCore() {
   const [identitas, setIdentitas] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_STATE_KEY) || "null");
-      return saved?.identitas ? { ...DEFAULT_IDENTITAS, ...saved.identitas } : DEFAULT_IDENTITAS;
-    } catch {
-      return DEFAULT_IDENTITAS;
-    }
+    const saved = safeParseJson(safeGetStorage(STORAGE_STATE_KEY), null);
+    return saved?.identitas ? { ...DEFAULT_IDENTITAS, ...saved.identitas } : DEFAULT_IDENTITAS;
   });
 
   const [kaldik, setKaldik] = useState(() => {
-    try {
-      const globalK = JSON.parse(localStorage.getItem(STORAGE_GLOBAL_KALDIK_KEY) || "null");
-      const saved = JSON.parse(localStorage.getItem(STORAGE_STATE_KEY) || "null");
-      return globalK || saved?.kaldik || DEFAULT_KALDIK;
-    } catch {
-      return DEFAULT_KALDIK;
-    }
+    const globalK = safeParseJson(safeGetStorage(STORAGE_GLOBAL_KALDIK_KEY), null);
+    const saved = safeParseJson(safeGetStorage(STORAGE_STATE_KEY), null);
+    const candidate = globalK || saved?.kaldik || DEFAULT_KALDIK;
+    return Array.isArray(candidate?.months) ? { ...DEFAULT_KALDIK, ...candidate } : DEFAULT_KALDIK;
   });
 
   const [activeTab, setActiveTab] = useState(0);
@@ -293,32 +391,18 @@ export default function SiPerangkatApp() {
 
   const [aiProvider, setAiProvider] = useState("gemini");
   const [apiKeys, setApiKeys] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_API_KEYS) || "null");
-      return {
-        gemini: saved?.gemini || "",
-        openai: saved?.openai || "",
-        claude: saved?.claude || "",
-      };
-    } catch {
-      return { gemini: "", openai: "", claude: "" };
-    }
+    const saved = safeParseJson(safeGetStorage(STORAGE_API_KEYS), null);
+    return {
+      gemini: saved?.gemini || "",
+      openai: saved?.openai || "",
+      claude: saved?.claude || "",
+    };
   });
 
-  const [firebaseConfigText, setFirebaseConfigText] = useState(() => {
-    try {
-      return localStorage.getItem(STORAGE_FIREBASE_CFG) || "";
-    } catch {
-      return "";
-    }
-  });
+  const [firebaseConfigText, setFirebaseConfigText] = useState(() => safeGetStorage(STORAGE_FIREBASE_CFG) || "");
   const [cloudUser, setCloudUser] = useState(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem(STORAGE_FIREBASE_CFG) || "null");
-      return cfg?.projectId || null;
-    } catch {
-      return null;
-    }
+    const cfg = safeParseJson(safeGetStorage(STORAGE_FIREBASE_CFG), null);
+    return cfg?.projectId || null;
   });
   const [showCloudModal, setShowCloudModal] = useState(false);
 
@@ -332,39 +416,28 @@ export default function SiPerangkatApp() {
   const [showHolidayPresets, setShowHolidayPresets] = useState(false);
 
   const [layout, setLayout] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_LAYOUT_KEY) || "null");
-      return {
-        showLeftPanel: saved?.showLeftPanel ?? true,
-        showRightPanel: saved?.showRightPanel ?? true,
-        focusMode: saved?.focusMode ?? false,
-      };
-    } catch {
-      return { showLeftPanel: true, showRightPanel: true, focusMode: false };
-    }
+    const saved = safeParseJson(safeGetStorage(STORAGE_LAYOUT_KEY), null);
+    return {
+      showLeftPanel: saved?.showLeftPanel ?? true,
+      showRightPanel: saved?.showRightPanel ?? true,
+      focusMode: saved?.focusMode ?? false,
+    };
   });
 
   const [docs, setDocs] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_STATE_KEY) || "null");
-      return saved?.docs || buildInitialDocs(identitas);
-    } catch {
-      return buildInitialDocs(identitas);
-    }
+    const saved = safeParseJson(safeGetStorage(STORAGE_STATE_KEY), null);
+    return saved?.docs && typeof saved.docs === "object" ? saved.docs : buildInitialDocs(identitas);
   });
 
   const [arsipTpFase, setArsipTpFase] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_STATE_KEY) || "null");
-      return saved?.arsipTpFase || {};
-    } catch {
-      return {};
-    }
+    const saved = safeParseJson(safeGetStorage(STORAGE_STATE_KEY), null);
+    return saved?.arsipTpFase && typeof saved.arsipTpFase === "object" ? saved.arsipTpFase : {};
   });
 
   const [manualProtaS1, setManualProtaS1] = useState("");
   const [manualProtaS2, setManualProtaS2] = useState("");
   const [wibClock, setWibClock] = useState(() => formatWibClock(new Date()));
+  const [docVersion, setDocVersion] = useState(0);
 
   const editorRef = useRef(null);
   const templateFileInputRef = useRef(null);
@@ -375,25 +448,28 @@ export default function SiPerangkatApp() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(layout));
-    } catch {}
+    safeSetStorage(STORAGE_LAYOUT_KEY, JSON.stringify(layout));
   }, [layout]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_API_KEYS, JSON.stringify(apiKeys));
-    } catch {}
+    safeSetStorage(STORAGE_API_KEYS, JSON.stringify(apiKeys));
   }, [apiKeys]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_STATE_KEY,
-        JSON.stringify({ identitas, kaldik, docs, arsipTpFase, updatedAt: Date.now() })
-      );
-    } catch {}
+    safeSetStorage(
+      STORAGE_STATE_KEY,
+      JSON.stringify({ identitas, kaldik, docs, arsipTpFase, updatedAt: Date.now() })
+    );
   }, [identitas, kaldik, docs, arsipTpFase]);
+
+  // Sinkronkan HTML editor hanya saat berpindah modul atau pembaruan eksternal (AI/templat)
+  useEffect(() => {
+    if (!editorRef.current) return;
+    const nextHtml = docs[activeTab] || "";
+    if (editorRef.current.innerHTML !== nextHtml) {
+      editorRef.current.innerHTML = nextHtml;
+    }
+  }, [activeTab, docVersion]);
 
   const tpEntries = useMemo(() => extractTpEntriesFromHtml(docs[1] || ""), [docs]);
   const tpOptions = useMemo(() => extractTPOptionsFromHTML(docs[1] || ""), [docs]);
@@ -401,16 +477,17 @@ export default function SiPerangkatApp() {
   useEffect(() => {
     if (tpEntries.length > 0) {
       setArsipTpFase((prev) => ({ ...prev, [identitas.fase]: tpEntries }));
-      if (!tpAcuan) setTpAcuan(tpEntries[0].text);
+      setTpAcuan((prev) => prev || tpEntries[0].text);
     }
-  }, [tpEntries, identitas.fase, tpAcuan]);
+  }, [tpEntries, identitas.fase]);
 
   const kaldikSummary = useMemo(() => {
     const factor = kaldik.effectiveDaysPerWeek === 5 ? 5 : 6;
+    const months = Array.isArray(kaldik.months) ? kaldik.months : [];
     const calcSem = (list) =>
       list.reduce(
         (acc, m) => {
-          const effWeeks = Math.max(0, m.weeks - (m.holidays || 0));
+          const effWeeks = Math.max(0, Number(m.weeks || 0) - Number(m.holidays || 0));
           acc.weeks += effWeeks;
           acc.days += effWeeks * factor;
           if (m.sts) acc.stsMonths.push(m.label);
@@ -419,10 +496,17 @@ export default function SiPerangkatApp() {
         { weeks: 0, days: 0, stsMonths: [] }
       );
     return {
-      s1: calcSem(kaldik.months.filter((m) => m.semester === 1)),
-      s2: calcSem(kaldik.months.filter((m) => m.semester === 2)),
+      s1: calcSem(months.filter((m) => m.semester === 1)),
+      s2: calcSem(months.filter((m) => m.semester === 2)),
     };
   }, [kaldik]);
+
+  const updateMonthField = (key, field, value) => {
+    setKaldik((prev) => ({
+      ...prev,
+      months: prev.months.map((m) => (m.key === key ? { ...m, [field]: value } : m)),
+    }));
+  };
 
   const toggleFocusMode = () =>
     setLayout((prev) => {
@@ -437,23 +521,20 @@ export default function SiPerangkatApp() {
     setLayout((prev) => ({ ...prev, showRightPanel: !prev.showRightPanel, focusMode: false }));
 
   const saveGlobalKaldik = () => {
-    try {
-      localStorage.setItem(STORAGE_GLOBAL_KALDIK_KEY, JSON.stringify(kaldik));
+    if (safeSetStorage(STORAGE_GLOBAL_KALDIK_KEY, JSON.stringify(kaldik))) {
       setStatusMsg("Kaldik Global tersimpan.");
-    } catch {
+    } else {
       setStatusMsg("Gagal menyimpan Kaldik Global.");
     }
   };
 
   const loadGlobalKaldik = () => {
-    try {
-      const raw = localStorage.getItem(STORAGE_GLOBAL_KALDIK_KEY);
-      if (!raw) return setStatusMsg("Belum ada Kaldik Global tersimpan.");
-      setKaldik(JSON.parse(raw));
-      setStatusMsg("Kaldik Global berhasil dimuat.");
-    } catch {
-      setStatusMsg("Gagal memuat Kaldik Global.");
+    const parsed = safeParseJson(safeGetStorage(STORAGE_GLOBAL_KALDIK_KEY), null);
+    if (!parsed || !Array.isArray(parsed.months)) {
+      return setStatusMsg("Belum ada Kaldik Global tersimpan.");
     }
+    setKaldik({ ...DEFAULT_KALDIK, ...parsed });
+    setStatusMsg("Kaldik Global berhasil dimuat.");
   };
 
   const exportKaldikJson = () => {
@@ -471,22 +552,22 @@ export default function SiPerangkatApp() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || "{}"));
-        if (Array.isArray(parsed.months)) {
-          setKaldik({ ...DEFAULT_KALDIK, ...parsed });
-          setStatusMsg("Kaldik JSON berhasil diimpor.");
-        }
-      } catch {
+      const parsed = safeParseJson(String(reader.result || "{}"), null);
+      if (parsed && Array.isArray(parsed.months)) {
+        setKaldik({ ...DEFAULT_KALDIK, ...parsed });
+        setStatusMsg("Kaldik JSON berhasil diimpor.");
+      } else {
         setStatusMsg("Format JSON Kaldik tidak valid.");
       }
     };
     reader.readAsText(file);
+    e.target.value = "";
   };
 
   const handleEditorInput = () => {
     if (!editorRef.current) return;
-    setDocs((prev) => ({ ...prev, [activeTab]: editorRef.current.innerHTML }));
+    const html = editorRef.current.innerHTML;
+    setDocs((prev) => ({ ...prev, [activeTab]: html }));
   };
 
   const buildWordHtml = (moduleIds) => {
@@ -622,29 +703,30 @@ export default function SiPerangkatApp() {
       const prompt = modeVersi === "templat" ? `${buildSupervisiPrompt()}\nIkuti struktur templat baku.` : buildSupervisiPrompt();
       const result = await callMultiAI(prompt);
       setDocs((prev) => ({ ...prev, [activeTab]: result }));
+      setDocVersion((v) => v + 1);
       setRevisiPrompt("");
       setStatusMsg(`Selesai menyusun ${MODULES[activeTab].code}.`);
     } catch (err) {
-      setStatusMsg(err.message || "Terjadi kesalahan AI.");
+      setStatusMsg(err?.message || "Terjadi kesalahan AI.");
     } finally {
       setIsGenerating(false);
     }
   };
 
   const saveLocalProject = () => {
-    try {
-      const existing = JSON.parse(localStorage.getItem(STORAGE_PROJECTS_KEY) || "[]");
-      const entry = {
-        id: Date.now(),
-        title: `${identitas.mapel} ${identitas.kelas} (${identitas.tahunAjaran})`,
-        updatedAt: new Date().toISOString(),
-        identitas,
-        kaldik,
-        docs,
-      };
-      localStorage.setItem(STORAGE_PROJECTS_KEY, JSON.stringify([entry, ...existing.slice(0, 9)]));
+    const existing = safeParseJson(safeGetStorage(STORAGE_PROJECTS_KEY), []);
+    const list = Array.isArray(existing) ? existing : [];
+    const entry = {
+      id: Date.now(),
+      title: `${identitas.mapel} ${identitas.kelas} (${identitas.tahunAjaran})`,
+      updatedAt: new Date().toISOString(),
+      identitas,
+      kaldik,
+      docs,
+    };
+    if (safeSetStorage(STORAGE_PROJECTS_KEY, JSON.stringify([entry, ...list.slice(0, 9)]))) {
       setStatusMsg("Proyek tersimpan ke penyimpanan lokal.");
-    } catch {
+    } else {
       setStatusMsg("Gagal menyimpan proyek lokal.");
     }
   };
@@ -655,6 +737,7 @@ export default function SiPerangkatApp() {
     const reader = new FileReader();
     reader.onload = () => setIdentitas((prev) => ({ ...prev, [key]: String(reader.result || "") }));
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const chromeClass = darkChrome
@@ -828,7 +911,6 @@ export default function SiPerangkatApp() {
                 suppressContentEditableWarning
                 onInput={handleEditorInput}
                 className="outline-none prose prose-slate max-w-none text-sm leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: docs[activeTab] || "" }}
               />
               <TandaTanganBlok identitas={identitas} />
             </article>
@@ -869,6 +951,46 @@ export default function SiPerangkatApp() {
                     <option value="per_month">Per Bulan</option>
                   </select>
                 </label>
+
+                <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
+                  {kaldik.months.map((m) => (
+                    <div
+                      key={m.key}
+                      className={`grid grid-cols-12 items-center gap-1 px-2 py-1 rounded border text-[10px] ${
+                        darkChrome ? "border-slate-800 bg-slate-950/60" : "border-teal-200 bg-teal-50/50"
+                      }`}
+                    >
+                      <span className="col-span-5 truncate font-medium">{m.label}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={6}
+                        value={m.weeks}
+                        title="Pekan"
+                        onChange={(e) => updateMonthField(m.key, "weeks", Number(e.target.value))}
+                        className={`col-span-2 rounded border px-1 py-0.5 text-center ${inputClass}`}
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={4}
+                        value={m.holidays}
+                        title="Libur"
+                        onChange={(e) => updateMonthField(m.key, "holidays", Number(e.target.value))}
+                        className={`col-span-2 rounded border px-1 py-0.5 text-center ${inputClass}`}
+                      />
+                      <label className="col-span-3 flex items-center justify-end gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(m.sts)}
+                          onChange={(e) => updateMonthField(m.key, "sts", e.target.checked)}
+                        />
+                        <span>STS</span>
+                      </label>
+                    </div>
+                  ))}
+                </div>
+
                 <div className="grid grid-cols-2 gap-1.5">
                   <button type="button" onClick={saveGlobalKaldik} className={`py-1.5 px-2 rounded-lg ${btnPrimaryClass}`}>
                     Simpan Kaldik Global
@@ -977,10 +1099,12 @@ export default function SiPerangkatApp() {
                   const r = new FileReader();
                   r.onload = () => {
                     setDocs((prev) => ({ ...prev, [activeTab]: String(r.result || "") }));
+                    setDocVersion((v) => v + 1);
                     setModeVersi("templat");
                     setStatusMsg(`Templat dimuat: ${f.name}`);
                   };
                   r.readAsText(f);
+                  e.target.value = "";
                 }}
               />
             </div>
@@ -1113,18 +1237,14 @@ export default function SiPerangkatApp() {
               <button
                 type="button"
                 onClick={() => {
-                  try {
-                    const cfg = JSON.parse(firebaseConfigText || "{}");
-                    if (cfg.projectId) {
-                      localStorage.setItem(STORAGE_FIREBASE_CFG, JSON.stringify(cfg));
-                      setCloudUser(cfg.projectId);
-                      setStatusMsg(`Konfigurasi Firebase siap (${cfg.projectId}).`);
-                      setShowCloudModal(false);
-                    } else {
-                      setStatusMsg("JSON firebaseConfig belum memiliki projectId.");
-                    }
-                  } catch {
-                    setStatusMsg("Format JSON Firebase tidak valid.");
+                  const cfg = safeParseJson(firebaseConfigText || "{}", null);
+                  if (cfg?.projectId) {
+                    safeSetStorage(STORAGE_FIREBASE_CFG, JSON.stringify(cfg));
+                    setCloudUser(cfg.projectId);
+                    setStatusMsg(`Konfigurasi Firebase siap (${cfg.projectId}).`);
+                    setShowCloudModal(false);
+                  } else {
+                    setStatusMsg("JSON firebaseConfig belum memiliki projectId atau format tidak valid.");
                   }
                 }}
                 className={`px-3 py-1.5 rounded-lg ${btnPrimaryClass}`}
@@ -1163,5 +1283,13 @@ export default function SiPerangkatApp() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SiPerangkatApp() {
+  return (
+    <SiPerangkatErrorBoundary>
+      <SiPerangkatCore />
+    </SiPerangkatErrorBoundary>
   );
 }
