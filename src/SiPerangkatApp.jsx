@@ -6261,12 +6261,29 @@ ${rawTemplate.slice(0, 12000)}
 
 .sipa-dark-chrome {
   background-color: #0f172a;
+  color: #f1f5f9 !important;
   background-image:
     radial-gradient(circle at 10% 10%, rgba(79, 70, 229, 0.14), transparent 36%),
     radial-gradient(circle at 90% 18%, rgba(20, 184, 166, 0.10), transparent 34%);
 }
 
-/* === OVERRIDE KOTAK PUTIH, PASTEL & TOMBOL DI HEADER & BANNER SAAT MODE MALAM === */
+/* === KONTRAS TINGGI GLOBAL UNTUK MODE GELAP (HEADER, BANNER, BENTO, FOOTER) === */
+.sipa-dark-chrome header,
+.sipa-dark-chrome footer {
+  color: #f1f5f9 !important;
+}
+.sipa-dark-chrome header .text-slate-400,
+.sipa-dark-chrome header .text-slate-500,
+.sipa-dark-chrome header .text-slate-600,
+.sipa-dark-chrome header .text-slate-700,
+.sipa-dark-chrome header .text-slate-800,
+.sipa-dark-chrome header .text-slate-900,
+.sipa-dark-chrome footer .text-slate-400,
+.sipa-dark-chrome footer .text-slate-500,
+.sipa-dark-chrome footer .text-slate-600,
+.sipa-dark-chrome footer .text-slate-700 {
+  color: #f1f5f9 !important;
+}
 .sipa-dark-chrome header .bg-white,
 .sipa-dark-chrome header .bg-slate-100 {
   background-color: #1e293b !important;
@@ -6309,12 +6326,6 @@ ${rawTemplate.slice(0, 12000)}
   background-color: #92400e !important;
   color: #ffffff !important;
 }
-/* Pastikan warna teks tombol di header tidak tetap gelap */
-.sipa-dark-chrome header .text-slate-700,
-.sipa-dark-chrome header .text-slate-800,
-.sipa-dark-chrome header .text-slate-900 {
-  color: #f1f5f9 !important;
-}
 .sipa-dark-chrome header .text-indigo-700,
 .sipa-dark-chrome header .text-indigo-800,
 .sipa-dark-chrome header .text-indigo-900 {
@@ -6323,8 +6334,10 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome header .text-emerald-800 {
   color: #a7f3d0 !important;
 }
-.sipa-dark-chrome header .text-amber-900 {
-  color: #fde68a !important;
+.sipa-dark-chrome header .text-amber-900,
+.sipa-dark-chrome > .bg-amber-50 .text-amber-700,
+.sipa-dark-chrome > .bg-amber-50 strong {
+  color: #fef3c7 !important;
 }
 .sipa-dark-chrome > .bg-amber-50 a {
   color: #c7d2fe !important;
@@ -6334,17 +6347,30 @@ ${rawTemplate.slice(0, 12000)}
   border-color: #475569 !important;
   color: #f8fafc !important;
 }
+.sipa-dark-chrome header input::placeholder {
+  color: #94a3b8 !important;
+}
 
-/* === PERBAIKAN KONTRAS & KETERBACAAN MODE GELAP: SEMUA MODAL & DRAWER === */
+/* Terangkan teks sekunder di Ringkasan Bento & bar versi editor */
+.sipa-dark-chrome .text-slate-400 {
+  color: #cbd5e1 !important;
+}
+
+/* === SEMUA MODAL & DRAWER SAAT MODE GELAP === */
+.sipa-setup-modal-dark {
+  color: #f1f5f9 !important;
+}
 .sipa-setup-modal-dark section {
-  background-color: rgba(30, 41, 59, 0.92) !important;
+  background-color: rgba(30, 41, 59, 0.94) !important;
   border-color: rgba(71, 85, 105, 0.85) !important;
 }
 .sipa-setup-modal-dark label,
 .sipa-setup-modal-dark h2,
 .sipa-setup-modal-dark h3,
-.sipa-setup-modal-dark strong {
-  color: #f1f5f9 !important;
+.sipa-setup-modal-dark h4,
+.sipa-setup-modal-dark strong,
+.sipa-setup-modal-dark code {
+  color: #f8fafc !important;
 }
 .sipa-setup-modal-dark input[type="text"],
 .sipa-setup-modal-dark input[type="number"],
@@ -6353,7 +6379,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-setup-modal-dark select,
 .sipa-setup-modal-dark textarea {
   background-color: #0f172a !important;
-  border-color: #475569 !important;
+  border-color: #64748b !important;
   color: #f8fafc !important;
 }
 .sipa-setup-modal-dark select option {
@@ -6402,7 +6428,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-setup-modal-dark .bg-indigo-50\/70,
 .sipa-setup-modal-dark .bg-indigo-50\/80,
 .sipa-setup-modal-dark .bg-indigo-100 {
-  background-color: rgba(49, 46, 129, 0.55) !important;
+  background-color: rgba(49, 46, 129, 0.58) !important;
   border-color: rgba(99, 102, 241, 0.65) !important;
   color: #e0e7ff !important;
 }
@@ -6410,28 +6436,28 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-setup-modal-dark .bg-violet-50\/70,
 .sipa-setup-modal-dark .bg-violet-50\/80,
 .sipa-setup-modal-dark .bg-violet-100 {
-  background-color: rgba(76, 29, 149, 0.52) !important;
+  background-color: rgba(76, 29, 149, 0.55) !important;
   border-color: rgba(167, 139, 250, 0.55) !important;
   color: #ede9fe !important;
 }
 .sipa-setup-modal-dark .bg-blue-50,
 .sipa-setup-modal-dark .bg-blue-50\/70,
 .sipa-setup-modal-dark .bg-sky-50 {
-  background-color: rgba(12, 74, 110, 0.52) !important;
+  background-color: rgba(12, 74, 110, 0.55) !important;
   border-color: rgba(56, 189, 248, 0.5) !important;
   color: #e0f2fe !important;
 }
 .sipa-setup-modal-dark .bg-teal-50,
 .sipa-setup-modal-dark .bg-teal-50\/80,
 .sipa-setup-modal-dark .bg-teal-100 {
-  background-color: rgba(19, 78, 74, 0.6) !important;
+  background-color: rgba(19, 78, 74, 0.62) !important;
   border-color: rgba(45, 212, 191, 0.5) !important;
   color: #ccfbf1 !important;
 }
 .sipa-setup-modal-dark .bg-emerald-50,
 .sipa-setup-modal-dark .bg-emerald-50\/70,
 .sipa-setup-modal-dark .bg-emerald-100 {
-  background-color: rgba(6, 78, 59, 0.58) !important;
+  background-color: rgba(6, 78, 59, 0.6) !important;
   border-color: rgba(52, 211, 153, 0.5) !important;
   color: #d1fae5 !important;
 }
@@ -6439,13 +6465,13 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-setup-modal-dark .bg-amber-50\/70,
 .sipa-setup-modal-dark .bg-amber-100,
 .sipa-setup-modal-dark .bg-amber-200 {
-  background-color: rgba(120, 53, 15, 0.62) !important;
+  background-color: rgba(120, 53, 15, 0.65) !important;
   border-color: rgba(251, 191, 36, 0.55) !important;
   color: #fef3c7 !important;
 }
 .sipa-setup-modal-dark .bg-rose-50,
 .sipa-setup-modal-dark .bg-rose-100 {
-  background-color: rgba(136, 19, 55, 0.6) !important;
+  background-color: rgba(136, 19, 55, 0.62) !important;
   border-color: rgba(251, 113, 133, 0.55) !important;
   color: #ffe4e6 !important;
 }
@@ -6453,28 +6479,32 @@ ${rawTemplate.slice(0, 12000)}
   background-color: rgba(159, 18, 57, 0.85) !important;
   color: #ffffff !important;
 }
-.sipa-setup-modal-dark .text-slate-400 { color: #cbd5e1 !important; }
+.sipa-setup-modal-dark .text-slate-400,
 .sipa-setup-modal-dark .text-slate-500,
 .sipa-setup-modal-dark .text-slate-600,
 .sipa-setup-modal-dark .text-slate-700,
 .sipa-setup-modal-dark .text-slate-800,
 .sipa-setup-modal-dark .text-slate-900 {
-  color: #e2e8f0 !important;
+  color: #f1f5f9 !important;
 }
+.sipa-setup-modal-dark .text-indigo-600,
 .sipa-setup-modal-dark .text-indigo-700,
 .sipa-setup-modal-dark .text-indigo-800,
 .sipa-setup-modal-dark .text-indigo-900,
 .sipa-setup-modal-dark .text-indigo-950 {
   color: #c7d2fe !important;
 }
+.sipa-setup-modal-dark .text-violet-700,
 .sipa-setup-modal-dark .text-violet-800,
 .sipa-setup-modal-dark .text-violet-950 {
   color: #ddd6fe !important;
 }
+.sipa-setup-modal-dark .text-blue-700,
 .sipa-setup-modal-dark .text-blue-800,
 .sipa-setup-modal-dark .text-blue-950 {
   color: #bae6fd !important;
 }
+.sipa-setup-modal-dark .text-teal-700,
 .sipa-setup-modal-dark .text-teal-800,
 .sipa-setup-modal-dark .text-teal-950 {
   color: #99f6e4 !important;
@@ -6495,6 +6525,9 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-setup-modal-dark .text-rose-800 {
   color: #fecdd3 !important;
 }
+.sipa-setup-modal-dark .border-b,
+.sipa-setup-modal-dark .border-t,
+.sipa-setup-modal-dark .border-l,
 .sipa-setup-modal-dark .border-slate-200,
 .sipa-setup-modal-dark .border-slate-300,
 .sipa-setup-modal-dark .border-indigo-200,
@@ -6548,7 +6581,10 @@ ${rawTemplate.slice(0, 12000)}
   border-color: #cbd5e1 !important;
 }
 
-/* === PERBAIKAN KONTRAS & KETERBACAAN MODE GELAP: PANEL KONTROL SEMUA TAB === */
+/* === PANEL KONTROL SEMUA TAB SAAT MODE GELAP === */
+.sipa-dark-chrome .sipa-control-panel {
+  color: #f1f5f9 !important;
+}
 .sipa-dark-chrome .sipa-control-panel .bg-white {
   background-color: rgba(30, 41, 59, 0.96) !important;
   border-color: #475569 !important;
@@ -6613,7 +6649,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .bg-emerald-50,
 .sipa-dark-chrome .sipa-control-panel .bg-emerald-50\/70,
 .sipa-dark-chrome .sipa-control-panel .bg-emerald-100 {
-  background-color: rgba(6, 78, 59, 0.58) !important;
+  background-color: rgba(6, 78, 59, 0.6) !important;
   border-color: rgba(52, 211, 153, 0.5) !important;
   color: #d1fae5 !important;
 }
@@ -6628,7 +6664,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .bg-amber-50,
 .sipa-dark-chrome .sipa-control-panel .bg-amber-100,
 .sipa-dark-chrome .sipa-control-panel .bg-amber-200 {
-  background-color: rgba(120, 53, 15, 0.62) !important;
+  background-color: rgba(120, 53, 15, 0.65) !important;
   border-color: rgba(251, 191, 36, 0.55) !important;
   color: #fef3c7 !important;
 }
@@ -6654,7 +6690,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel select,
 .sipa-dark-chrome .sipa-control-panel textarea {
   background-color: #0f172a !important;
-  border-color: #475569 !important;
+  border-color: #64748b !important;
   color: #f8fafc !important;
 }
 .sipa-dark-chrome .sipa-control-panel select option {
@@ -6668,28 +6704,34 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel label,
 .sipa-dark-chrome .sipa-control-panel h3,
 .sipa-dark-chrome .sipa-control-panel strong {
-  color: #f1f5f9 !important;
+  color: #f8fafc !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-slate-400,
 .sipa-dark-chrome .sipa-control-panel .text-slate-500,
 .sipa-dark-chrome .sipa-control-panel .text-slate-600,
 .sipa-dark-chrome .sipa-control-panel .text-slate-700,
 .sipa-dark-chrome .sipa-control-panel .text-slate-800,
 .sipa-dark-chrome .sipa-control-panel .text-slate-900 {
-  color: #e2e8f0 !important;
+  color: #f1f5f9 !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-indigo-600,
+.sipa-dark-chrome .sipa-control-panel .text-indigo-700,
 .sipa-dark-chrome .sipa-control-panel .text-indigo-800,
 .sipa-dark-chrome .sipa-control-panel .text-indigo-900,
 .sipa-dark-chrome .sipa-control-panel .text-indigo-950 {
   color: #c7d2fe !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-teal-700,
 .sipa-dark-chrome .sipa-control-panel .text-teal-800,
 .sipa-dark-chrome .sipa-control-panel .text-teal-950 {
   color: #99f6e4 !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-emerald-700,
 .sipa-dark-chrome .sipa-control-panel .text-emerald-800,
 .sipa-dark-chrome .sipa-control-panel .text-emerald-950 {
   color: #a7f3d0 !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-violet-700,
 .sipa-dark-chrome .sipa-control-panel .text-violet-800,
 .sipa-dark-chrome .sipa-control-panel .text-violet-950 {
   color: #ddd6fe !important;
@@ -6700,6 +6742,7 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .text-amber-950 {
   color: #fde68a !important;
 }
+.sipa-dark-chrome .sipa-control-panel .text-rose-600,
 .sipa-dark-chrome .sipa-control-panel .text-rose-700,
 .sipa-dark-chrome .sipa-control-panel .text-rose-800 {
   color: #fecdd3 !important;
@@ -6717,6 +6760,101 @@ ${rawTemplate.slice(0, 12000)}
 .sipa-dark-chrome .sipa-control-panel .border-amber-300,
 .sipa-dark-chrome .sipa-control-panel .border-rose-200 {
   border-color: rgba(100, 116, 139, 0.75) !important;
+}
+
+/* === PENYEMPURNAAN KONTRAS & KETERBACAAN MODE GELAP (MENYELURUH) === */
+.sipa-dark-chrome {
+  color: #f1f5f9;
+}
+
+/* Pastikan teks & ikon di banner peringatan/API key tetap jelas */
+.sipa-dark-chrome > .bg-amber-50 .text-amber-700,
+.sipa-dark-chrome > .bg-amber-50 .text-amber-800,
+.sipa-dark-chrome > .bg-amber-50 .text-amber-900,
+.sipa-dark-chrome > .bg-amber-50 .text-amber-950 {
+  color: #fde68a !important;
+}
+.sipa-dark-chrome > .bg-amber-50 button {
+  color: #0f172a !important;
+}
+
+/* Ikon date picker & scrollbar form agar terlihat jelas di mode gelap */
+.sipa-dark-chrome .sipa-control-panel input,
+.sipa-dark-chrome .sipa-control-panel select,
+.sipa-dark-chrome .sipa-control-panel textarea,
+.sipa-setup-modal-dark input,
+.sipa-setup-modal-dark select,
+.sipa-setup-modal-dark textarea {
+  color-scheme: dark;
+}
+
+/* Lengkapi warna teks yang belum ter-cover (termasuk badge MOTS text-teal-900) */
+.sipa-setup-modal-dark .text-teal-700,
+.sipa-setup-modal-dark .text-teal-900,
+.sipa-dark-chrome .sipa-control-panel .text-teal-700,
+.sipa-dark-chrome .sipa-control-panel .text-teal-900 {
+  color: #99f6e4 !important;
+}
+.sipa-setup-modal-dark .text-indigo-600,
+.sipa-dark-chrome .sipa-control-panel .text-indigo-600,
+.sipa-dark-chrome .sipa-control-panel .text-indigo-700 {
+  color: #c7d2fe !important;
+}
+.sipa-setup-modal-dark .text-violet-700,
+.sipa-setup-modal-dark .text-violet-900,
+.sipa-dark-chrome .sipa-control-panel .text-violet-700,
+.sipa-dark-chrome .sipa-control-panel .text-violet-900 {
+  color: #ddd6fe !important;
+}
+.sipa-setup-modal-dark .text-blue-700,
+.sipa-setup-modal-dark .text-blue-900,
+.sipa-setup-modal-dark .text-sky-800,
+.sipa-dark-chrome .sipa-control-panel .text-blue-700,
+.sipa-dark-chrome .sipa-control-panel .text-blue-800,
+.sipa-dark-chrome .sipa-control-panel .text-blue-900,
+.sipa-dark-chrome .sipa-control-panel .text-blue-950,
+.sipa-dark-chrome .sipa-control-panel .text-sky-800 {
+  color: #bae6fd !important;
+}
+.sipa-setup-modal-dark .text-emerald-600,
+.sipa-setup-modal-dark .text-emerald-900,
+.sipa-dark-chrome .sipa-control-panel .text-emerald-600,
+.sipa-dark-chrome .sipa-control-panel .text-emerald-700,
+.sipa-dark-chrome .sipa-control-panel .text-emerald-900 {
+  color: #a7f3d0 !important;
+}
+.sipa-setup-modal-dark .text-amber-600,
+.sipa-dark-chrome .sipa-control-panel .text-amber-600 {
+  color: #fde68a !important;
+}
+.sipa-setup-modal-dark .text-rose-500,
+.sipa-setup-modal-dark .text-rose-600,
+.sipa-dark-chrome .sipa-control-panel .text-rose-500,
+.sipa-dark-chrome .sipa-control-panel .text-rose-600 {
+  color: #fecdd3 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .text-slate-400 {
+  color: #cbd5e1 !important;
+}
+
+/* Cegah teks tombol Tutup/Batal berubah gelap saat di-hover di mode gelap */
+.sipa-setup-modal-dark button.hover\:text-slate-800:hover,
+.sipa-setup-modal-dark button.hover\:text-slate-900:hover,
+.sipa-dark-chrome .sipa-control-panel button.hover\:text-slate-800:hover,
+.sipa-dark-chrome .sipa-control-panel button.hover\:text-slate-900:hover {
+  color: #ffffff !important;
+}
+
+/* Latar belakang panel opsional/semi-transparan yang belum ter-cover */
+.sipa-dark-chrome .sipa-control-panel .bg-amber-50\/70,
+.sipa-dark-chrome .sipa-control-panel .bg-amber-50\/80 {
+  background-color: rgba(120, 53, 15, 0.62) !important;
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fef3c7 !important;
+}
+.sipa-dark-chrome .sipa-control-panel .bg-slate-200\/70 {
+  background-color: #334155 !important;
+  color: #e2e8f0 !important;
 }
 
 .sipa-colorful-bg {
