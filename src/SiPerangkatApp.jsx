@@ -255,17 +255,17 @@ const JUMLAH_PERTEMUAN_OPTIONS = [
 ];
 
 const DOC_TABS = Object.freeze([
-  { id: "kaldik", label: "0. Kaldik", fullName: "Kalender Pendidikan & Alokasi JP (Kaldik)", icon: CalendarDays },
-  { id: "tp", label: "1. TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
-  { id: "atp", label: "2. ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
-  { id: "prota", label: "3. Prota", fullName: "Program Tahunan (Prota)", icon: CalendarDays },
-  { id: "promes", label: "4. Promes", fullName: "Program Semester (Promes)", icon: CalendarRange },
-  { id: "kktp", label: "5. KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
-  { id: "rpm", label: "6. Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
-  { id: "lkpd", label: "7. LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
+  { id: "kaldik", label: "Kaldik", fullName: "Kalender Pendidikan & Alokasi JP (Kaldik)", icon: CalendarDays },
+  { id: "tp", label: "TP", fullName: "Tujuan Pembelajaran (TP)", icon: FileCheck2 },
+  { id: "atp", label: "ATP", fullName: "Alur Tujuan Pembelajaran (ATP)", icon: Layers },
+  { id: "prota", label: "Prota", fullName: "Program Tahunan (Prota)", icon: CalendarDays },
+  { id: "promes", label: "Promes", fullName: "Program Semester (Promes)", icon: CalendarRange },
+  { id: "kktp", label: "KKTP", fullName: "Kriteria Ketercapaian TP (KKTP)", icon: ClipboardCheck },
+  { id: "rpm", label: "Modul Ajar / RPM", fullName: "Rencana Pembelajaran Mendalam (RPM)", icon: BookOpen },
+  { id: "lkpd", label: "LKPD Siswa", fullName: "Lembar Kerja Peserta Didik (LKPD)", icon: Box },
   {
     id: "materi",
-    label: "8. Materi, Glosarium & Pustaka",
+    label: "Materi, Glosarium & Pustaka",
     fullName: "Materi Pembelajaran, Glosarium & Daftar Pustaka",
     icon: BookMarked,
   },
@@ -5608,7 +5608,7 @@ ${rawTemplate.slice(0, 12000)}
               })}
             </div>
             <div className={`text-[11px] font-bold pb-2 ${darkChrome ? "text-indigo-200" : "text-indigo-900"}`}>
-              9 Dokumen Terintegrasi (0. Kaldik → TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi)
+              9 Dokumen Terintegrasi (Kaldik → TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi)
             </div>
           </div>
 
@@ -5619,7 +5619,7 @@ ${rawTemplate.slice(0, 12000)}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-extrabold text-indigo-950">
-                        0. Kalender Pendidikan (Kaldik) — Penentuan Awal Alokasi JP Tahunan
+                        Kalender Pendidikan (Kaldik) — Penentuan Awal Alokasi JP Tahunan
                       </h3>
                       <p className="text-[11px] text-slate-500">
                         Jumlah minggu dibaca otomatis dari Tahun Ajaran <strong>{kaldikResult.tahunPelajaran}</strong>. Kegiatan 1 minggu penuh menjadi Minggu Tidak Efektif (T); kurang dari 1 minggu hanya ditandai harinya (Parsial).
@@ -6556,7 +6556,7 @@ ${rawTemplate.slice(0, 12000)}
                   </p>
                   <p className="text-xs max-w-xl mx-auto leading-relaxed">
                     Lengkapi identitas sekolah, JP Semester 1 &amp; 2, serta Ruang Lingkup Materi masing-masing semester melalui tombol <strong>Pengaturan</strong>, lalu susun dokumen secara berurutan dari{" "}
-                    <strong>0. Kaldik → 1. TP → 2. ATP → 3. Prota → 4. Promes → 5. KKTP → 6. Modul Ajar / RPM → 7. LKPD Siswa → 8. Materi, Glosarium &amp; Pustaka</strong>.
+                    <strong>Kaldik → TP → ATP → Prota → Promes → KKTP → Modul Ajar / RPM → LKPD Siswa → Materi, Glosarium &amp; Pustaka</strong>.
                     <br />
                     <br />
                     Gunakan tombol <strong>Cetak Cover A4</strong> di bagian atas kapan saja untuk mencetak sampul perangkat pembelajaran dengan logo sekolah Anda.
@@ -7336,7 +7336,7 @@ ${rawTemplate.slice(0, 12000)}
                   <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-700">
                     <li>Lengkapi Identitas Sekolah, JP Semester 1 &amp; 2, serta Ruang Lingkup Materi tiap semester.</li>
                     <li>Klik <strong>Simpan &amp; Sembunyikan</strong> (atau tekan <strong>Esc</strong>) untuk menutup pop-up ini.</li>
-                    <li>Susun dokumen secara berurutan mulai dari <strong>1. TP</strong> hingga <strong>8. Materi, Glosarium &amp; Pustaka</strong> pada layar penuh.</li>
+                    <li>Susun dokumen secara berurutan mulai dari <strong>TP</strong> hingga <strong>Materi, Glosarium &amp; Pustaka</strong> pada layar penuh.</li>
                   </ol>
                 </div>
               </div>
