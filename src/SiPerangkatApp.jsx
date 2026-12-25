@@ -6921,16 +6921,16 @@ ${rawTemplate.slice(0, 12000)}
     color: #94a3b8 !important;
   }
 
-  /* Latar panel putih/abu terang di luar modal pratinjau kertas tetap nyaman di mata */
-  .sipa-dark-chrome .bg-white,
-  .sipa-dark-chrome .bg-white\/75,
-  .sipa-dark-chrome .bg-white\/90,
-  .sipa-dark-chrome .bg-slate-50,
-  .sipa-dark-chrome .bg-slate-50\/90,
-  .sipa-dark-chrome .bg-slate-100,
-  .sipa-dark-chrome .bg-slate-200,
-  .sipa-dark-chrome .bg-slate-200\/70,
-  .sipa-dark-chrome .bg-slate-200\/75 {
+  /* Latar panel putih/abu terang di luar area kertas pratinjau tetap nyaman di mata */
+  .sipa-dark-chrome .bg-white:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-white\/75:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-white\/90:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-50:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-50\/90:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-100:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-200:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-200\/70:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .bg-slate-200\/75:not(.sipa-paper-preview):not(.sipa-paper-preview *) {
     background-color: #1e293b !important;
     border-color: #475569 !important;
     color: #f1f5f9;
@@ -6950,44 +6950,23 @@ ${rawTemplate.slice(0, 12000)}
     color: #f8fafc !important;
   }
 
-  /* Area editor dokumen utama (contenteditable) mudah dibaca di mode gelap */
-  .sipa-dark-chrome [contenteditable="true"] {
-    background-color: #1e293b !important;
-    color: #f1f5f9 !important;
-    border-color: #475569 !important;
-  }
-  .sipa-dark-chrome [contenteditable="true"] * {
-    color: #f1f5f9 !important;
-    border-color: #475569 !important;
-  }
-  .sipa-dark-chrome [contenteditable="true"] [style*="background"],
-  .sipa-dark-chrome [contenteditable="true"] td,
-  .sipa-dark-chrome [contenteditable="true"] blockquote,
-  .sipa-dark-chrome [contenteditable="true"] pre,
-  .sipa-dark-chrome [contenteditable="true"] code {
-    background-color: #1e293b !important;
-    background-image: none !important;
-  }
-  .sipa-dark-chrome [contenteditable="true"] th,
-  .sipa-dark-chrome [contenteditable="true"] thead tr {
-    background-color: #334155 !important;
-    color: #f8fafc !important;
-  }
-  .sipa-dark-chrome [contenteditable="true"] tr:nth-child(even) td {
-    background-color: #0f172a !important;
-  }
-  .sipa-dark-chrome [contenteditable="true"] hr {
-    border-color: #64748b !important;
+  /* Area editor dokumen utama tetap putih bersih seperti kertas cetak (.sipa-paper-preview) */
+  .sipa-dark-chrome .sipa-paper-preview,
+  .sipa-dark-chrome .sipa-paper-preview.bg-white,
+  .sipa-setup-modal-dark .sipa-paper-preview,
+  .sipa-setup-modal-dark .sipa-paper-preview .bg-white {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
   }
 
   /* Border netral di shell utama (tidak menimpa .sipa-paper-preview) */
-  .sipa-dark-chrome .border-b,
-  .sipa-dark-chrome .border-t,
-  .sipa-dark-chrome .border-l,
-  .sipa-dark-chrome .border-r,
-  .sipa-dark-chrome .border-indigo-100,
-  .sipa-dark-chrome .border-slate-200,
-  .sipa-dark-chrome .border-slate-300 {
+  .sipa-dark-chrome .border-b:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-t:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-l:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-r:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-indigo-100:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-slate-200:not(.sipa-paper-preview):not(.sipa-paper-preview *),
+  .sipa-dark-chrome .border-slate-300:not(.sipa-paper-preview):not(.sipa-paper-preview *) {
     border-color: #475569 !important;
   }
 }
@@ -6995,7 +6974,7 @@ ${rawTemplate.slice(0, 12000)}
             `}</style>
           <div className="flex-1 overflow-y-auto p-6">
 
-            <div className={`sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
+            <div className={`sipa-paper-preview sipa-pop-in max-w-[980px] mx-auto bg-white text-slate-900 border border-slate-200/90 border-t-4 ${(TAB_ACCENT_META[activeTab] || TAB_ACCENT_META.tp).bar} rounded-2xl p-9 shadow-lg min-h-[620px] relative`}>
               {!currentDocHtml && (
                 <div className="text-center py-20 px-4 text-slate-500 pointer-events-none select-none">
                   <p className="text-base font-bold text-indigo-950 mb-2">
