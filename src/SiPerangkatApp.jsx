@@ -1888,7 +1888,7 @@ function SiPerangkatWorkspace() {
   const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
   const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
-  const [darkChrome, setDarkChrome] = useState(() => { const v = safeLocalGet("siperangkat_dark_chrome"); return v === null ? true : v === "1"; });
+  const [darkChrome, setDarkChrome] = useState(() => { const v = safeLocalGet("siperangkat_dark_chrome", null); return v === null ? true : v === "1"; });
   const [focusMode, setFocusMode] = useState(() => safeLocalGet("siperangkat_focus_mode") === "1");
   const kaldikManualDirtyRef = useRef(false);
 
