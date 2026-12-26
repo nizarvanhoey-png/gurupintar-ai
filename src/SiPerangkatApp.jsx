@@ -5212,20 +5212,6 @@ ${rawTemplate.slice(0, 12000)}
 
             <button
               type="button"
-              onClick={() => setShowKopModal(true)}
-              className={`sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${
-                kopConfig.enabled
-                  ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
-                  : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-              }`}
-              title="Atur kop surat sekolah (logo kiri/kanan, instansi, alamat & garis pembatas) untuk semua dokumen"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              Kop Sekolah {kopConfig.enabled ? "✓" : ""}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setShowCoverModal(true)}
               className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 flex items-center gap-1.5 transition"
               title="Buat & cetak sampul perangkat pembelajaran ukuran A4 dengan logo sekolah"
@@ -5544,22 +5530,28 @@ ${rawTemplate.slice(0, 12000)}
                   </button>
                 );
               })}
-            </nav>
-
-            <div className={`pt-2 border-t space-y-1.5 ${darkChrome ? "border-slate-800" : "border-slate-200/80"}`}>
               <button
                 type="button"
                 onClick={() => setShowKopModal(true)}
-                className={`w-full px-3 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 border transition ${
+                className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition border ${
                   darkChrome
-                    ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                    ? "bg-slate-800/70 text-slate-200 border-slate-700/70 hover:bg-slate-800 hover:border-slate-600"
+                    : "bg-white/90 text-slate-700 border-slate-200/80 hover:bg-slate-100 hover:border-slate-300"
                 }`}
+                title="Atur kop surat sekolah (logo kiri/kanan, instansi, alamat & garis pembatas) untuk semua dokumen"
               >
-                <FileText className="w-3.5 h-3.5" />
-                Kop Sekolah {kopConfig.enabled ? "✓" : ""}
+                <span className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Kop Sekolah</span>
+                </span>
+                {kopConfig.enabled && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0 bg-emerald-500"
+                    title="Kop Sekolah aktif"
+                  />
+                )}
               </button>
-            </div>
+            </nav>
           </aside>
         )}
 
