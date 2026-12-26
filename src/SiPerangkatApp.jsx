@@ -806,7 +806,9 @@ function extractTpEntriesFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL
           const allHeader = row.length > 0 && row.every((c) => !c || c.isHeader);
           if (allHeader) continue;
 
-          const isMergedFooterRow = row.some((c) => c && c.colSpan >= 3);
+          const nonEmptyCount = row.filter((c) => c && c.text && c.text.trim()).length;
+          const isMergedFooterRow =
+            nonEmptyCount <= 1 && row.some((c) => c && c.colSpan >= 3);
           if (isMergedFooterRow) continue;
 
           const hasSummaryCell = row.some((c) => isTpSummaryOrFooterText(c?.text || ""));
@@ -2284,7 +2286,13 @@ function SiPerangkatWorkspace() {
       notify("error", "Lengkapi nama kegiatan, tanggal mulai, dan tanggal selesai.");
       return;
     }
-    if (kaldikDraftEvent.endDate < kaldikDraftEvent.startDate) {
+    const startMs = Date.parse(`${kaldikDraftEvent.startDate}T00:00:00`);
+    const endMs = Date.parse(`${kaldikDraftEvent.endDate}T00:00:00`);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+      notify("error", "Format tanggal mulai atau tanggal selesai tidak valid.");
+      return;
+    }
+    if (endMs < startMs) {
       notify("error", "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
       return;
     }
@@ -2673,6 +2681,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (proj.kaldikRegionLabel !== undefined) setKaldikRegionLabel(proj.kaldikRegionLabel);
     if (Array.isArray(proj.kaldikEvents)) setKaldikEvents(proj.kaldikEvents);
     if (proj.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(proj.kaldikAiConclusionHtml);
+    kaldikManualDirtyRef.current = false;
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
     if (proj.lingkupSem1_1 !== undefined) setLingkupSem1_1(proj.lingkupSem1_1);
@@ -4951,7 +4960,7 @@ ${rawTemplate.slice(0, 12000)}
 
     notify("info", `Menggabungkan ${sections.length} dokumen ke dalam 1 file Word (.docx)...`);
     const combinedRaw = sections.join(
-      '<br clear="all" style="page-break-before:always" /><hr style="margin:24px 0;border:1px dashed #94a3b8;" />'
+      '<div class="page-break" style="page-break-before:always;break-before:page;clear:both;margin:24px 0 0 0;"></div>'
     );
     const preparedHtml = await convertSvgIllustrationsToPng(combinedRaw);
     const safeMapel = (mataPelajaran || fase || "Perangkat").replace(/[^a-zA-Z0-9_-]+/g, "_");
