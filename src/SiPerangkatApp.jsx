@@ -38,28 +38,16 @@ import {
   FileText,
   Box,
   Upload,
-  Package,
-  RefreshCw,
   Wifi,
-  Pencil,
   Check,
-  ListPlus,
-  ExternalLink,
-  Archive,
   X,
   CalendarDays,
   CalendarRange,
   BookMarked,
-  FileSpreadsheet,
   Image as ImageIcon,
   SlidersHorizontal,
-  Eye,
-  EyeOff,
   Moon,
   Sun,
-  ChevronDown,
-  ChevronUp,
-  Clock,
 } from "lucide-react";
 
 const firebaseConfig = {
@@ -143,7 +131,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Mengingat",
     band: "LOTS • SD",
     desc: "Menyebutkan, menunjukkan, memilih, menuliskan, memasangkan",
-    kkoHint: "menyebutkan, menunjukkan, memilih, mengidentifikasi, menuliskan, membaca, menghafal, memasangkan",
     sdKkOs: ["Menyebutkan", "Menunjukkan", "Memilih", "Mengidentifikasi", "Menuliskan", "Membaca", "Menghafal", "Memasangkan"],
   },
   {
@@ -151,7 +138,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Memahami",
     band: "LOTS • SD",
     desc: "Menjelaskan, mengelompokkan, membedakan, memberi contoh",
-    kkoHint: "menjelaskan, mengelompokkan, membedakan, menceritakan kembali, memberi contoh, mengartikan, menyimpulkan",
     sdKkOs: ["Menjelaskan", "Mengelompokkan", "Membedakan", "Menceritakan kembali", "Memberi contoh", "Mengartikan", "Menyimpulkan"],
   },
   {
@@ -159,7 +145,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Menerapkan",
     band: "MOTS • SD",
     desc: "Menggunakan, melakukan, menghitung, mempraktikkan, memeragakan",
-    kkoHint: "menggunakan, menerapkan, melakukan, menghitung, mempraktikkan, memeragakan, mendemonstrasikan",
     sdKkOs: ["Menggunakan", "Menerapkan", "Melakukan", "Menghitung", "Mempraktikkan", "Memeragakan", "Mendemonstrasikan"],
   },
   {
@@ -167,7 +152,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Menganalisis",
     band: "HOTS • SD",
     desc: "Membandingkan, mengurutkan, menemukan, memecahkan",
-    kkoHint: "membandingkan, mengurutkan, menemukan, menganalisis, memecahkan, mengaitkan, menelaah",
     sdKkOs: ["Membandingkan", "Mengurutkan", "Menemukan", "Menganalisis", "Memecahkan", "Mengaitkan", "Menelaah"],
   },
   {
@@ -175,7 +159,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Mengevaluasi",
     band: "HOTS • SD",
     desc: "Menilai, membuktikan, menyimpulkan hasil, mempertahankan pendapat",
-    kkoHint: "memilih berdasarkan kriteria, menilai, membuktikan, mempertahankan pendapat, menyimpulkan hasil",
     sdKkOs: ["Memilih berdasarkan kriteria", "Menilai", "Membuktikan", "Mempertahankan pendapat", "Menyimpulkan hasil"],
   },
   {
@@ -183,7 +166,6 @@ const LEVEL_KOGNITIF_LIST = Object.freeze([
     name: "Mencipta",
     band: "HOTS • SD",
     desc: "Membuat, menyusun, merancang, menggambar, membangun karya",
-    kkoHint: "membuat, menyusun, merancang, menggambar, membangun, menciptakan, menghasilkan karya",
     sdKkOs: ["Membuat", "Menyusun", "Merancang", "Menggambar", "Membangun", "Menciptakan", "Menghasilkan karya"],
   },
 ]);
@@ -229,32 +211,20 @@ const NAV_TABS = Object.freeze([
 const DOC_TABS = Object.freeze(NAV_TABS.filter((t) => !t.isConfig));
 
 const TAB_ACCENT_META = Object.freeze({
-  identitas: { pill: "bg-slate-100 text-slate-800 border-slate-300", active: "bg-slate-800 text-white shadow-sm", dot: "bg-slate-600", bar: "border-t-slate-600" },
-  kop: { pill: "bg-emerald-50 text-emerald-800 border-emerald-200", active: "bg-emerald-700 text-white shadow-sm", dot: "bg-emerald-600", bar: "border-t-emerald-600" },
-  kaldik: { pill: "bg-sky-50 text-sky-800 border-sky-200", active: "bg-sky-600 text-white shadow-sm", dot: "bg-sky-500", bar: "border-t-sky-500" },
-  tp: { pill: "bg-indigo-50 text-indigo-800 border-indigo-200", active: "bg-indigo-600 text-white shadow-sm", dot: "bg-indigo-500", bar: "border-t-indigo-500" },
-  atp: { pill: "bg-violet-50 text-violet-800 border-violet-200", active: "bg-violet-600 text-white shadow-sm", dot: "bg-violet-500", bar: "border-t-violet-500" },
-  prota: { pill: "bg-emerald-50 text-emerald-800 border-emerald-200", active: "bg-emerald-600 text-white shadow-sm", dot: "bg-emerald-500", bar: "border-t-emerald-500" },
-  promes: { pill: "bg-teal-50 text-teal-800 border-teal-200", active: "bg-teal-600 text-white shadow-sm", dot: "bg-teal-500", bar: "border-t-teal-500" },
-  kktp: { pill: "bg-amber-50 text-amber-800 border-amber-200", active: "bg-amber-600 text-white shadow-sm", dot: "bg-amber-500", bar: "border-t-amber-500" },
-  rpm: { pill: "bg-rose-50 text-rose-800 border-rose-200", active: "bg-rose-600 text-white shadow-sm", dot: "bg-rose-500", bar: "border-t-rose-500" },
-  lkpd: { pill: "bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200", active: "bg-fuchsia-600 text-white shadow-sm", dot: "bg-fuchsia-500", bar: "border-t-fuchsia-500" },
-  materi: { pill: "bg-cyan-50 text-cyan-800 border-cyan-200", active: "bg-cyan-600 text-white shadow-sm", dot: "bg-cyan-500", bar: "border-t-cyan-500" },
+  identitas: { active: "bg-slate-800 text-white shadow-sm", dot: "bg-slate-600", bar: "border-t-slate-600" },
+  kop: { active: "bg-emerald-700 text-white shadow-sm", dot: "bg-emerald-600", bar: "border-t-emerald-600" },
+  kaldik: { active: "bg-sky-600 text-white shadow-sm", dot: "bg-sky-500", bar: "border-t-sky-500" },
+  tp: { active: "bg-indigo-600 text-white shadow-sm", dot: "bg-indigo-500", bar: "border-t-indigo-500" },
+  atp: { active: "bg-violet-600 text-white shadow-sm", dot: "bg-violet-500", bar: "border-t-violet-500" },
+  prota: { active: "bg-emerald-600 text-white shadow-sm", dot: "bg-emerald-500", bar: "border-t-emerald-500" },
+  promes: { active: "bg-teal-600 text-white shadow-sm", dot: "bg-teal-500", bar: "border-t-teal-500" },
+  kktp: { active: "bg-amber-600 text-white shadow-sm", dot: "bg-amber-500", bar: "border-t-amber-500" },
+  rpm: { active: "bg-rose-600 text-white shadow-sm", dot: "bg-rose-500", bar: "border-t-rose-500" },
+  lkpd: { active: "bg-fuchsia-600 text-white shadow-sm", dot: "bg-fuchsia-500", bar: "border-t-fuchsia-500" },
+  materi: { active: "bg-cyan-600 text-white shadow-sm", dot: "bg-cyan-500", bar: "border-t-cyan-500" },
 });
 
 const EMPTY_DOCS = () => ({
-  kaldik: "",
-  tp: "",
-  atp: "",
-  prota: "",
-  promes: "",
-  kktp: "",
-  rpm: "",
-  lkpd: "",
-  materi: "",
-});
-
-const EMPTY_TEMPLATES = () => ({
   kaldik: "",
   tp: "",
   atp: "",
@@ -442,10 +412,8 @@ function SiPerangkatWorkspace() {
   // === UI STATE ===
   const [darkChrome, setDarkChrome] = useState(() => safeLocalGet("siperangkat_dark_mode", "0") === "1");
   const [activeTab, setActiveTab] = useState("kaldik");
-  const [showSetupModal, setShowSetupModal] = useState(false);
   const [setupTab, setSetupTab] = useState("identitas");
   const [showCoverModal, setShowCoverModal] = useState(false);
-  const [showKopModal, setShowKopModal] = useState(false);
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -572,13 +540,11 @@ function SiPerangkatWorkspace() {
   useEffect(() => { safeLocalSet("sipa_nip_kepsek", nipKepsek); }, [nipKepsek]);
   useEffect(() => { safeLocalSet("siperangkat_kop_config", JSON.stringify(kopConfig)); }, [kopConfig]);
 
-  // Tutup modal dengan Escape
+  // Tutup modal/drawer dengan Escape
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
-        setShowSetupModal(false);
         setShowCoverModal(false);
-        setShowKopModal(false);
         setShowKeyModal(false);
         setShowHistoryDrawer(false);
       }
@@ -746,8 +712,6 @@ function SiPerangkatWorkspace() {
       notify("error", err?.message || "Gagal menghapus riwayat cloud.");
     }
   };
-
-  const handleSemesterChange = (val) => setSemester(val);
 
   const applyCognitivePreset = (levels) => setSelectedCognitiveLevels([...levels]);
 
@@ -1033,7 +997,7 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
   return (
     <div className={`min-h-screen flex flex-col transition-colors ${darkChrome ? "bg-slate-950 text-slate-100" : "bg-teal-50/40 text-slate-900"}`}>
       {/* === HEADER === */}
-      <header className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${darkChrome ? "bg-slate-900/95 border-slate-800" : "bg-white/95 border-teal-100 shadow-2xs"}`}>
+      <header className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${darkChrome ? "bg-slate-900/95 border-slate-800" : "bg-white/95 border-teal-100 shadow-sm"}`}>
         <div className="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -1053,7 +1017,6 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-
             <button
               type="button"
               onClick={() => setShowCoverModal(true)}
@@ -1163,7 +1126,7 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Ringkasan Cepat Kiri */}
         <aside className="lg:col-span-3 space-y-3">
-          <div className={`rounded-2xl border p-4 space-y-2.5 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-2xs"}`}>
+          <div className={`rounded-2xl border p-4 space-y-2.5 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-sm"}`}>
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-extrabold uppercase tracking-wide text-teal-600">
                 Ringkasan Perangkat
@@ -1211,7 +1174,7 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
             </div>
           </div>
 
-          <div className={`rounded-2xl border p-4 space-y-2 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-2xs"}`}>
+          <div className={`rounded-2xl border p-4 space-y-2 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-sm"}`}>
             <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
               Parameter RPM &amp; KKTP
             </h3>
@@ -1285,6 +1248,7 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
                   ))}
                 </div>
               </div>
+
               {setupTab === "identitas" ? (
                 <div className="space-y-3 text-slate-900">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1297,9 +1261,17 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
                       <input type="text" value={tahunPelajaran} onChange={(e) => setTahunPelajaran(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold mb-1">Kota / Kabupaten</label>
-                    <input type="text" value={kotaSekolah} onChange={(e) => setKotaSekolah(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Kota / Kabupaten</label>
+                      <input type="text" value={kotaSekolah} onChange={(e) => setKotaSekolah(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">Mode Semester Penyusunan</label>
+                      <select value={semester} onChange={(e) => setSemester(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-xl bg-teal-50/50 font-bold text-teal-950">
+                        {SEMESTER_OPTIONS.map((semOpt) => <option key={semOpt} value={semOpt}>{semOpt}</option>)}
+                      </select>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
@@ -1350,14 +1322,24 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
                     </div>
                   </div>
                   <div className="flex justify-end">
-                    <button type="button" onClick={() => { autoSaveCurrentProjectToLocal(); notify("success", "Data & Identitas tersimpan."); }} className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        autoSaveCurrentProjectToLocal();
+                        notify("success", "Data & Identitas tersimpan.");
+                      }}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white"
+                    >
                       Simpan Data &amp; Identitas
                     </button>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-3 text-slate-900">
-                  <textarea rows={3} value={cp} onChange={(e) => setCp(e.target.value)} placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..." className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Capaian Pembelajaran (CP)</label>
+                    <textarea rows={3} value={cp} onChange={(e) => setCp(e.target.value)} placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..." className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-1.5">
                       <div className="text-[11px] font-extrabold text-indigo-950">Ruang Lingkup Semester 1 ({jpSemester1})</div>
@@ -1376,15 +1358,109 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
                       <input type="text" value={lingkupSem2_5} onChange={(e) => setLingkupSem2_5(e.target.value)} placeholder="Materi Sem 2 #5" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DIMENSI_PROFIL_LULUSAN.map((dim) => {
-                      const active = dimensiTerpilih.includes(dim);
-                      return (
-                        <button key={dim} type="button" onClick={() => toggleDimensi(dim)} className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold ${active ? "bg-indigo-900 text-white border-indigo-900" : "bg-white text-slate-700 border-slate-300"}`}>
-                          {active ? "✓ " : "+ "}{dim}
+
+                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold text-blue-950">Input TP Manual (1 Baris = 1 TP)</label>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">{activeTpEntries.length} TP Aktif</span>
+                    </div>
+                    <textarea rows={2} value={manualTpInput} onChange={(e) => setManualTpInput(e.target.value)} placeholder="Tempel daftar TP..." className="w-full px-2 py-1 text-xs border border-blue-300 rounded-lg bg-white" />
+                    <div className="flex gap-2">
+                      <button type="button" onClick={handleApplyManualTp} className="flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-900 text-white">Gunakan Daftar TP Manual</button>
+                      <button type="button" onClick={handleSaveCurrentTpToArchive} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white">Arsipkan</button>
+                    </div>
+                  </div>
+
+                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold text-indigo-950">Level Kognitif (C1–C6) &amp; KKO</span>
+                      <span className="text-[10px] font-bold bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded-full">{activeLevelBadgeText}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {LEVEL_KOGNITIF_PRESETS.map((preset) => (
+                        <button key={preset.id} type="button" onClick={() => applyCognitivePreset(preset.levels)} className="text-[10px] px-2 py-0.5 rounded-md border font-bold bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100">
+                          {preset.label}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {LEVEL_KOGNITIF_LIST.map((lvl) => {
+                        const isSelected = selectedCognitiveLevels.includes(lvl.code);
+                        return (
+                          <button key={lvl.code} type="button" onClick={() => toggleCognitiveLevel(lvl.code)} className={`text-left p-2 rounded-lg border text-[11px] font-bold ${isSelected ? "bg-indigo-700 text-white border-indigo-700" : "bg-white text-slate-800 border-slate-300"}`}>
+                            {isSelected ? "✓ " : ""}{lvl.code} — {lvl.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {activeLevelsObjects.flatMap((l) => l.sdKkOs).map((w) => {
+                        const checked = selectedSdKkos.includes(w);
+                        return (
+                          <button key={w} type="button" onClick={() => toggleSdKko(w)} className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${checked ? "bg-teal-700 text-white border-teal-700" : "bg-white text-slate-700 border-slate-300"}`}>
+                            {checked ? "✓ " : "+ "}{w}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
+                      <input type="text" value={customKko1} onChange={(e) => setCustomKko1(e.target.value)} placeholder="KKO 1" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
+                      <input type="text" value={customKko2} onChange={(e) => setCustomKko2(e.target.value)} placeholder="KKO 2" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
+                      <input type="text" value={customKko3} onChange={(e) => setCustomKko3(e.target.value)} placeholder="KKO 3" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
+                      <input type="text" value={customKko4} onChange={(e) => setCustomKko4(e.target.value)} placeholder="KKO 4" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
+                      <input type="text" value={customKko5} onChange={(e) => setCustomKko5(e.target.value)} placeholder="KKO 5" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-bold mb-1.5">Dimensi Profil Lulusan</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DIMENSI_PROFIL_LULUSAN.map((dim) => {
+                        const active = dimensiTerpilih.includes(dim);
+                        return (
+                          <button key={dim} type="button" onClick={() => toggleDimensi(dim)} className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold ${active ? "bg-indigo-900 text-white border-indigo-900" : "bg-white text-slate-700 border-slate-300"}`}>
+                            {active ? "✓ " : "+ "}{dim}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-amber-950">
+                      <span>Arsip TP Fase</span>
+                      <span>{arsipTpFase.length} Item</span>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1">
+                      {arsipTpFase.map((item) => (
+                        <div key={item.id} className="bg-white border border-amber-200 rounded px-2 py-1 text-[10px] flex justify-between gap-1">
+                          <span className="truncate">{item.text}</span>
+                          <button type="button" onClick={() => handleRemoveArchiveItem(item.id)} className="text-rose-600"><X className="w-3 h-3" /></button>
+                        </div>
+                      ))}
+                    </div>
+                    {arsipTpFase.length > 0 && (
+                      <button type="button" onClick={handleClearArchive} className="text-[10px] font-semibold text-rose-700 hover:underline">Kosongkan Arsip</button>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                      <textarea rows={2} value={tpSebelumnya} onChange={(e) => setTpSebelumnya(e.target.value)} placeholder="Catatan TP sebelumnya (opsional)..." className="sm:col-span-2 w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white" />
+                      <select value={jumlahTp} onChange={(e) => setJumlahTp(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                        {JUMLAH_TP_OPTIONS.map((n) => <option key={n} value={n}>{n} Butir TP</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        autoSaveCurrentProjectToLocal();
+                        notify("success", "Pengaturan Kurikulum & KKO tersimpan.");
+                      }}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white"
+                    >
+                      Simpan Kurikulum &amp; KKO
+                    </button>
                   </div>
                 </div>
               )}
@@ -1441,7 +1517,7 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
             </div>
           ) : (
             <>
-              <div className={`rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-2xs"}`}>
+              <div className={`rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 ${darkChrome ? "bg-slate-900 border-slate-800" : "bg-white border-teal-100 shadow-sm"}`}>
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${activeAccent.dot}`} />
                   <h2 className="text-sm font-extrabold truncate">{activeTabMeta.fullName}</h2>
@@ -1486,281 +1562,12 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
         </section>
       </main>
 
-      {/* === MODAL IDENTITAS, CP & KKO === */}
-      {showSetupModal && (
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowSetupModal(false);
-          }}
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-        >
-          <div className={`rounded-2xl max-w-5xl w-full shadow-2xl border max-h-[92vh] flex flex-col transition-colors ${darkChrome ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-              <div>
-                <h2 className="text-sm font-extrabold">Pengaturan Identitas, CP, Lingkup Materi &amp; Level Kognitif</h2>
-                <p className="text-[11px] text-slate-500">Data ini otomatis digunakan pada seluruh 9 modul dokumen.</p>
-              </div>
-              <button type="button" onClick={() => setShowSetupModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="px-5 pt-3 flex gap-2 shrink-0">
-              {[
-                { id: "identitas", label: "1. Identitas & JP" },
-                { id: "kurikulum", label: "2. Kurikulum & KKO" },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSetupTab(t.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                    setupTab === t.id
-                      ? "bg-emerald-600 text-white shadow-sm"
-                      : darkChrome
-                      ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {setupTab === "identitas" && (
-                <div className="space-y-4 lg:col-span-3">
-                  <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 text-slate-900">
-                    <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-indigo-600" />
-                      1. Identitas Satuan Pendidikan &amp; JP
-                    </h2>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="col-span-2">
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Sekolah / Madrasah</label>
-                        <input type="text" value={namaSekolah} onChange={(e) => setNamaSekolah(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Tahun Pelajaran</label>
-                        <input type="text" value={tahunPelajaran} onChange={(e) => setTahunPelajaran(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Kota / Kabupaten</label>
-                      <input type="text" value={kotaSekolah} onChange={(e) => setKotaSekolah(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Guru &amp; Gelar</label>
-                        <input type="text" value={namaGuru} onChange={(e) => setNamaGuru(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">NIP / NUPTK Guru</label>
-                        <input type="text" value={nipGuru} onChange={(e) => setNipGuru(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Kepala Sekolah</label>
-                        <input type="text" value={namaKepsek} onChange={(e) => setNamaKepsek(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">NIP / NUPTK Kepsek</label>
-                        <input type="text" value={nipKepsek} onChange={(e) => setNipKepsek(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Fase</label>
-                        <select value={fase} onChange={(e) => setFase(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl bg-white">
-                          {FASE_OPTIONS.map((f) => <option key={f} value={f}>{f}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Kelas Target</label>
-                        <input type="text" value={kelas} onChange={(e) => setKelas(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Mata Pelajaran</label>
-                        <input type="text" value={mataPelajaran} onChange={(e) => setMataPelajaran(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Mode Semester Penyusunan</label>
-                      <select value={semester} onChange={(e) => handleSemesterChange(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-indigo-300 rounded-xl bg-indigo-50/50 font-bold text-indigo-950">
-                        {SEMESTER_OPTIONS.map((semOpt) => <option key={semOpt} value={semOpt}>{semOpt}</option>)}
-                      </select>
-                    </div>
-                    <div className="bg-teal-50/80 border border-teal-200 rounded-xl p-2.5 space-y-2">
-                      <div className="text-[11px] font-extrabold text-teal-950">Alokasi JP per Semester</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <div>
-                          <label className="block text-[10.5px] font-bold text-slate-700 mb-1">JP Sem 1</label>
-                          <input type="text" value={jpSemester1} onChange={(e) => setJpSemester1(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold" />
-                        </div>
-                        <div>
-                          <label className="block text-[10.5px] font-bold text-slate-700 mb-1">JP Sem 2</label>
-                          <input type="text" value={jpSemester2} onChange={(e) => setJpSemester2(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-teal-300 rounded-lg bg-white font-semibold" />
-                        </div>
-                        <div>
-                          <label className="block text-[10.5px] font-bold text-slate-700 mb-1">Format Pertemuan</label>
-                          <input type="text" value={durasiPertemuan} onChange={(e) => setDurasiPertemuan(e.target.value)} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-                </div>
-              )}
-
-              {setupTab === "kurikulum" && (
-                <>
-                  <div className="space-y-4 lg:col-span-2 text-slate-900">
-                    <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5">
-                      <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-teal-600" />
-                        2. Capaian Pembelajaran (CP), Lingkup Materi &amp; Level Kognitif
-                      </h2>
-                      <textarea rows={3} value={cp} onChange={(e) => setCp(e.target.value)} placeholder="Tempelkan teks Capaian Pembelajaran (CP) resmi BSKAP di sini..." className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-2.5 space-y-1.5">
-                          <div className="text-[11px] font-extrabold text-indigo-950">Ruang Lingkup Semester 1 ({jpSemester1})</div>
-                          <input type="text" value={lingkupSem1_1} onChange={(e) => setLingkupSem1_1(e.target.value)} placeholder="Materi Sem 1 #1" className="w-full px-2 py-1 text-xs border border-indigo-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem1_2} onChange={(e) => setLingkupSem1_2(e.target.value)} placeholder="Materi Sem 1 #2" className="w-full px-2 py-1 text-xs border border-indigo-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem1_3} onChange={(e) => setLingkupSem1_3(e.target.value)} placeholder="Materi Sem 1 #3" className="w-full px-2 py-1 text-xs border border-indigo-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem1_4} onChange={(e) => setLingkupSem1_4(e.target.value)} placeholder="Materi Sem 1 #4" className="w-full px-2 py-1 text-xs border border-indigo-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem1_5} onChange={(e) => setLingkupSem1_5(e.target.value)} placeholder="Materi Sem 1 #5" className="w-full px-2 py-1 text-xs border border-indigo-200 rounded-lg bg-white" />
-                        </div>
-                        <div className="bg-violet-50/80 border border-violet-200 rounded-xl p-2.5 space-y-1.5">
-                          <div className="text-[11px] font-extrabold text-violet-950">Ruang Lingkup Semester 2 ({jpSemester2})</div>
-                          <input type="text" value={lingkupSem2_1} onChange={(e) => setLingkupSem2_1(e.target.value)} placeholder="Materi Sem 2 #1" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem2_2} onChange={(e) => setLingkupSem2_2(e.target.value)} placeholder="Materi Sem 2 #2" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem2_3} onChange={(e) => setLingkupSem2_3(e.target.value)} placeholder="Materi Sem 2 #3" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem2_4} onChange={(e) => setLingkupSem2_4(e.target.value)} placeholder="Materi Sem 2 #4" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
-                          <input type="text" value={lingkupSem2_5} onChange={(e) => setLingkupSem2_5(e.target.value)} placeholder="Materi Sem 2 #5" className="w-full px-2 py-1 text-xs border border-violet-200 rounded-lg bg-white" />
-                        </div>
-                      </div>
-
-                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-bold text-blue-950">Input TP Manual (1 Baris = 1 TP)</label>
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">{activeTpEntries.length} TP Aktif</span>
-                        </div>
-                        <textarea rows={2} value={manualTpInput} onChange={(e) => setManualTpInput(e.target.value)} placeholder="Tempel daftar TP..." className="w-full px-2 py-1 text-xs border border-blue-300 rounded-lg bg-white" />
-                        <div className="flex gap-2">
-                          <button type="button" onClick={handleApplyManualTp} className="flex-1 py-1.5 rounded-lg text-xs font-bold bg-indigo-900 text-white">Gunakan Daftar TP Manual</button>
-                          <button type="button" onClick={handleSaveCurrentTpToArchive} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white">Arsipkan</button>
-                        </div>
-                      </div>
-
-                      <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-extrabold text-indigo-950">Level Kognitif (C1–C6)</span>
-                          <span className="text-[10px] font-bold bg-indigo-100 text-indigo-900 px-2 py-0.5 rounded-full">{activeLevelBadgeText}</span>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {LEVEL_KOGNITIF_PRESETS.map((preset) => (
-                            <button key={preset.id} type="button" onClick={() => applyCognitivePreset(preset.levels)} className="text-[10px] px-2 py-0.5 rounded-md border font-bold bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100">
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {LEVEL_KOGNITIF_LIST.map((lvl) => {
-                            const isSelected = selectedCognitiveLevels.includes(lvl.code);
-                            return (
-                              <button key={lvl.code} type="button" onClick={() => toggleCognitiveLevel(lvl.code)} className={`text-left p-2 rounded-lg border text-[11px] font-bold ${isSelected ? "bg-indigo-700 text-white border-indigo-700" : "bg-white text-slate-800 border-slate-300"}`}>
-                                {isSelected ? "✓ " : ""}{lvl.code} — {lvl.name}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {activeLevelsObjects.flatMap((l) => l.sdKkOs).map((w) => {
-                            const checked = selectedSdKkos.includes(w);
-                            return (
-                              <button key={w} type="button" onClick={() => toggleSdKko(w)} className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${checked ? "bg-teal-700 text-white border-teal-700" : "bg-white text-slate-700 border-slate-300"}`}>
-                                {checked ? "✓ " : "+ "}{w}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
-                          <input type="text" value={customKko1} onChange={(e) => setCustomKko1(e.target.value)} placeholder="KKO 1" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
-                          <input type="text" value={customKko2} onChange={(e) => setCustomKko2(e.target.value)} placeholder="KKO 2" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
-                          <input type="text" value={customKko3} onChange={(e) => setCustomKko3(e.target.value)} placeholder="KKO 3" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
-                          <input type="text" value={customKko4} onChange={(e) => setCustomKko4(e.target.value)} placeholder="KKO 4" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
-                          <input type="text" value={customKko5} onChange={(e) => setCustomKko5(e.target.value)} placeholder="KKO 5" className="px-2 py-1 text-[11px] border border-teal-300 rounded-md bg-white" />
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-
-                  <div className="space-y-4 text-slate-900">
-                    <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2">
-                      <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-500" />
-                        3. Dimensi Profil Lulusan
-                      </h2>
-                      <div className="flex flex-wrap gap-1.5">
-                        {DIMENSI_PROFIL_LULUSAN.map((dim) => {
-                          const active = dimensiTerpilih.includes(dim);
-                          return (
-                            <button key={dim} type="button" onClick={() => toggleDimensi(dim)} className={`text-[11px] px-2.5 py-1 rounded-full border font-semibold ${active ? "bg-indigo-900 text-white border-indigo-900" : "bg-white text-slate-700 border-slate-300"}`}>
-                              {active ? "✓ " : "+ "}{dim}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-
-                    <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-amber-950">
-                        <span>Arsip TP Fase</span>
-                        <span>{arsipTpFase.length} Item</span>
-                      </div>
-                      <div className="max-h-32 overflow-y-auto space-y-1">
-                        {arsipTpFase.map((item) => (
-                          <div key={item.id} className="bg-white border border-amber-200 rounded px-2 py-1 text-[10px] flex justify-between gap-1">
-                            <span className="truncate">{item.text}</span>
-                            <button type="button" onClick={() => handleRemoveArchiveItem(item.id)} className="text-rose-600"><X className="w-3 h-3" /></button>
-                          </div>
-                        ))}
-                      </div>
-                      {arsipTpFase.length > 0 && (
-                        <button type="button" onClick={handleClearArchive} className="text-[10px] font-semibold text-rose-700 hover:underline">Kosongkan Arsip</button>
-                      )}
-                      <textarea rows={2} value={tpSebelumnya} onChange={(e) => setTpSebelumnya(e.target.value)} placeholder="Catatan TP sebelumnya (opsional)..." className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white" />
-                      <select value={jumlahTp} onChange={(e) => setJumlahTp(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
-                        {JUMLAH_TP_OPTIONS.map((n) => <option key={n} value={n}>{n} Butir TP</option>)}
-                      </select>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
-              <span className="text-[11px] text-slate-500">Tekan <strong>Esc</strong> atau klik area gelap untuk menutup.</span>
-              <button
-                type="button"
-                onClick={() => {
-                  autoSaveCurrentProjectToLocal();
-                  setShowSetupModal(false);
-                }}
-                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-indigo-900 hover:bg-indigo-800 text-white flex items-center gap-1.5"
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                Sembunyikan &amp; Fokus ke Lembar Kerja
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* === MODAL COVER A4 === */}
       {showCoverModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setShowCoverModal(false); }}
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
           <div className={`rounded-2xl max-w-3xl w-full p-5 shadow-2xl border max-h-[92vh] overflow-y-auto space-y-4 ${darkChrome ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
@@ -1808,62 +1615,12 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
         </div>
       )}
 
-      {/* === MODAL KOP SEKOLAH === */}
-      {showKopModal && (
-        <div onClick={(e) => { if (e.target === e.currentTarget) setShowKopModal(false); }} className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-3xl w-full p-5 shadow-2xl border max-h-[92vh] overflow-y-auto space-y-4 ${darkChrome ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-sm font-extrabold">Pengaturan Kop Sekolah</h2>
-              <button type="button" onClick={() => setShowKopModal(false)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><X className="w-4 h-4" /></button>
-            </div>
-            <label className="flex items-center justify-between bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-slate-900 cursor-pointer">
-              <span className="text-xs font-bold">Aktifkan Kop Surat di Semua Dokumen</span>
-              <input type="checkbox" checked={kopConfig.enabled} onChange={(e) => setKopConfig((p) => ({ ...p, enabled: e.target.checked }))} />
-            </label>
-            <div className="bg-white text-slate-900 border border-slate-200 rounded-lg p-4" dangerouslySetInnerHTML={{ __html: buildKopSuratHtml({ ...kopConfig, enabled: true }, namaSekolah) }} />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-900">
-              <div className="space-y-2">
-                <input type="text" value={kopConfig.line1} onChange={(e) => setKopConfig((p) => ({ ...p, line1: e.target.value }))} placeholder="Baris 1" className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white" />
-                <input type="text" value={kopConfig.line2} onChange={(e) => setKopConfig((p) => ({ ...p, line2: e.target.value }))} placeholder="Baris 2" className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white" />
-                <input type="text" value={kopConfig.line3} onChange={(e) => setKopConfig((p) => ({ ...p, line3: e.target.value }))} placeholder={namaSekolah || "Nama Sekolah"} className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white font-semibold" />
-                <textarea rows={2} value={kopConfig.line4} onChange={(e) => setKopConfig((p) => ({ ...p, line4: e.target.value }))} placeholder="Alamat, Telepon, Email..." className="w-full px-2.5 py-1.5 text-xs border rounded-lg bg-white" />
-              </div>
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={kopConfig.borderStyle} onChange={(e) => setKopConfig((p) => ({ ...p, borderStyle: e.target.value }))} className="px-2 py-1.5 text-xs border rounded-lg bg-white">
-                    <option value="double">Garis Ganda</option>
-                    <option value="single">Garis Tunggal</option>
-                    <option value="none">Tanpa Garis</option>
-                  </select>
-                  <select value={kopConfig.align} onChange={(e) => setKopConfig((p) => ({ ...p, align: e.target.value }))} className="px-2 py-1.5 text-xs border rounded-lg bg-white">
-                    <option value="center">Tengah</option>
-                    <option value="left">Kiri</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="border rounded-xl p-2 text-center bg-slate-50">
-                    <div className="text-[11px] font-bold mb-1">Logo Kiri</div>
-                    <input ref={kopLogoLeftRef} type="file" accept="image/*" onChange={(e) => handleKopLogoUpload("left", e)} className="hidden" />
-                    <button type="button" onClick={() => kopLogoLeftRef.current?.click()} className="w-full px-2 py-1 rounded text-[11px] font-bold bg-indigo-700 text-white">Unggah</button>
-                  </div>
-                  <div className="border rounded-xl p-2 text-center bg-slate-50">
-                    <div className="text-[11px] font-bold mb-1">Logo Kanan</div>
-                    <input ref={kopLogoRightRef} type="file" accept="image/*" onChange={(e) => handleKopLogoUpload("right", e)} className="hidden" />
-                    <button type="button" onClick={() => kopLogoRightRef.current?.click()} className="w-full px-2 py-1 rounded text-[11px] font-bold bg-indigo-700 text-white">Unggah</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button type="button" onClick={() => { setShowKopModal(false); notify("success", "Pengaturan Kop tersimpan."); }} className="px-4 py-2 rounded-lg text-xs font-bold bg-indigo-900 text-white">Simpan &amp; Tutup</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* === MODAL API KEY === */}
       {showKeyModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) { setTestingKeyStatus(null); setShowKeyModal(false); } }}
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
           <form onSubmit={handleSaveApiKeys} className={`rounded-2xl max-w-lg w-full p-5 shadow-2xl border space-y-3 ${darkChrome ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-extrabold">Pengaturan API Key Mesin AI</h2>
@@ -1898,7 +1655,10 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
 
       {/* === DRAWER RIWAYAT === */}
       {showHistoryDrawer && (
-        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end">
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setShowHistoryDrawer(false); }}
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex justify-end"
+        >
           <div className={`w-full max-w-md h-full p-5 shadow-2xl flex flex-col border-l ${darkChrome ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200"}`}>
             <div className="flex items-center justify-between border-b pb-3">
               <h2 className="text-sm font-extrabold">Pekerjaan Tersimpan</h2>
@@ -1919,18 +1679,24 @@ Gunakan bahasa Indonesia baku, terstruktur, rapi, dan siap cetak.`;
                   </div>
                 ))
               )}
-              {user && historyList.length > 0 && (
+              {user && (
                 <div className="border-t pt-3 space-y-2">
                   <div className="text-[11px] font-bold uppercase text-slate-500">Riwayat Cloud</div>
-                  {historyList.map((item) => (
-                    <div key={item.id} className="border border-slate-200 rounded-xl p-3 bg-slate-50 text-slate-900 space-y-1.5">
-                      <div className="text-xs font-bold">{item.title}</div>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => handleLoadHistoryItem(item)} className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-900 text-white">Muat</button>
-                        <button type="button" onClick={() => handleDeleteHistoryItem(item.id)} className="px-2.5 py-1 rounded text-xs font-semibold bg-rose-100 text-rose-700">Hapus</button>
+                  {loadingHistory ? (
+                    <p className="text-xs text-slate-500">Memuat...</p>
+                  ) : historyList.length === 0 ? (
+                    <p className="text-xs text-slate-500">Belum ada riwayat di cloud.</p>
+                  ) : (
+                    historyList.map((item) => (
+                      <div key={item.id} className="border border-slate-200 rounded-xl p-3 bg-slate-50 text-slate-900 space-y-1.5">
+                        <div className="text-xs font-bold">{item.title}</div>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => handleLoadHistoryItem(item)} className="px-2.5 py-1 rounded text-xs font-semibold bg-indigo-900 text-white">Muat</button>
+                          <button type="button" onClick={() => handleDeleteHistoryItem(item.id)} className="px-2.5 py-1 rounded text-xs font-semibold bg-rose-100 text-rose-700">Hapus</button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               )}
             </div>
