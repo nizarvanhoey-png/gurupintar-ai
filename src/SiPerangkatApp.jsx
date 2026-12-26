@@ -806,9 +806,7 @@ function extractTpEntriesFromHtml(htmlString, fallbackSemester = SEMESTER_GANJIL
           const allHeader = row.length > 0 && row.every((c) => !c || c.isHeader);
           if (allHeader) continue;
 
-          const nonEmptyCount = row.filter((c) => c && c.text && c.text.trim()).length;
-          const isMergedFooterRow =
-            nonEmptyCount <= 1 && row.some((c) => c && c.colSpan >= 3);
+          const isMergedFooterRow = row.some((c) => c && c.colSpan >= 3);
           if (isMergedFooterRow) continue;
 
           const hasSummaryCell = row.some((c) => isTpSummaryOrFooterText(c?.text || ""));
@@ -1183,7 +1181,10 @@ async function convertSvgIllustrationsToPng(htmlString) {
       const img = new Image();
       await new Promise((resolve, reject) => {
         img.onload = resolve;
-        img.onerror = reject;
+        img.onerror = (err) => {
+          URL.revokeObjectURL(url);
+          reject(err);
+        };
         img.src = url;
       });
       const canvas = document.createElement("canvas");
@@ -1243,8 +1244,10 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
       const link = document.createElement("a");
       link.href = url;
       link.download = `${fileBaseName}.docx`;
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
       return `${fileBaseName}.docx`;
     }
   } catch {
@@ -1257,8 +1260,10 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
   const link = document.createElement("a");
   link.href = url;
   link.download = `${fileBaseName}.doc`;
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
   return `${fileBaseName}.doc`;
 }
 
@@ -2286,13 +2291,7 @@ function SiPerangkatWorkspace() {
       notify("error", "Lengkapi nama kegiatan, tanggal mulai, dan tanggal selesai.");
       return;
     }
-    const startMs = Date.parse(`${kaldikDraftEvent.startDate}T00:00:00`);
-    const endMs = Date.parse(`${kaldikDraftEvent.endDate}T00:00:00`);
-    if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
-      notify("error", "Format tanggal mulai atau tanggal selesai tidak valid.");
-      return;
-    }
-    if (endMs < startMs) {
+    if (kaldikDraftEvent.endDate < kaldikDraftEvent.startDate) {
       notify("error", "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.");
       return;
     }
@@ -2330,8 +2329,10 @@ function SiPerangkatWorkspace() {
     a.href = url;
     const safeName = (payload.regionLabel || "kaldik").replace(/[^a-zA-Z0-9_-]+/g, "_");
     a.download = `Kaldik_${safeName}_${tahunPelajaran.replace("/", "-")}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     notify("success", "Preset Kaldik berhasil diekspor ke JSON.");
   }
 
@@ -2681,7 +2682,6 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (proj.kaldikRegionLabel !== undefined) setKaldikRegionLabel(proj.kaldikRegionLabel);
     if (Array.isArray(proj.kaldikEvents)) setKaldikEvents(proj.kaldikEvents);
     if (proj.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(proj.kaldikAiConclusionHtml);
-    kaldikManualDirtyRef.current = false;
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
     if (proj.lingkupSem1_1 !== undefined) setLingkupSem1_1(proj.lingkupSem1_1);
@@ -4960,7 +4960,7 @@ ${rawTemplate.slice(0, 12000)}
 
     notify("info", `Menggabungkan ${sections.length} dokumen ke dalam 1 file Word (.docx)...`);
     const combinedRaw = sections.join(
-      '<div class="page-break" style="page-break-before:always;break-before:page;clear:both;margin:24px 0 0 0;"></div>'
+      '<br clear="all" style="page-break-before:always" /><hr style="margin:24px 0;border:1px dashed #94a3b8;" />'
     );
     const preparedHtml = await convertSvgIllustrationsToPng(combinedRaw);
     const safeMapel = (mataPelajaran || fase || "Perangkat").replace(/[^a-zA-Z0-9_-]+/g, "_");
@@ -5008,7 +5008,13 @@ ${rawTemplate.slice(0, 12000)}
     `);
     win.document.close();
     win.focus();
-    setTimeout(() => win.print(), 300);
+    setTimeout(() => {
+      try {
+        win.print();
+      } catch {
+        // Abaikan jika jendela cetak sudah ditutup pengguna
+      }
+    }, 350);
   }
 
   const activeKeyCount = [geminiKey, openaiKey, claudeKey].filter((k) => k.trim()).length;
