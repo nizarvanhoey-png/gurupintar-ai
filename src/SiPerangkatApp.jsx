@@ -269,6 +269,9 @@ const DOC_TABS = Object.freeze([
     fullName: "Materi Pembelajaran, Glosarium & Daftar Pustaka",
     icon: BookMarked,
   },
+  { id: "kisikisi", label: "Kisi-Kisi", fullName: "Kisi-Kisi Penulisan Soal", icon: FileSpreadsheet },
+  { id: "banksoal", label: "Bank Soal", fullName: "Bank Soal, Kunci & Pedoman Penskoran", icon: ClipboardCheck },
+  { id: "kartusoal", label: "Kartu Soal", fullName: "Kartu Soal Resmi per Butir", icon: FileCheck2 },
 ]);
 
 
@@ -282,6 +285,9 @@ const TAB_ACCENT_META = Object.freeze({
   rpm: { pill: "bg-rose-50 text-rose-800 border-rose-200", active: "bg-rose-600 text-white shadow-sm", dot: "bg-rose-500", bar: "border-t-rose-500" },
   lkpd: { pill: "bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200", active: "bg-fuchsia-600 text-white shadow-sm", dot: "bg-fuchsia-500", bar: "border-t-fuchsia-500" },
   materi: { pill: "bg-cyan-50 text-cyan-800 border-cyan-200", active: "bg-cyan-600 text-white shadow-sm", dot: "bg-cyan-500", bar: "border-t-cyan-500" },
+  kisikisi: { pill: "bg-orange-50 text-orange-800 border-orange-200", active: "bg-orange-600 text-white shadow-sm", dot: "bg-orange-500", bar: "border-t-orange-500" },
+  banksoal: { pill: "bg-lime-50 text-lime-800 border-lime-200", active: "bg-lime-600 text-white shadow-sm", dot: "bg-lime-500", bar: "border-t-lime-500" },
+  kartusoal: { pill: "bg-slate-100 text-slate-800 border-slate-300", active: "bg-slate-700 text-white shadow-sm", dot: "bg-slate-600", bar: "border-t-slate-600" },
 });
 
 const EMPTY_DOCS = () => ({
@@ -294,6 +300,9 @@ const EMPTY_DOCS = () => ({
   rpm: "",
   lkpd: "",
   materi: "",
+  kisikisi: "",
+  banksoal: "",
+  kartusoal: "",
 });
 
 const EMPTY_TEMPLATES = () => ({
@@ -306,6 +315,9 @@ const EMPTY_TEMPLATES = () => ({
   rpm: "",
   lkpd: "",
   materi: "",
+  kisikisi: "",
+  banksoal: "",
+  kartusoal: "",
 });
 
 function isAnnualSemester(sem) {
@@ -2025,6 +2037,16 @@ function SiPerangkatWorkspace() {
     lkpd: "supervisi",
     materi: "supervisi",
   }));
+  // === STATE FITUR BARU: KISI-KISI, BANK SOAL & KARTU SOAL ===
+  const [asesmenJenis, setAsesmenJenis] = useState("Sumatif Tengah Semester (STS)");
+  const [asesmenDurasi, setAsesmenDurasi] = useState("90 Menit");
+  const [asesmenJumlahPG, setAsesmenJumlahPG] = useState(15);
+  const [asesmenOpsiPG, setAsesmenOpsiPG] = useState(4);
+  const [asesmenJumlahIsian, setAsesmenJumlahIsian] = useState(5);
+  const [asesmenJumlahUraian, setAsesmenJumlahUraian] = useState(5);
+  const [asesmenIncludeKunci, setAsesmenIncludeKunci] = useState(true);
+  const [asesmenProporsiKognitif, setAsesmenProporsiKognitif] = useState("30% LOTS / 40% MOTS / 30% HOTS");
+  const [asesmenTanggal, setAsesmenTanggal] = useState("");
 
   const [schoolTemplates, setSchoolTemplates] = useState(EMPTY_TEMPLATES);
   const [templateFileNames, setTemplateFileNames] = useState(EMPTY_TEMPLATES);
@@ -4695,6 +4717,110 @@ Tambahkan juga 2 blok ilustrasi 3D pada bagian aktivitas visual LKPD dengan form
 </div>`
         : "";
 
+    if (tabId === "kisikisi") {
+      const tpRef =
+        effectiveEntries.length > 0
+          ? formatTpEntriesForPrompt(effectiveEntries)
+          : supervisiDocs.tp || "Turunkan dari CP di atas";
+      const totalSoal = Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian);
+      const semesterIdentitasVal = annual
+        ? `${SEMESTER_GANJIL} &amp; ${SEMESTER_GENAP}`
+        : escapeHtml(semester);
+
+      return `${personaInstruksi}
+
+DAFTAR TP ACUAN:
+${tpRef}
+
+KONFIGURASI ASESMEN:
+- Jenis Asesmen: ${asesmenJenis}
+- Alokasi Waktu: ${asesmenDurasi}
+- Jumlah Total Soal: ${totalSoal} butir (PG: ${asesmenJumlahPG} butir [${asesmenOpsiPG} opsi A-${asesmenOpsiPG === 5 ? "E" : "D"}], Isian Singkat: ${asesmenJumlahIsian} butir, Uraian/Esai: ${asesmenJumlahUraian} butir)
+- Proporsi Level Kognitif (Taksonomi Bloom): ${asesmenProporsiKognitif}
+- Hari/Tanggal Pelaksanaan: ${asesmenTanggal || "(isi titik-titik)"}
+
+TUGAS ANDA:
+Susun dokumen **KISI-KISI PENULISAN SOAL** dalam format HTML murni siap cetak A4 & ekspor Word (.docx) dengan struktur wajib:
+1. **Judul Resmi**: KISI-KISI PENULISAN SOAL ${asesmenJenis.toUpperCase()}
+2. **Tabel Identitas Dokumen** (Satuan Pendidikan, Mata Pelajaran, Kelas/Fase, Semester: ${semesterIdentitasVal}, Tahun Pelajaran, Kurikulum, Jumlah Soal: ${totalSoal}, Bentuk Soal, Alokasi Waktu: ${asesmenDurasi}).
+3. **Tabel Matriks Kisi-Kisi 8 Kolom** lengkap untuk seluruh ${totalSoal} butir soal:
+   No. | Tujuan Pembelajaran (TP) | Lingkup Materi / Pokok Bahasan | Indikator Soal (Format ABCD / KKO terukur) | Level Kognitif (LOTS/MOTS/HOTS) | Bentuk Soal | Nomor Soal | Bobot / Skor Maksimal
+4. **Tabel Rekapitulasi Sebaran Level Kognitif** (LOTS C1–C2, MOTS C3, HOTS C4–C6 beserta jumlah soal & persentase).
+5. ${sigBlock}
+
+${commonCtx}
+Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
+    }
+
+    if (tabId === "banksoal") {
+      const tpRef =
+        effectiveEntries.length > 0
+          ? formatTpEntriesForPrompt(effectiveEntries)
+          : supervisiDocs.tp || "Turunkan dari CP di atas";
+      const kisiRef = summarizeHtmlText(supervisiDocs.kisikisi || templateDocs.kisikisi, 3500);
+      const totalSoal = Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian);
+
+      return `${personaInstruksi}
+
+DAFTAR TP ACUAN:
+${tpRef}
+
+REFERENSI KISI-KISI (SINKRONKAN 100% NOMOR SOAL, INDIKATOR & LEVEL KOGNITIF):
+${kisiRef || "Susun selaras dengan TP dan komposisi soal di bawah."}
+
+KONFIGURASI NASKAH SOAL:
+- Jenis Asesmen: ${asesmenJenis}
+- Alokasi Waktu: ${asesmenDurasi}
+- Hari/Tanggal: ${asesmenTanggal || "........................"}
+- Komposisi: PG ${asesmenJumlahPG} butir (${asesmenOpsiPG} opsi A-${asesmenOpsiPG === 5 ? "E" : "D"}), Isian Singkat ${asesmenJumlahIsian} butir, Uraian/Esai ${asesmenJumlahUraian} butir (Total ${totalSoal} soal).
+- Proporsi Level Kognitif: ${asesmenProporsiKognitif}
+- Sertakan Kunci Jawaban & Pedoman Penskoran: ${asesmenIncludeKunci ? "YA (letakkan di halaman baru terpisah dengan style page-break-before: always)" : "TIDAK"}
+
+TUGAS ANDA:
+Susun **NASKAH SOAL SISWA** siap cetak dalam HTML murni:
+1. **Judul**: NASKAH SOAL ${asesmenJenis.toUpperCase()}
+2. **Kotak Identitas Siswa** rapi dalam tabel (Nama, Kelas, No. Absen, Hari/Tanggal, Nilai).
+3. **Petunjuk Umum Pengerjaan**.
+4. **Bagian A — Pilihan Ganda** (gunakan stimulus/bacaan kontekstual untuk soal HOTS).
+5. **Bagian B — Isian Singkat**.
+6. **Bagian C — Uraian / Esai**.
+${asesmenIncludeKunci ? `7. **Halaman Baru (<div style="page-break-before: always;">)** — **KUNCI JAWABAN & PEDOMAN PENSKORAN**:
+   - Tabel Kunci Jawaban PG & Isian Singkat
+   - Pembahasan & Rubrik Skor Uraian/Esai
+   - Rumus Nilai Akhir: Nilai = (Skor Perolehan / Skor Maksimal) × 100` : ""}
+
+${commonCtx}
+Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
+    }
+
+    if (tabId === "kartusoal") {
+      const kisiRef = summarizeHtmlText(supervisiDocs.kisikisi || templateDocs.kisikisi, 3000);
+      const bankRef = summarizeHtmlText(supervisiDocs.banksoal || templateDocs.banksoal, 3500);
+      const totalSoal = Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian);
+
+      return `${personaInstruksi}
+
+REFERENSI KISI-KISI:
+${kisiRef || "Selaraskan dengan TP dan konfigurasi asesmen."}
+
+REFERENSI BANK SOAL:
+${bankRef || "Susun rumusan butir soal dan kunci jawaban lengkap per nomor."}
+
+KONFIGURASI:
+- Jenis Asesmen: ${asesmenJenis}
+- Total Soal: ${totalSoal} butir (PG ${asesmenJumlahPG}, Isian ${asesmenJumlahIsian}, Uraian ${asesmenJumlahUraian})
+
+TUGAS ANDA:
+Susun **KARTU SOAL RESMI PER BUTIR** dalam HTML murni siap cetak.
+Setiap kartu soal harus dibungkus dalam tabel berbingkai rapi dengan style \`page-break-inside: avoid; margin-bottom: 16px;\` memuat:
+- Header: Satuan Pendidikan, Mata Pelajaran, Kelas/Semester, Penyusun, Tahun Pelajaran
+- Metadata: Tujuan Pembelajaran (TP), Lingkup Materi, Indikator Soal, Level Kognitif, Bentuk Soal, Nomor Soal
+- Isi: Rumusan Butir Soal lengkap (termasuk opsi jika PG), Kunci Jawaban / Pedoman Penskoran, serta kolom Catatan Telaah / Keterangan.
+
+${commonCtx}
+Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
+    }
+
     const extraMateriInstruction =
       tabId === "materi"
         ? "\nPastikan seluruh bagian (1) Uraian Materi Pembelajaran, (2) Glosarium Istilah Kunci, dan (3) Daftar Pustaka Baku tertuang lengkap mengikuti struktur templat."
@@ -5990,6 +6116,121 @@ ${rawTemplate.slice(0, 12000)}
               </div>
             )}
 
+            {(activeTab === "kisikisi" || activeTab === "banksoal" || activeTab === "kartusoal") && (
+              <div className="bg-white border border-orange-200/90 rounded-xl p-3.5 space-y-3 shadow-2xs text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100 pb-2">
+                  <div className="font-bold text-orange-950 flex items-center gap-1.5">
+                    <ClipboardCheck className="w-4 h-4 text-orange-600" />
+                    Konfigurasi Asesmen (Kisi-Kisi, Bank Soal &amp; Kartu Soal)
+                  </div>
+                  <span className="text-[11px] font-semibold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">
+                    Total: {Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian)} Soal
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Jenis Asesmen</label>
+                    <select
+                      value={asesmenJenis}
+                      onChange={(e) => setAsesmenJenis(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    >
+                      <option>Asesmen Formatif / Ulangan Harian (UH)</option>
+                      <option>Sumatif Tengah Semester (STS)</option>
+                      <option>Sumatif Akhir Semester (SAS)</option>
+                      <option>Sumatif Akhir Tahun (SAT)</option>
+                      <option>Asesmen Sumatif Lingkup Materi</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Alokasi Waktu</label>
+                    <input
+                      type="text"
+                      value={asesmenDurasi}
+                      onChange={(e) => setAsesmenDurasi(e.target.value)}
+                      placeholder="90 Menit"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Proporsi Kognitif</label>
+                    <input
+                      type="text"
+                      value={asesmenProporsiKognitif}
+                      onChange={(e) => setAsesmenProporsiKognitif(e.target.value)}
+                      placeholder="30% LOTS / 40% MOTS / 30% HOTS"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Hari / Tanggal</label>
+                    <input
+                      type="text"
+                      value={asesmenTanggal}
+                      onChange={(e) => setAsesmenTanggal(e.target.value)}
+                      placeholder="Opsional"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Pilihan Ganda (PG)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={asesmenJumlahPG}
+                      onChange={(e) => setAsesmenJumlahPG(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Opsi PG</label>
+                    <select
+                      value={asesmenOpsiPG}
+                      onChange={(e) => setAsesmenOpsiPG(Number(e.target.value))}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    >
+                      <option value={4}>4 Opsi (A–D / SD)</option>
+                      <option value={5}>5 Opsi (A–E / SMP–SMA)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Isian Singkat</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={asesmenJumlahIsian}
+                      onChange={(e) => setAsesmenJumlahIsian(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Uraian / Esai</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={asesmenJumlahUraian}
+                      onChange={(e) => setAsesmenJumlahUraian(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                    />
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={asesmenIncludeKunci}
+                    onChange={(e) => setAsesmenIncludeKunci(e.target.checked)}
+                    className="rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                  />
+                  <span>Sertakan <strong>Kunci Jawaban &amp; Pedoman Penskoran</strong> di halaman terpisah (Bank Soal)</span>
+                </label>
+              </div>
+            )}
+
             {(activeTab === "rpm" || activeTab === "lkpd") && (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2.5 shadow-2xs">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -6262,6 +6503,12 @@ ${rawTemplate.slice(0, 12000)}
                     ? "1. Susun LKPD Siswa Siap Cetak"
                     : activeTab === "materi"
                     ? "1. Susun Materi, Glosarium & Daftar Pustaka"
+                    : activeTab === "kisikisi"
+                    ? "1. Susun Kisi-Kisi Penulisan Soal"
+                    : activeTab === "banksoal"
+                    ? "1. Susun Naskah Bank Soal & Kunci"
+                    : activeTab === "kartusoal"
+                    ? "1. Susun Kartu Soal Resmi per Butir"
                     : "1. Susun Standar Pemerintah / Kemendikdasmen"}
                 </button>
 
