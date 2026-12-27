@@ -269,8 +269,8 @@ const DOC_TABS = Object.freeze([
     fullName: "Materi Pembelajaran, Glosarium & Daftar Pustaka",
     icon: BookMarked,
   },
-  { id: "kisikisi", label: "Kisi-Kisi", fullName: "Kisi-Kisi Penulisan Soal", icon: FileSpreadsheet },
   { id: "banksoal", label: "Bank Soal", fullName: "Bank Soal, Kunci & Pedoman Penskoran", icon: ClipboardCheck },
+  { id: "kisikisi", label: "Kisi-Kisi", fullName: "Kisi-Kisi Penulisan Soal", icon: FileSpreadsheet },
   { id: "kartusoal", label: "Kartu Soal", fullName: "Kartu Soal Resmi per Butir", icon: FileCheck2 },
 ]);
 
@@ -2047,6 +2047,27 @@ function SiPerangkatWorkspace() {
   const [asesmenIncludeKunci, setAsesmenIncludeKunci] = useState(true);
   const [asesmenProporsiKognitif, setAsesmenProporsiKognitif] = useState("30% LOTS / 40% MOTS / 30% HOTS");
   const [asesmenTanggal, setAsesmenTanggal] = useState("");
+  const [bankSoalMateri, setBankSoalMateri] = useState(() => Array(10).fill(""));
+
+  const handleAmbilDariBankSoal = () => {
+    const bankHtml = (supervisiDocs && supervisiDocs.banksoal) || (templateDocs && templateDocs.banksoal) || "";
+    if (!bankHtml.trim()) {
+      alert("Data Bank Soal masih kosong. Silakan susun atau isi Bank Soal terlebih dahulu.");
+      return;
+    }
+
+    if (activeTab === "kisikisi") {
+      setSupervisiDocs((prev) => ({
+        ...prev,
+        kisikisi: bankHtml,
+      }));
+    } else if (activeTab === "kartusoal") {
+      setSupervisiDocs((prev) => ({
+        ...prev,
+        kartusoal: bankHtml,
+      }));
+    }
+  };
 
   const [schoolTemplates, setSchoolTemplates] = useState(EMPTY_TEMPLATES);
   const [templateFileNames, setTemplateFileNames] = useState(EMPTY_TEMPLATES);
@@ -4759,11 +4780,22 @@ Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
           : supervisiDocs.tp || "Turunkan dari CP di atas";
       const kisiRef = summarizeHtmlText(supervisiDocs.kisikisi || templateDocs.kisikisi, 3500);
       const totalSoal = Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian);
+      const materiTerisi = (bankSoalMateri || [])
+        .map((m, i) => ({ no: i + 1, isi: String(m || "").trim() }))
+        .filter((m) => m.isi.length > 0);
+      const materiRef =
+        materiTerisi.length > 0
+          ? materiTerisi.map((m) => `${m.no}. ${m.isi}`).join("\n")
+          : "";
 
       return `${personaInstruksi}
 
 DAFTAR TP ACUAN:
 ${tpRef}
+${materiRef ? `
+DAFTAR MATERI ACUAN BANK SOAL (WAJIB JADIKAN ACUAN UTAMA DALAM PEMBUATAN BUTIR SOAL):
+${materiRef}
+` : ""}
 
 REFERENSI KISI-KISI (SINKRONKAN 100% NOMOR SOAL, INDIKATOR & LEVEL KOGNITIF):
 ${kisiRef || "Susun selaras dengan TP dan komposisi soal di bawah."}
@@ -6123,9 +6155,22 @@ ${rawTemplate.slice(0, 12000)}
                     <ClipboardCheck className="w-4 h-4 text-orange-600" />
                     Konfigurasi Asesmen (Kisi-Kisi, Bank Soal &amp; Kartu Soal)
                   </div>
-                  <span className="text-[11px] font-semibold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">
-                    Total: {Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian)} Soal
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {(activeTab === "kisikisi" || activeTab === "kartusoal") && (
+                      <button
+                        type="button"
+                        onClick={handleAmbilDariBankSoal}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition cursor-pointer"
+                        title="Ambil data soal yang sudah ada dari menu Bank Soal tanpa mengisi ulang"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                        Ambil Data dari Bank Soal
+                      </button>
+                    )}
+                    <span className="text-[11px] font-semibold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">
+                      Total: {Number(asesmenJumlahPG) + Number(asesmenJumlahIsian) + Number(asesmenJumlahUraian)} Soal
+                    </span>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
                   <div>
@@ -6228,6 +6273,48 @@ ${rawTemplate.slice(0, 12000)}
                   />
                   <span>Sertakan <strong>Kunci Jawaban &amp; Pedoman Penskoran</strong> di halaman terpisah (Bank Soal)</span>
                 </label>
+                {activeTab === "banksoal" && (
+                  <div className="border-t border-orange-100 pt-3 mt-2 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold text-slate-800">
+                          Daftar Materi Acuan Pembuatan Soal (10 Kolom)
+                        </div>
+                        <p className="text-[10.5px] text-slate-500">
+                          Isi materi/pokok bahasan di bawah ini (boleh sebagian atau seluruhnya) sebagai acuan utama mesin AI saat menyusun butir soal.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBankSoalMateri(Array(10).fill(""))}
+                        className="text-[10.5px] font-semibold text-orange-700 hover:text-orange-800 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-md px-2 py-1 transition cursor-pointer"
+                      >
+                        Kosongkan Semua
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {bankSoalMateri.map((val, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <span className="w-6 h-6 shrink-0 rounded-md bg-orange-50 border border-orange-200 text-orange-800 text-[10.5px] font-bold flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={val}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setBankSoalMateri((prev) =>
+                                prev.map((item, i) => (i === idx ? nextVal : item))
+                              );
+                            }}
+                            placeholder={`Materi ${idx + 1} (mis. pokok bahasan / indikator)`}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
