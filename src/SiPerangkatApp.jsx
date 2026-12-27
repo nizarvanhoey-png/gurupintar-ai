@@ -496,6 +496,11 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
   const line3 = escapeHtml((kopConfig.line3 || fallbackSchoolName || "SATUAN PENDIDIKAN").trim());
   const line4 = escapeHtml((kopConfig.line4 || "").trim());
   const align = kopConfig.align === "left" ? "left" : "center";
+  const fontFamily = kopConfig.fontFamily || "'Times New Roman', Georgia, serif";
+  const baseSize = Math.min(20, Math.max(8, Number(kopConfig.fontSize) || 12));
+  const sizeInstansi = (baseSize - 0.5).toFixed(1);
+  const sizeSekolah = (baseSize + 2).toFixed(1);
+  const sizeAlamat = Math.max(8, baseSize - 2.5).toFixed(1);
   const borderStyle =
     kopConfig.borderStyle === "single"
       ? "2.5px solid #0f172a"
@@ -512,11 +517,12 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
       ? kopConfig.logoRight
       : "";
 
+  // Atribut width & height eksplisit wajib agar Microsoft Word tidak membesarkan logo
   const logoLeftHtml = safeLogoLeft
-    ? `<img src="${safeLogoLeft}" alt="Logo Kiri" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    ? `<img src="${safeLogoLeft}" alt="Logo Kiri" width="68" height="68" style="width:68px;height:68px;max-width:68px;max-height:68px;object-fit:contain;display:block;margin:0 auto;" />`
     : "";
   const logoRightHtml = safeLogoRight
-    ? `<img src="${safeLogoRight}" alt="Logo Kanan" style="max-height:68px;max-width:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    ? `<img src="${safeLogoRight}" alt="Logo Kanan" width="68" height="68" style="width:68px;height:68px;max-width:68px;max-height:68px;object-fit:contain;display:block;margin:0 auto;" />`
     : "";
 
   const leftColWidth = safeLogoLeft ? "78px" : "0px";
@@ -524,23 +530,23 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
 
   return `
 <div class="kop-surat-block" style="margin-bottom:14px;padding-bottom:8px;border-bottom:${borderStyle};">
-  <table style="width:100%;border-collapse:collapse;border:none;margin:0;">
+  <table style="width:100%;border-collapse:collapse;border:none;margin:0;table-layout:fixed;">
     <tbody>
       <tr>
         ${
           safeLogoLeft
-            ? `<td style="width:${leftColWidth};border:none;padding:2px 6px 2px 0;vertical-align:middle;text-align:center;">${logoLeftHtml}</td>`
+            ? `<td width="78" style="width:${leftColWidth};border:none;padding:2px 6px 2px 0;vertical-align:middle;text-align:center;">${logoLeftHtml}</td>`
             : ""
         }
-        <td style="border:none;padding:2px 6px;vertical-align:middle;text-align:${align};line-height:1.25;font-family:'Times New Roman',Georgia,serif;">
-          ${line1 ? `<div style="font-size:11.5pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line1}</div>` : ""}
-          ${line2 ? `<div style="font-size:11.5pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line2}</div>` : ""}
-          <div style="font-size:14pt;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:0.4px;">${line3}</div>
-          ${line4 ? `<div style="font-size:9.5pt;color:#334155;margin-top:2px;">${line4}</div>` : ""}
+        <td style="border:none;padding:2px 6px;vertical-align:middle;text-align:${align};line-height:1.25;font-family:${fontFamily};">
+          ${line1 ? `<div style="font-size:${sizeInstansi}pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line1}</div>` : ""}
+          ${line2 ? `<div style="font-size:${sizeInstansi}pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line2}</div>` : ""}
+          <div style="font-size:${sizeSekolah}pt;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:0.4px;">${line3}</div>
+          ${line4 ? `<div style="font-size:${sizeAlamat}pt;color:#334155;margin-top:2px;">${line4}</div>` : ""}
         </td>
         ${
           safeLogoRight
-            ? `<td style="width:${rightColWidth};border:none;padding:2px 0 2px 6px;vertical-align:middle;text-align:center;">${logoRightHtml}</td>`
+            ? `<td width="78" style="width:${rightColWidth};border:none;padding:2px 0 2px 6px;vertical-align:middle;text-align:center;">${logoRightHtml}</td>`
             : ""
         }
       </tr>
@@ -1215,15 +1221,21 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
 <head>
 <meta charset="utf-8" />
 <style>
-  body { font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.45; color: #0f172a; }
-  h2 { text-align: center; font-size: 14pt; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 12px; }
-  h3 { font-size: 12pt; background: #eef2ff; padding: 4px 8px; margin-top: 14px; }
-  h4 { font-size: 11.5pt; margin-top: 10px; }
-  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
-  th, td { border: 1px solid #1e293b; padding: 6px 8px; vertical-align: top; }
-  th { background: #e2e8f0; }
-  .lkpd-illustration-box { text-align: center; border: 1px solid #cbd5e1; padding: 8px; margin: 8px 0; }
-  .lkpd-img-caption { font-size: 10.5pt; font-weight: bold; margin-top: 4px; }
+  body { font-family: "Times New Roman", Georgia, serif; font-size: 11pt; line-height: 1.45; color: #0f172a; }
+  h2 { text-align: center; font-size: 14pt; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 8px; margin: 0 0 14px 0; }
+  h2 small { display: block; font-size: 10pt; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
+  h3 { font-size: 11.5pt; background: #eef2ff; color: #1e1b4b; border-left: 4px solid #312e81; padding: 5px 10px; margin: 16px 0 8px 0; text-transform: uppercase; }
+  h4 { font-size: 11pt; color: #0f766e; margin: 12px 0 6px 0; font-weight: bold; }
+  p, li { font-size: 10.5pt; line-height: 1.5; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 10pt; }
+  th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #e2e8f0; color: #0f172a; font-weight: bold; }
+  ul, ol { margin: 4px 0; padding-left: 18px; }
+  .kop-surat-block table, .kop-surat-block th, .kop-surat-block td { border: none !important; padding: 2px 4px; background: transparent !important; }
+  .kop-surat-block img { width: 68px; height: 68px; }
+  .lkpd-illustration-box { text-align: center; border: 1.5px solid #93c5fd; background: #f8fafc; padding: 10px; margin: 10px 0; }
+  .lkpd-illustration-box img { max-width: 100%; height: auto; }
+  .lkpd-img-caption { font-size: 10pt; font-weight: bold; color: #1e3a8a; margin-top: 6px; }
   .page-break { page-break-before: always; }
 </style>
 </head>
@@ -2052,6 +2064,8 @@ function SiPerangkatWorkspace() {
       line4: "Alamat: Jl. Pendidikan No. 1 • Telp. (021) 000000 • Email: sekolah@sch.id",
       borderStyle: "double",
       align: "center",
+      fontFamily: "'Times New Roman', Georgia, serif",
+      fontSize: "12",
       logoLeft: "",
       logoRight: "",
     };
@@ -7693,6 +7707,47 @@ ${rawTemplate.slice(0, 12000)}
                     >
                       <option value="center">Tengah (Center)</option>
                       <option value="left">Kiri (Left)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Jenis Font Kop
+                    </label>
+                    <select
+                      value={kopConfig.fontFamily || "'Times New Roman', Georgia, serif"}
+                      onChange={(e) =>
+                        setKopConfig((prev) => ({ ...prev, fontFamily: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="'Times New Roman', Georgia, serif">Times New Roman (Formal)</option>
+                      <option value="Arial, Helvetica, sans-serif">Arial (Modern)</option>
+                      <option value="Calibri, Arial, sans-serif">Calibri (Bersih)</option>
+                      <option value="Georgia, serif">Georgia (Klasik)</option>
+                      <option value="Tahoma, Verdana, sans-serif">Tahoma (Tegas)</option>
+                      <option value="'Book Antiqua', Palatino, serif">Book Antiqua (Elegan)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Ukuran Font Dasar (pt)
+                    </label>
+                    <select
+                      value={kopConfig.fontSize || "12"}
+                      onChange={(e) =>
+                        setKopConfig((prev) => ({ ...prev, fontSize: e.target.value }))
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="10">10 pt (Kecil)</option>
+                      <option value="11">11 pt (Ringkas)</option>
+                      <option value="12">12 pt (Standar Resmi)</option>
+                      <option value="13">13 pt (Sedang)</option>
+                      <option value="14">14 pt (Besar)</option>
+                      <option value="15">15 pt (Ekstra Besar)</option>
                     </select>
                   </div>
                 </div>
