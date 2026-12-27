@@ -2036,6 +2036,9 @@ function SiPerangkatWorkspace() {
     rpm: "supervisi",
     lkpd: "supervisi",
     materi: "supervisi",
+    banksoal: "supervisi",
+    kisikisi: "supervisi",
+    kartusoal: "supervisi",
   }));
   // === STATE FITUR BARU: KISI-KISI, BANK SOAL & KARTU SOAL ===
   const [asesmenJenis, setAsesmenJenis] = useState("Sumatif Tengah Semester (STS)");
@@ -2047,25 +2050,67 @@ function SiPerangkatWorkspace() {
   const [asesmenIncludeKunci, setAsesmenIncludeKunci] = useState(true);
   const [asesmenProporsiKognitif, setAsesmenProporsiKognitif] = useState("30% LOTS / 40% MOTS / 30% HOTS");
   const [asesmenTanggal, setAsesmenTanggal] = useState("");
-  const [bankSoalMateri, setBankSoalMateri] = useState(() => Array(10).fill(""));
+  const [bankSoalMateri, setBankSoalMateri] = useState(() => {
+    try {
+      const saved = localStorage.getItem("siperangkat_bank_soal_materi_draft");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (err) {
+      console.warn("Gagal memuat draft bankSoalMateri:", err);
+    }
+    return Array(10).fill("");
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "siperangkat_bank_soal_materi_draft",
+        JSON.stringify(bankSoalMateri || Array(10).fill(""))
+      );
+    } catch (err) {
+      console.warn("Gagal menyimpan draft bankSoalMateri:", err);
+    }
+  }, [bankSoalMateri]);
 
   const handleAmbilDariBankSoal = () => {
     const bankHtml = (supervisiDocs && supervisiDocs.banksoal) || (templateDocs && templateDocs.banksoal) || "";
     if (!bankHtml.trim()) {
-      alert("Data Bank Soal masih kosong. Silakan susun atau isi Bank Soal terlebih dahulu.");
+      notify("error", "Data Bank Soal masih kosong. Silakan susun atau isi Bank Soal terlebih dahulu.");
       return;
     }
 
     if (activeTab === "kisikisi") {
-      setSupervisiDocs((prev) => ({
-        ...prev,
-        kisikisi: bankHtml,
-      }));
+      const nextSupervisi = { ...supervisiDocs, kisikisi: bankHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Bank Soal berhasil disalin ke tab Kisi-Kisi.");
     } else if (activeTab === "kartusoal") {
-      setSupervisiDocs((prev) => ({
-        ...prev,
-        kartusoal: bankHtml,
-      }));
+      const nextSupervisi = { ...supervisiDocs, kartusoal: bankHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Bank Soal berhasil disalin ke tab Kartu Soal.");
+    }
+  };
+
+  const handleAmbilDariKisiKisi = () => {
+    const kisiHtml = (supervisiDocs && supervisiDocs.kisikisi) || (templateDocs && templateDocs.kisikisi) || "";
+    if (!kisiHtml.trim()) {
+      notify("error", "Data Kisi-Kisi masih kosong. Silakan susun atau isi Kisi-Kisi terlebih dahulu.");
+      return;
+    }
+
+    if (activeTab === "banksoal") {
+      const nextSupervisi = { ...supervisiDocs, banksoal: kisiHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Bank Soal.");
+    } else if (activeTab === "kartusoal") {
+      const nextSupervisi = { ...supervisiDocs, kartusoal: kisiHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Kartu Soal.");
     }
   };
 
@@ -5635,7 +5680,7 @@ ${rawTemplate.slice(0, 12000)}
           >
             <div className="px-2 pt-1 pb-2 border-b border-slate-200/70 dark:border-slate-800">
               <div className={`text-[10px] font-extrabold uppercase tracking-wider ${darkChrome ? "text-indigo-300" : "text-indigo-700"}`}>
-                Navigasi 9 Modul
+                Navigasi {DOC_TABS.length} Modul
               </div>
               <div className={`text-[11px] font-semibold mt-0.5 truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                 {completedCount}/{DOC_TABS.length} Dokumen Siap ({Math.round((completedCount / DOC_TABS.length) * 100)}%)
