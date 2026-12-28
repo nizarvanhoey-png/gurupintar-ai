@@ -507,12 +507,26 @@ function stripHeavyBase64ForStorage(htmlString) {
 
 function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
   if (!kopConfig || !kopConfig.enabled) return "";
+  const mode = kopConfig.mode === "image" ? "image" : "text";
+  const safeFullImage =
+    typeof kopConfig.fullImage === "string" && kopConfig.fullImage.startsWith("data:image/")
+      ? kopConfig.fullImage
+      : "";
+
+  if (mode === "image" && safeFullImage) {
+    return `
+<div class="kop-surat-block" style="margin-bottom:14px;padding-bottom:6px;text-align:center;">
+  <img src="${safeFullImage}" alt="Kop Surat Sekolah" style="width:100%;max-width:100%;height:auto;display:block;margin:0 auto;" />
+</div>
+`.trim();
+  }
+
   const line1 = escapeHtml((kopConfig.line1 || "").trim());
   const line2 = escapeHtml((kopConfig.line2 || "").trim());
   const line3 = escapeHtml((kopConfig.line3 || fallbackSchoolName || "SATUAN PENDIDIKAN").trim());
   const line4 = escapeHtml((kopConfig.line4 || "").trim());
   const align = kopConfig.align === "left" ? "left" : "center";
-  const fontFamily = kopConfig.fontFamily || "'Times New Roman', Georgia, serif";
+  const fontFamily = kopConfig.fontFamily || "Calibri, 'Segoe UI', Arial, sans-serif";
   const baseSize = Math.min(20, Math.max(8, Number(kopConfig.fontSize) || 12));
   const sizeInstansi = (baseSize - 0.5).toFixed(1);
   const sizeSekolah = (baseSize + 2).toFixed(1);
@@ -568,6 +582,45 @@ function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
       </tr>
     </tbody>
   </table>
+</div>
+`.trim();
+}
+
+function stripDuplicateSignatures(html) {
+  if (!html) return "";
+  return html
+    .replace(/<table[^>]*class="[^"]*sipa-signature-table[^"]*"[^>]*>[\s\S]*?<\/table>/gi, "")
+    .replace(/<div[^>]*class="[^"]*sipa-signature-preview[^"]*"[^>]*>[\s\S]*?<\/div>/gi, "")
+    .trim();
+}
+
+function buildDocTitleBlockHtml(tabId, meta = {}) {
+  const titleMap = {
+    kaldik: "KALENDER PENDIDIKAN & ANALISIS HARI EFEKTIF",
+    tp: "TUJUAN PEMBELAJARAN (TP)",
+    atp: "ALUR TUJUAN PEMBELAJARAN (ATP)",
+    prota: "PROGRAM TAHUNAN (PROTA)",
+    promes: "PROGRAM SEMESTER (PROMES)",
+    kktp: "KRITERIA KETERCAPAIAN TUJUAN PEMBELAJARAN (KKTP)",
+    rpm: "RENCANA PEMBELAJARAN MENDALAM (MODUL AJAR)",
+    lkpd: "LEMBAR KERJA PESERTA DIDIK (LKPD)",
+    materi: "MATERI PEMBELAJARAN, GLOSARIUM & DAFTAR PUSTAKA",
+    banksoal: "BANK SOAL ASESMEN",
+    kisikisi: "KISI-KISI SOAL ASESMEN",
+    kartusoal: "KARTU SOAL ASESMEN",
+    ringkasan_materi: "RINGKASAN MATERI PEMBELAJARAN",
+  };
+  const title = titleMap[tabId] || "PERANGKAT PEMBELAJARAN";
+  const subtitleParts = [
+    meta.mapel ? escapeHtml(meta.mapel) : "",
+    meta.kelas ? `Kelas ${escapeHtml(meta.kelas)}` : "",
+    meta.semester ? escapeHtml(meta.semester) : "",
+    meta.tahunPelajaran ? `TA ${escapeHtml(meta.tahunPelajaran)}` : "",
+  ].filter(Boolean);
+  return `
+<div class="sipa-doc-title-block" style="text-align:center;margin:0 0 14px 0;padding-bottom:8px;border-bottom:2px solid #0f172a;">
+  <div style="font-size:13pt;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:0.3px;">${title}</div>
+  ${subtitleParts.length ? `<div style="font-size:10pt;font-weight:600;color:#334155;margin-top:3px;">${subtitleParts.join(" &bull; ")}</div>` : ""}
 </div>
 `.trim();
 }
@@ -1232,9 +1285,9 @@ async function convertSvgIllustrationsToPng(htmlString) {
 }
 
 async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName, formatCfg = {}) {
-  const fFamily = formatCfg.fontFamily || "'Times New Roman', Georgia, serif";
-  const fSize = Number(formatCfg.fontSize) || 11;
-  const fLine = Number(formatCfg.lineHeight) || 1.45;
+  const fFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
+  const fSize = 11;
+  const fLine = 1.15;
   const mmToTwip = (mm) => Math.max(300, Math.round((Number(mm) || 20) * 56.6929));
   const mTop = mmToTwip(formatCfg.marginTop ?? 20);
   const mBottom = mmToTwip(formatCfg.marginBottom ?? 20);
@@ -2153,21 +2206,37 @@ function SiPerangkatWorkspace() {
   // Pembaruan #3: Modal & Pengaturan Cetak Cover A4 dengan unggah logo sekolah
   const [showCoverModal, setShowCoverModal] = useState(false);
 
-  // PRIORITAS 1: Pengaturan Tipografi, Margin & Blok Tanda Tangan Otomatis
+  // PRIORITAS 1: Pengaturan Tipografi (Terkunci Calibri 11pt / Spasi 1.15 / A4), Margin & Tanda Tangan Per Tab (Anti-Ganda)
   const [docFormatConfig, setDocFormatConfig] = useState(() => {
     try {
       const saved = safeLocalGet("siperangkat_doc_format");
-      if (saved) return { fontFamily: "'Times New Roman', Georgia, serif", fontSize: 11, lineHeight: 1.45, marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20, includeSignature: true, signatureDate: "", ...JSON.parse(saved) };
+      const parsed = saved ? JSON.parse(saved) : {};
+      return {
+        ...parsed,
+        fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif",
+        fontSize: 11,
+        lineHeight: 1.15,
+        paperSize: "A4",
+        marginTop: parsed.marginTop ?? 20,
+        marginBottom: parsed.marginBottom ?? 20,
+        marginLeft: parsed.marginLeft ?? 20,
+        marginRight: parsed.marginRight ?? 20,
+        includeSignature: parsed.includeSignature ?? true,
+        signatureByTab: parsed.signatureByTab || {},
+        signatureDate: parsed.signatureDate || "",
+      };
     } catch {}
     return {
-      fontFamily: "'Times New Roman', Georgia, serif",
+      fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif",
       fontSize: 11,
-      lineHeight: 1.45,
+      lineHeight: 1.15,
+      paperSize: "A4",
       marginTop: 20,
       marginBottom: 20,
       marginLeft: 20,
       marginRight: 20,
       includeSignature: true,
+      signatureByTab: {},
       signatureDate: "",
     };
   });
@@ -2208,13 +2277,15 @@ function SiPerangkatWorkspace() {
     }
     return {
       enabled: false,
+      mode: "text", // "text" (Logo + Teks) | "image" (Full Kop Gambar)
+      fullImage: "",
       line1: "PEMERINTAH KABUPATEN / KOTA",
       line2: "DINAS PENDIDIKAN",
       line3: "",
       line4: "Alamat: Jl. Pendidikan No. 1 • Telp. (021) 000000 • Email: sekolah@sch.id",
       borderStyle: "double",
       align: "center",
-      fontFamily: "'Times New Roman', Georgia, serif",
+      fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif",
       fontSize: "12",
       logoLeft: "",
       logoRight: "",
@@ -7397,92 +7468,84 @@ ${rawTemplate.slice(0, 12000)}
                 />
               )}
 
-              {/* PRIORITAS 1 & 2: Toolbar Tipografi, Margin, Tanda Tangan & Gaya Materi */}
-              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 print:hidden">
-                <span className="font-semibold text-slate-800 mr-1">Format Dokumen:</span>
-                {lastAutoSavedAt && (
-                  <span className="ml-auto order-last text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    Tersimpan otomatis {lastAutoSavedAt}
-                  </span>
-                )}
-                <select
-                  value={docFormatConfig.fontFamily}
-                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, fontFamily: e.target.value }))}
-                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
-                  title="Jenis Huruf (Font)"
-                >
-                  <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
-                  <option value="Arial, Helvetica, sans-serif">Arial</option>
-                  <option value="Calibri, 'Segoe UI', sans-serif">Calibri</option>
-                  <option value="Georgia, serif">Georgia</option>
-                </select>
-                <select
-                  value={docFormatConfig.fontSize}
-                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, fontSize: Number(e.target.value) }))}
-                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
-                  title="Ukuran Huruf (pt)"
-                >
-                  {[9.5, 10, 10.5, 11, 11.5, 12].map((sz) => (
-                    <option key={sz} value={sz}>{sz} pt</option>
-                  ))}
-                </select>
-                <select
-                  value={docFormatConfig.lineHeight}
-                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, lineHeight: Number(e.target.value) }))}
-                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
-                  title="Spasi Baris (Line Spacing)"
-                >
-                  {[1.15, 1.3, 1.45, 1.5, 1.65, 1.8].map((lh) => (
-                    <option key={lh} value={lh}>Spasi {lh}</option>
-                  ))}
-                </select>
+              {/* Toolbar Ringkas: Format Terkunci (Calibri 11pt / Spasi 1.15 / A4), Tanda Tangan Per Tab & Gaya Materi */}
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 print:hidden">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-slate-800" title="Format dokumen dikunci agar rapi dan konsisten saat diekspor ke Word & PDF">
+                  A4 &bull; Calibri 11pt &bull; Spasi 1.15
+                </span>
                 <select
                   value={`${docFormatConfig.marginTop}`}
                   onChange={(e) => {
                     const m = Number(e.target.value);
                     setDocFormatConfig((p) => ({ ...p, marginTop: m, marginBottom: m, marginLeft: m, marginRight: m }));
                   }}
-                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
                   title="Preset Margin Kertas"
                 >
                   <option value="12.7">Margin Rapat (1.27 cm)</option>
                   <option value="20">Margin Normal (2 cm)</option>
                   <option value="25.4">Margin Lebar (2.54 cm)</option>
                 </select>
-                <label className="inline-flex items-center gap-1 cursor-pointer select-none ml-1">
+                <label className="inline-flex items-center gap-1 cursor-pointer select-none ml-1 text-[11px]">
                   <input
                     type="checkbox"
-                    checked={Boolean(docFormatConfig.includeSignature)}
-                    onChange={(e) => setDocFormatConfig((p) => ({ ...p, includeSignature: e.target.checked }))}
+                    checked={Boolean(
+                      docFormatConfig.signatureByTab?.[activeTab] ?? docFormatConfig.includeSignature
+                    )}
+                    onChange={(e) =>
+                      setDocFormatConfig((p) => ({
+                        ...p,
+                        signatureByTab: {
+                          ...(p.signatureByTab || {}),
+                          [activeTab]: e.target.checked,
+                        },
+                      }))
+                    }
                     className="rounded border-slate-300"
                   />
-                  <span>Tanda Tangan Otomatis</span>
+                  <span>Tanda Tangan (Tab Ini)</span>
                 </label>
-
                 <span className="mx-1 h-4 w-px bg-slate-300" />
-                <span className="font-semibold text-slate-800">Gaya Materi:</span>
                 <select
                   value={materiStyleConfig.ringkas}
                   onChange={(e) => setMateriStyleConfig((p) => ({ ...p, ringkas: e.target.value }))}
-                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
                   title="Tingkat Keringkasan Konten AI"
                 >
-                  <option value="ringkas">Ringkas & Padat</option>
-                  <option value="standar">Standar Proporsional</option>
-                  <option value="lengkap">Lengkap & Mendalam</option>
+                  <option value="ringkas">Ringkas</option>
+                  <option value="standar">Standar</option>
+                  <option value="lengkap">Lengkap</option>
                 </select>
                 <select
                   value={materiStyleConfig.jenjangGaya}
                   onChange={(e) => setMateriStyleConfig((p) => ({ ...p, jenjangGaya: e.target.value }))}
-                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[11px]"
                   title="Gaya Bahasa Berdasarkan Jenjang"
                 >
-                  <option value="auto">Bahasa: Otomatis</option>
-                  <option value="sd">Bahasa: SD</option>
-                  <option value="smp">Bahasa: SMP</option>
-                  <option value="sma">Bahasa: SMA/SMK</option>
+                  <option value="auto">Bahasa: Auto</option>
+                  <option value="sd">SD</option>
+                  <option value="smp">SMP</option>
+                  <option value="sma">SMA/SMK</option>
                 </select>
+                {lastAutoSavedAt && (
+                  <span className="ml-auto text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    Tersimpan {lastAutoSavedAt}
+                  </span>
+                )}
               </div>
+
+              {/* Blok Judul Dokumen Otomatis */}
+              <div
+                className="mb-2 px-2 print:block"
+                dangerouslySetInnerHTML={{
+                  __html: buildDocTitleBlockHtml(activeTab, {
+                    mapel,
+                    kelas,
+                    semester,
+                    tahunPelajaran,
+                  }),
+                }}
+              />
 
               <div
                 ref={editorRef}
@@ -7497,7 +7560,7 @@ ${rawTemplate.slice(0, 12000)}
                   padding: `${docFormatConfig.marginTop}mm ${docFormatConfig.marginRight}mm ${docFormatConfig.marginBottom}mm ${docFormatConfig.marginLeft}mm`,
                 }}
               />
-              {docFormatConfig.includeSignature && (
+              {Boolean(docFormatConfig.signatureByTab?.[activeTab] ?? docFormatConfig.includeSignature) && (
                 <div
                   className="sipa-signature-preview"
                   style={{
