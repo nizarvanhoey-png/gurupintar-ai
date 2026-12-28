@@ -2477,6 +2477,7 @@ function SiPerangkatWorkspace() {
       tahunPelajaran,
       kaldikDaysPerWeek,
       kaldikCrossMonthMode,
+      bankSoalMateri,
       kaldikRegionLabel,
       kaldikEvents,
       savedAt: new Date().toLocaleString("id-ID", {
@@ -2783,6 +2784,9 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (proj.kaldikCrossMonthMode) setKaldikCrossMonthMode(proj.kaldikCrossMonthMode);
     if (proj.kaldikRegionLabel !== undefined) setKaldikRegionLabel(proj.kaldikRegionLabel);
     if (Array.isArray(proj.kaldikEvents)) setKaldikEvents(proj.kaldikEvents);
+    if (Array.isArray(proj.bankSoalMateri) && proj.bankSoalMateri.length > 0) {
+      setBankSoalMateri(proj.bankSoalMateri);
+    }
     if (proj.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(proj.kaldikAiConclusionHtml);
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
     if (proj.cp !== undefined) setCp(proj.cp);
@@ -3252,6 +3256,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
     setKaldikAiConclusionHtml("");
+    setBankSoalMateri(Array(10).fill(""));
     kaldikManualDirtyRef.current = false;
     setActiveTab("kaldik");
     setFeedbackRevisi("");
@@ -4668,121 +4673,6 @@ Struktur Wajib:
 6. ${sigBlock}`;
     }
 
-    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
-    const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
-    const specificSemester =
-      selectedEntry?.semester ||
-      (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
-    const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2800);
-    const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
-
-    let jenisInstruksi = "";
-    if (lkpdType === "ilustrasi3d") {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD GAMBAR ILUSTRASI 3D & VISUAL INTERAKTIF**
-- Wajib menyertakan **2 blok visual 3D** dengan format khusus berikut:
-  <div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
-    <!-- Sekaligus sertakan SVG Isometrik 3D kaya detail (menggunakan <defs><linearGradient> 3 sisi terang-sedang-gelap, balok/objek isometrik 3D berlapis) di dalam div ini sebagai tampilan vektor 3D tajam -->
-  </div>
-- Pastikan SVG di dalamnya benar-benar bergaya **Isometrik 3D** (punya sisi atas terang, sisi kiri sedang, sisi kanan gelap, bayangan bawah oval elips semi-transparan, serta sudut pandang perspektif 3D — BUKAN gambar garis datar 2D biasa).
-- Sediakan tabel pengamatan visual 3D, aktivitas melabeli bagian objek 3D, mencocokkan adegan 3D dengan konsep, serta ruang sketsa perspektif siswa.`;
-    } else if (lkpdType === "soal") {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD TULISAN SOAL & LATIHAN TERSTRUKTUR (MEMAHAMI – MENGAPLIKASIKAN – MEREFLEKSIKAN)**
-- Sajikan wacana/stimulus bacaan kontekstual yang menarik di awal lembar kerja.
-- Susun butir-butir soal latihan bertingkat dalam tabel kerja siswa yang rapi dan menyediakan ruang jawaban luas:
-  - Bagian A (Memahami): 5 soal identifikasi konsep / menjodohkan / melengkapi tabel konsep dasar.
-  - Bagian B (Mengaplikasikan): 4 soal analisis situasi nyata / studi kasus / pemecahan masalah.
-  - Bagian C (Merefleksikan): 2 pertanyaan refleksi pemahaman diri dan penerapan nilai karakter dalam kehidupan sehari-hari.`;
-    } else {
-      jenisInstruksi = `
-JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
-- Susun panduan projek kolaboratif yang operasional dan mudah dikerjakan siswa:
-  - Bagian A: Tantangan & Pertanyaan Mendasar Projek (konteks masalah nyata di sekolah/rumah).
-  - Bagian B: Tabel Perencanaan Projek (Nama Kelompok, Pembagian Tugas Anggota, Daftar Alat & Bahan, serta Linimasa Langkah Kerja Tahap demi Tahap).
-  - Bagian C: Lembar Pencatatan Hasil Pengamatan / Uji Coba Produk & Laporan Singkat.
-  - Bagian D: Lembar Refleksi Kelompok & Presentasi Karya.`;
-    }
-
-    return `${personaInstruksi}
-
-KONTEKS KETERHUBUNGAN PERANGKAT SEBELUMNYA (WAJIB SELARAS):
-- Tujuan Pembelajaran (TP) Acuan (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
-- Semester Spesifik dari TP yang Dipilih: ${specificSemester}
-- Tingkat Diferensiasi LKPD: ${levelLkpd}
-- Ringkasan Skenario RPM Sebelumnya (Jika Ada): ${rpmContext || "Selaraskan dengan pendekatan Pembelajaran Mendalam"}
-- Ringkasan Indikator KKTP Sebelumnya (Jika Ada): ${kktpContext || "Gunakan rubrik skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
-
-${jenisInstruksi}
-
-SUSUN DOKUMEN LENGKAP: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
-Struktur Wajib:
-1. Kop Lembar Kerja Siswa:
-   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${specificSemester} — TP ${tahunPelajaran})</small></h2>
-2. **Tabel Identitas Pengerjaan Siswa** (2 kolom, 7 baris baku):
-   <table>
-     <tbody>
-       <tr>
-         <th style="width:28%">Nama Lengkap / Kelompok</th>
-         <td style="width:72%">................................................................................</td>
-       </tr>
-       <tr>
-         <th>Kelas / Semester / No. Absen</th>
-         <td>${kelas} / ${specificSemester} / ....................</td>
-       </tr>
-       <tr>
-         <th>Hari / Tanggal</th>
-         <td>................................................................................</td>
-       </tr>
-       <tr>
-         <th>Mata Pelajaran</th>
-         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
-       </tr>
-       <tr>
-         <th>Topik / Materi Pokok</th>
-         <td>[Isi topik / materi pokok yang spesifik sesuai TP fokus]</td>
-       </tr>
-       <tr>
-         <th>Tujuan Pembelajaran</th>
-         <td>${toDirectKkoSentence(tpTarget)}</td>
-       </tr>
-       <tr>
-         <th>Petunjuk Belajar Siswa</th>
-         <td>[Tulis 3–4 poin petunjuk pengerjaan singkat yang ramah anak sesuai usia siswa]</td>
-       </tr>
-     </tbody>
-   </table>
-3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
-4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
-   - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
-   - Kunci jawaban lengkap / contoh produk yang diharapkan untuk semua nomor soal/aktivitas.
-   - Tabel Rubrik Penilaian Skala 4 yang selaras dengan KKTP (${levelLkpd}) beserta rumus perhitungan nilai akhir siswa.`;
-  }
-
-  function buildTemplatePrompt(tabId, commonCtx) {
-    const rawTemplate = schoolTemplates[tabId] || "";
-    const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
-    const effectiveEntries = getResolvedTpEntries();
-    const tpRef =
-      effectiveEntries.length > 0
-        ? formatTpEntriesForPrompt(effectiveEntries)
-        : summarizeHtmlText(supervisiDocs.tp || templateDocs.tp, 1800) || "Turunkan dari CP";
-
-    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
-    const specificSemesterNote =
-      (tabId === "rpm" || tabId === "lkpd") && selectedEntry
-        ? `\nTP Fokus Terpilih: ${selectedEntry.code} (${selectedEntry.semester}): ${selectedEntry.text}`
-        : "";
-
-    const extra3dInstruction =
-      tabId === "lkpd" && lkpdType === "ilustrasi3d"
-        ? `
-Tambahkan juga 2 blok ilustrasi 3D pada bagian aktivitas visual LKPD dengan format:
-<div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
-  ${buildFallbackIso3DSvg("Ilustrasi 3D")}
-</div>`
-        : "";
-
     if (tabId === "kisikisi") {
       const tpRef =
         effectiveEntries.length > 0
@@ -4897,6 +4787,121 @@ Setiap kartu soal harus dibungkus dalam tabel berbingkai rapi dengan style \`pag
 ${commonCtx}
 Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
     }
+
+    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
+    const tpTarget = selectedEntry?.text || "Tujuan Pembelajaran sesuai CP";
+    const specificSemester =
+      selectedEntry?.semester ||
+      (annual ? SEMESTER_GANJIL : normalizeSingleSemester(semester, SEMESTER_GANJIL));
+    const rpmContext = summarizeHtmlText(supervisiDocs.rpm || templateDocs.rpm, 2800);
+    const kktpContext = summarizeHtmlText(supervisiDocs.kktp || templateDocs.kktp, 1800);
+
+    let jenisInstruksi = "";
+    if (lkpdType === "ilustrasi3d") {
+      jenisInstruksi = `
+JENIS LKPD TERPILIH: **LKPD GAMBAR ILUSTRASI 3D & VISUAL INTERAKTIF**
+- Wajib menyertakan **2 blok visual 3D** dengan format khusus berikut:
+  <div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
+    <!-- Sekaligus sertakan SVG Isometrik 3D kaya detail (menggunakan <defs><linearGradient> 3 sisi terang-sedang-gelap, balok/objek isometrik 3D berlapis) di dalam div ini sebagai tampilan vektor 3D tajam -->
+  </div>
+- Pastikan SVG di dalamnya benar-benar bergaya **Isometrik 3D** (punya sisi atas terang, sisi kiri sedang, sisi kanan gelap, bayangan bawah oval elips semi-transparan, serta sudut pandang perspektif 3D — BUKAN gambar garis datar 2D biasa).
+- Sediakan tabel pengamatan visual 3D, aktivitas melabeli bagian objek 3D, mencocokkan adegan 3D dengan konsep, serta ruang sketsa perspektif siswa.`;
+    } else if (lkpdType === "soal") {
+      jenisInstruksi = `
+JENIS LKPD TERPILIH: **LKPD TULISAN SOAL & LATIHAN TERSTRUKTUR (MEMAHAMI – MENGAPLIKASIKAN – MEREFLEKSIKAN)**
+- Sajikan wacana/stimulus bacaan kontekstual yang menarik di awal lembar kerja.
+- Susun butir-butir soal latihan bertingkat dalam tabel kerja siswa yang rapi dan menyediakan ruang jawaban luas:
+  - Bagian A (Memahami): 5 soal identifikasi konsep / menjodohkan / melengkapi tabel konsep dasar.
+  - Bagian B (Mengaplikasikan): 4 soal analisis situasi nyata / studi kasus / pemecahan masalah.
+  - Bagian C (Merefleksikan): 2 pertanyaan refleksi pemahaman diri dan penerapan nilai karakter dalam kehidupan sehari-hari.`;
+    } else {
+      jenisInstruksi = `
+JENIS LKPD TERPILIH: **LKPD BERBASIS PROJEK (PROJECT-BASED LEARNING / PjBL)**
+- Susun panduan projek kolaboratif yang operasional dan mudah dikerjakan siswa:
+  - Bagian A: Tantangan & Pertanyaan Mendasar Projek (konteks masalah nyata di sekolah/rumah).
+  - Bagian B: Tabel Perencanaan Projek (Nama Kelompok, Pembagian Tugas Anggota, Daftar Alat & Bahan, serta Linimasa Langkah Kerja Tahap demi Tahap).
+  - Bagian C: Lembar Pencatatan Hasil Pengamatan / Uji Coba Produk & Laporan Singkat.
+  - Bagian D: Lembar Refleksi Kelompok & Presentasi Karya.`;
+    }
+
+    return `${personaInstruksi}
+
+KONTEKS KETERHUBUNGAN PERANGKAT SEBELUMNYA (WAJIB SELARAS):
+- Tujuan Pembelajaran (TP) Acuan (WAJIB DICANTUMKAN PERSIS SESUAI KALIMAT OPERASIONAL INI): ${toDirectKkoSentence(tpTarget)}
+- Semester Spesifik dari TP yang Dipilih: ${specificSemester}
+- Tingkat Diferensiasi LKPD: ${levelLkpd}
+- Ringkasan Skenario RPM Sebelumnya (Jika Ada): ${rpmContext || "Selaraskan dengan pendekatan Pembelajaran Mendalam"}
+- Ringkasan Indikator KKTP Sebelumnya (Jika Ada): ${kktpContext || "Gunakan rubrik skala 4 (Baru Berkembang, Layak, Cakap, Mahir)"}
+
+${jenisInstruksi}
+
+SUSUN DOKUMEN LENGKAP: **LEMBAR KERJA PESERTA DIDIK (LKPD) SIAP CETAK**
+Struktur Wajib:
+1. Kop Lembar Kerja Siswa:
+   <h2>LEMBAR KERJA PESERTA DIDIK (LKPD)<small>${namaSekolah || "Satuan Pendidikan"} — ${mataPelajaran || "Mata Pelajaran"} (${kelas} / ${specificSemester} — TP ${tahunPelajaran})</small></h2>
+2. **Tabel Identitas Pengerjaan Siswa** (2 kolom, 7 baris baku):
+   <table>
+     <tbody>
+       <tr>
+         <th style="width:28%">Nama Lengkap / Kelompok</th>
+         <td style="width:72%">................................................................................</td>
+       </tr>
+       <tr>
+         <th>Kelas / Semester / No. Absen</th>
+         <td>${kelas} / ${specificSemester} / ....................</td>
+       </tr>
+       <tr>
+         <th>Hari / Tanggal</th>
+         <td>................................................................................</td>
+       </tr>
+       <tr>
+         <th>Mata Pelajaran</th>
+         <td>${mataPelajaran.trim() || "Mata Pelajaran"}</td>
+       </tr>
+       <tr>
+         <th>Topik / Materi Pokok</th>
+         <td>[Isi topik / materi pokok yang spesifik sesuai TP fokus]</td>
+       </tr>
+       <tr>
+         <th>Tujuan Pembelajaran</th>
+         <td>${toDirectKkoSentence(tpTarget)}</td>
+       </tr>
+       <tr>
+         <th>Petunjuk Belajar Siswa</th>
+         <td>[Tulis 3–4 poin petunjuk pengerjaan singkat yang ramah anak sesuai usia siswa]</td>
+       </tr>
+     </tbody>
+   </table>
+3. **Isi Utama Aktivitas LKPD** sesuai jenis terpilih di atas, dibagi jelas mengikuti siklus **Tahap 1: Memahami**, **Tahap 2: Mengaplikasikan**, dan **Tahap 3: Merefleksikan**, lengkap dengan ruang/tabel jawaban siswa yang siap dicetak, serta **Kotak Penilaian Diri Siswa (*Self-Assessment*)** di akhir lembar siswa.
+4. **Halaman / Bagian Khusus Guru (Di Bagian Paling Bawah dengan Garis Pemisah)**:
+   - <h3>PEDOMAN PENSKORAN, KUNCI JAWABAN &amp; RUBRIK PENILAIAN LKPD (UNTUK GURU)</h3>
+   - Kunci jawaban lengkap / contoh produk yang diharapkan untuk semua nomor soal/aktivitas.
+   - Tabel Rubrik Penilaian Skala 4 yang selaras dengan KKTP (${levelLkpd}) beserta rumus perhitungan nilai akhir siswa.`;
+  }
+
+  function buildTemplatePrompt(tabId, commonCtx) {
+    const rawTemplate = schoolTemplates[tabId] || "";
+    const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
+    const effectiveEntries = getResolvedTpEntries();
+    const tpRef =
+      effectiveEntries.length > 0
+        ? formatTpEntriesForPrompt(effectiveEntries)
+        : summarizeHtmlText(supervisiDocs.tp || templateDocs.tp, 1800) || "Turunkan dari CP";
+
+    const selectedEntry = effectiveEntries[safeSelectedTpIndex] || effectiveEntries[0];
+    const specificSemesterNote =
+      (tabId === "rpm" || tabId === "lkpd") && selectedEntry
+        ? `\nTP Fokus Terpilih: ${selectedEntry.code} (${selectedEntry.semester}): ${selectedEntry.text}`
+        : "";
+
+    const extra3dInstruction =
+      tabId === "lkpd" && lkpdType === "ilustrasi3d"
+        ? `
+Tambahkan juga 2 blok ilustrasi 3D pada bagian aktivitas visual LKPD dengan format:
+<div class="lkpd-illustration-box" data-3d-prompt="Concrete English 3D educational scene description matching the lesson topic" data-3d-caption="Gambar 1: Judul Ilustrasi 3D">
+  ${buildFallbackIso3DSvg("Ilustrasi 3D")}
+</div>`
+        : "";
 
     const extraMateriInstruction =
       tabId === "materi"
@@ -5807,7 +5812,7 @@ ${rawTemplate.slice(0, 12000)}
               })}
             </div>
             <div className={`text-[11px] font-bold pb-2 ${darkChrome ? "text-indigo-200" : "text-indigo-900"}`}>
-              9 Dokumen Terintegrasi (Kaldik → TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi)
+              {DOC_TABS.length} Dokumen Terintegrasi (Kaldik → TP → ATP → Prota → Promes → KKTP → RPM → LKPD → Materi → Bank Soal → Kisi-Kisi → Kartu Soal)
             </div>
           </div>
 
@@ -6210,6 +6215,17 @@ ${rawTemplate.slice(0, 12000)}
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" />
                         Ambil Data dari Bank Soal
+                      </button>
+                    )}
+                    {(activeTab === "banksoal" || activeTab === "kartusoal") && (
+                      <button
+                        type="button"
+                        onClick={handleAmbilDariKisiKisi}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-2xs transition cursor-pointer"
+                        title="Ambil data dari menu Kisi-Kisi tanpa mengisi ulang"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        Ambil Data dari Kisi-Kisi
                       </button>
                     )}
                     <span className="text-[11px] font-semibold text-orange-700 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">
@@ -7942,7 +7958,7 @@ ${rawTemplate.slice(0, 12000)}
                   Pengaturan Kop Sekolah (Berlaku untuk Semua Dokumen)
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Otomatis tampil di editor, file Word (.docx), Paket Lengkap, dan hasil Cetak / PDF pada seluruh 9 tab dokumen.
+                  Otomatis tampil di editor, file Word (.docx), Paket Lengkap, dan hasil Cetak / PDF pada seluruh {DOC_TABS.length} tab dokumen.
                 </p>
               </div>
               <button
