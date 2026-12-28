@@ -272,6 +272,7 @@ const DOC_TABS = Object.freeze([
   { id: "banksoal", label: "Bank Soal", fullName: "Bank Soal, Kunci & Pedoman Penskoran", icon: ClipboardCheck },
   { id: "kisikisi", label: "Kisi-Kisi", fullName: "Kisi-Kisi Penulisan Soal", icon: FileSpreadsheet },
   { id: "kartusoal", label: "Kartu Soal", fullName: "Kartu Soal Resmi per Butir", icon: FileCheck2 },
+  { id: "ringkasan_materi", label: "Ringkasan Materi", fullName: "Ringkasan Materi dari Bank Soal", icon: FileText },
 ]);
 
 
@@ -288,6 +289,7 @@ const TAB_ACCENT_META = Object.freeze({
   kisikisi: { pill: "bg-orange-50 text-orange-800 border-orange-200", active: "bg-orange-600 text-white shadow-sm", dot: "bg-orange-500", bar: "border-t-orange-500" },
   banksoal: { pill: "bg-lime-50 text-lime-800 border-lime-200", active: "bg-lime-600 text-white shadow-sm", dot: "bg-lime-500", bar: "border-t-lime-500" },
   kartusoal: { pill: "bg-slate-100 text-slate-800 border-slate-300", active: "bg-slate-700 text-white shadow-sm", dot: "bg-slate-600", bar: "border-t-slate-600" },
+  ringkasan_materi: { pill: "bg-cyan-50 text-cyan-800 border-cyan-200", active: "bg-cyan-600 text-white shadow-sm", dot: "bg-cyan-500", bar: "border-t-cyan-500" },
 });
 
 const EMPTY_DOCS = () => ({
@@ -303,6 +305,7 @@ const EMPTY_DOCS = () => ({
   kisikisi: "",
   banksoal: "",
   kartusoal: "",
+  ringkasan_materi: "",
 });
 
 const EMPTY_TEMPLATES = () => ({
@@ -318,6 +321,7 @@ const EMPTY_TEMPLATES = () => ({
   kisikisi: "",
   banksoal: "",
   kartusoal: "",
+  ringkasan_materi: "",
 });
 
 function isAnnualSemester(sem) {
@@ -2039,6 +2043,7 @@ function SiPerangkatWorkspace() {
     banksoal: "supervisi",
     kisikisi: "supervisi",
     kartusoal: "supervisi",
+    ringkasan_materi: "supervisi",
   }));
   // === STATE FITUR BARU: KISI-KISI, BANK SOAL & KARTU SOAL ===
   const [asesmenJenis, setAsesmenJenis] = useState("Sumatif Tengah Semester (STS)");
@@ -2091,6 +2096,11 @@ function SiPerangkatWorkspace() {
       setSupervisiDocs(nextSupervisi);
       autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
       notify("success", "Data Bank Soal berhasil disalin ke tab Kartu Soal.");
+    } else if (activeTab === "ringkasan_materi") {
+      const nextSupervisi = { ...supervisiDocs, ringkasan_materi: bankHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Bank Soal berhasil disalin ke tab Ringkasan Materi.");
     }
   };
 
@@ -4760,6 +4770,32 @@ ${commonCtx}
 Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
     }
 
+    if (tabId === "ringkasan_materi") {
+      const bankRef = summarizeHtmlText(supervisiDocs.banksoal || templateDocs.banksoal, 6000);
+      const materiAcuanRef = (Array.isArray(bankSoalMateri) ? bankSoalMateri.filter(Boolean).join("; ") : "").trim();
+
+      return `${personaInstruksi}
+
+REFERENSI NASKAH BANK SOAL (UTAMA):
+${bankRef || "Belum ada naskah Bank Soal yang tersimpan. Gunakan Daftar Materi Acuan jika tersedia."}
+
+DAFTAR MATERI ACUAN BANK SOAL (PENDUKUNG):
+${materiAcuanRef || "Selaraskan dengan Tujuan Pembelajaran (TP) dan konteks mata pelajaran."}
+
+TUGAS ANDA:
+Susun **Ringkasan Materi Pembelajaran (Siap Cetak untuk Peserta Didik)** yang dirangkum langsung dari seluruh butir soal pada Bank Soal di atas.
+Struktur dokumen HTML wajib rapi, jelas, dan mudah dipelajari siswa:
+1. **Judul & Identitas Dokumen** (Mata Pelajaran, Kelas/Fase, Semester, Tahun Ajaran).
+2. **Peta Konsep / Gambaran Umum Materi** yang tercakup dalam soal.
+3. **Uraian Ringkas Materi per Topik/Indikator** — rangkum konsep kunci, definisi, fakta penting, rumus/kaidah, dan contoh relevan yang langsung menjawab/mendasari setiap butir soal di Bank Soal (tanpa menyalin kunci jawaban mentah secara langsung, melainkan menjelaskan *konsepnya* agar siswa bisa belajar).
+4. **Poin Penting / Ingat Kembali (Tips Belajar)** dalam bentuk daftar ringkas.
+5. **Istilah Penting (Glosarium Mini)** dari materi soal (jika relevan).
+
+Gunakan tabel, kotak sorotan (callout), dan poin-poin rapi agar nyaman dibaca dan dicetak.
+${commonCtx}
+Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
+    }
+
     if (tabId === "kartusoal") {
       const kisiRef = summarizeHtmlText(supervisiDocs.kisikisi || templateDocs.kisikisi, 3000);
       const bankRef = summarizeHtmlText(supervisiDocs.banksoal || templateDocs.banksoal, 3500);
@@ -6198,7 +6234,7 @@ ${rawTemplate.slice(0, 12000)}
               </div>
             )}
 
-            {(activeTab === "kisikisi" || activeTab === "banksoal" || activeTab === "kartusoal") && (
+            {(activeTab === "kisikisi" || activeTab === "banksoal" || activeTab === "kartusoal" || activeTab === "ringkasan_materi") && (
               <div className="bg-white border border-orange-200/90 rounded-xl p-3.5 space-y-3 shadow-2xs text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-orange-100 pb-2">
                   <div className="font-bold text-orange-950 flex items-center gap-1.5">
@@ -6217,7 +6253,7 @@ ${rawTemplate.slice(0, 12000)}
                         Ambil Data dari Bank Soal
                       </button>
                     )}
-                    {(activeTab === "banksoal" || activeTab === "kartusoal") && (
+                    {(activeTab === "banksoal" || activeTab === "kartusoal" || activeTab === "ringkasan_materi") && (
                       <button
                         type="button"
                         onClick={handleAmbilDariKisiKisi}
@@ -6657,6 +6693,8 @@ ${rawTemplate.slice(0, 12000)}
                     ? "1. Susun Naskah Bank Soal & Kunci"
                     : activeTab === "kartusoal"
                     ? "1. Susun Kartu Soal Resmi per Butir"
+                    : activeTab === "ringkasan_materi"
+                    ? "1. Susun Ringkasan Materi dari Bank Soal"
                     : "1. Susun Standar Pemerintah / Kemendikdasmen"}
                 </button>
 
