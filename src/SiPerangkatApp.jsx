@@ -1231,18 +1231,26 @@ async function convertSvgIllustrationsToPng(htmlString) {
   return doc.body.innerHTML;
 }
 
-async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
+async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName, formatCfg = {}) {
+  const fFamily = formatCfg.fontFamily || "'Times New Roman', Georgia, serif";
+  const fSize = Number(formatCfg.fontSize) || 11;
+  const fLine = Number(formatCfg.lineHeight) || 1.45;
+  const mmToTwip = (mm) => Math.max(300, Math.round((Number(mm) || 20) * 56.6929));
+  const mTop = mmToTwip(formatCfg.marginTop ?? 20);
+  const mBottom = mmToTwip(formatCfg.marginBottom ?? 20);
+  const mLeft = mmToTwip(formatCfg.marginLeft ?? 20);
+  const mRight = mmToTwip(formatCfg.marginRight ?? 20);
   const fullHtml = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
 <style>
-  body { font-family: "Times New Roman", Georgia, serif; font-size: 11pt; line-height: 1.45; color: #0f172a; }
+  body { font-family: ${fFamily}; font-size: ${fSize}pt; line-height: ${fLine}; color: #0f172a; }
   h2 { text-align: center; font-size: 14pt; text-transform: uppercase; color: #0f172a; border-bottom: 3px double #0f172a; padding-bottom: 8px; margin: 0 0 14px 0; }
   h2 small { display: block; font-size: 10pt; font-weight: 600; color: #475569; text-transform: none; margin-top: 3px; }
   h3 { font-size: 11.5pt; background: #eef2ff; color: #1e1b4b; border-left: 4px solid #312e81; padding: 5px 10px; margin: 16px 0 8px 0; text-transform: uppercase; }
   h4 { font-size: 11pt; color: #0f766e; margin: 12px 0 6px 0; font-weight: bold; }
-  p, li { font-size: 10.5pt; line-height: 1.5; }
+  p, li { font-size: ${Math.max(8.5, fSize - 0.5)}pt; line-height: ${fLine}; }
   table { border-collapse: collapse; width: 100%; margin: 8px 0 14px 0; font-size: 10pt; }
   th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; text-align: left; }
   th { background: #e2e8f0; color: #0f172a; font-weight: bold; }
@@ -1266,7 +1274,7 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName) {
     if (htmlDocx && typeof htmlDocx.asBlob === "function") {
       const docxBlob = htmlDocx.asBlob(fullHtml, {
         orientation: "portrait",
-        margins: { top: 900, right: 900, bottom: 900, left: 900 },
+        margins: { top: mTop, right: mRight, bottom: mBottom, left: mLeft },
       });
       const url = URL.createObjectURL(docxBlob);
       const link = document.createElement("a");
@@ -2145,6 +2153,50 @@ function SiPerangkatWorkspace() {
   // Pembaruan #3: Modal & Pengaturan Cetak Cover A4 dengan unggah logo sekolah
   const [showCoverModal, setShowCoverModal] = useState(false);
 
+  // PRIORITAS 1: Pengaturan Tipografi, Margin & Blok Tanda Tangan Otomatis
+  const [docFormatConfig, setDocFormatConfig] = useState(() => {
+    try {
+      const saved = safeLocalGet("siperangkat_doc_format");
+      if (saved) return { fontFamily: "'Times New Roman', Georgia, serif", fontSize: 11, lineHeight: 1.45, marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20, includeSignature: true, signatureDate: "", ...JSON.parse(saved) };
+    } catch {}
+    return {
+      fontFamily: "'Times New Roman', Georgia, serif",
+      fontSize: 11,
+      lineHeight: 1.45,
+      marginTop: 20,
+      marginBottom: 20,
+      marginLeft: 20,
+      marginRight: 20,
+      includeSignature: true,
+      signatureDate: "",
+    };
+  });
+
+  // PRIORITAS 2: Toggle Tingkat Keringkasan & Gaya Bahasa Materi (SD/SMP/SMA)
+  const [materiStyleConfig, setMateriStyleConfig] = useState(() => {
+    try {
+      const saved = safeLocalGet("siperangkat_materi_style");
+      if (saved) return { ringkas: "standar", jenjangGaya: "auto", ...JSON.parse(saved) };
+    } catch {}
+    return {
+      ringkas: "standar", // "ringkas" | "standar" | "lengkap"
+      jenjangGaya: "auto", // "auto" | "sd" | "smp" | "sma"
+    };
+  });
+
+  // Simpan otomatis konfigurasi tipografi & gaya materi
+  useEffect(() => {
+    try {
+      safeLocalSet("siperangkat_doc_format", JSON.stringify(docFormatConfig));
+    } catch {}
+  }, [docFormatConfig]);
+
+  useEffect(() => {
+    try {
+      safeLocalSet("siperangkat_materi_style", JSON.stringify(materiStyleConfig));
+    } catch {}
+  }, [materiStyleConfig]);
+
   // Pengaturan Kop Surat Sekolah (Global untuk semua dokumen)
   const [showKopModal, setShowKopModal] = useState(false);
   const [kopConfig, setKopConfig] = useState(() => {
@@ -2256,6 +2308,35 @@ function SiPerangkatWorkspace() {
       return [];
     }
   });
+
+  // PRIORITAS 3: Multi-Profil (Identitas + Kop + Format Dokumen)
+  const PROFILES_STORAGE_KEY = "siperangkat_profiles_v1";
+  const ACTIVE_PROFILE_KEY = "siperangkat_active_profile_id";
+  const [profiles, setProfiles] = useState(() => {
+    try {
+      const raw = safeLocalGet(PROFILES_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [activeProfileId, setActiveProfileId] = useState(
+    () => safeLocalGet(ACTIVE_PROFILE_KEY) || "default"
+  );
+  const [newProfileName, setNewProfileName] = useState("");
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState("");
+
+  useEffect(() => {
+    try {
+      safeLocalSet(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+    } catch {
+      // Abaikan jika kuota localStorage penuh
+    }
+  }, [profiles]);
+
+  useEffect(() => {
+    safeLocalSet(ACTIVE_PROFILE_KEY, activeProfileId);
+  }, [activeProfileId]);
   const [historyList, setHistoryList] = useState([]);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -2566,6 +2647,148 @@ function SiPerangkatWorkspace() {
     }
   }
 
+  // PRIORITAS 4: Sinkronisasi Langsung Kaldik -> Matriks Promes (1 Klik)
+  function handleSyncKaldikToPromes(scope = promesScope) {
+    const targetMonths =
+      scope === "sem2"
+        ? kaldikResult.months.filter((m) => m.semester === 2)
+        : scope === "both"
+        ? kaldikResult.months
+        : kaldikResult.months.filter((m) => m.semester === 1);
+
+    const jpPerWeek = kaldikResult.jpPerWeek || 4;
+
+    const monthHeaderCols = targetMonths
+      .map(
+        (m) =>
+          `<th colspan="${m.weeks.length}" style="text-align:center;font-size:9pt;">${escapeHtml(
+            m.monthName
+          )} ${m.year}<br/><small>(E:${m.effectiveWeeks} mgg | ${m.effectiveWeeks * jpPerWeek} JP)</small></th>`
+      )
+      .join("");
+
+    const weekSubHeaderCols = targetMonths
+      .flatMap((m) =>
+        m.weeks.map(
+          (w, i) =>
+            `<th style="text-align:center;font-size:8pt;background:${
+              w.status === "non_effective"
+                ? "#fee2e2"
+                : w.status === "effective"
+                ? "#ecfdf5"
+                : "#f1f5f9"
+            };">M${i + 1}<br/>${w.status === "non_effective" ? "T" : w.status === "effective" ? "E" : "-"}</th>`
+        )
+      )
+      .join("");
+
+    const scopedTps = activeTpEntries.filter((tp) => {
+      if (scope === "both") return true;
+      const isS2 = normalizeSingleSemester(tp.semester) === SEMESTER_GENAP;
+      return scope === "sem2" ? isS2 : !isS2;
+    });
+
+    const tpListToRender =
+      scopedTps.length > 0
+        ? scopedTps
+        : [{ code: "TP.1", text: "(Belum ada TP aktif — isi di tab TP terlebih dahulu)", semester }];
+
+    const totalEffectiveWeeks = targetMonths.reduce((s, m) => s + m.effectiveWeeks, 0);
+    const totalJpScope = totalEffectiveWeeks * jpPerWeek;
+
+    const effectiveWeekSlots = [];
+    targetMonths.forEach((m, mIdx) => {
+      m.weeks.forEach((w, wIdx) => {
+        effectiveWeekSlots.push({ mIdx, wIdx, isEffective: w.status === "effective" });
+      });
+    });
+
+    const onlyEffIndices = effectiveWeekSlots
+      .map((slot, idx) => (slot.isEffective ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    const slotsPerTp = Math.max(1, Math.floor(onlyEffIndices.length / tpListToRender.length));
+
+    const bodyRows = tpListToRender
+      .map((tp, tpIdx) => {
+        const start = tpIdx * slotsPerTp;
+        const end =
+          tpIdx === tpListToRender.length - 1 ? onlyEffIndices.length : start + slotsPerTp;
+        const assignedSet = new Set(onlyEffIndices.slice(start, end));
+        const tpJp = assignedSet.size * jpPerWeek;
+
+        const cells = effectiveWeekSlots
+          .map((slot, globalIdx) => {
+            if (!slot.isEffective) {
+              return `<td style="text-align:center;background:#fef2f2;color:#b91c1c;font-size:8pt;">✕</td>`;
+            }
+            if (assignedSet.has(globalIdx)) {
+              return `<td style="text-align:center;background:#dcfce7;color:#166534;font-weight:bold;font-size:8pt;">${jpPerWeek}</td>`;
+            }
+            return `<td style="text-align:center;font-size:8pt;"></td>`;
+          })
+          .join("");
+
+        return `<tr>
+          <td style="text-align:center;font-weight:bold;">${escapeHtml(tp.code || `TP.${tpIdx + 1}`)}</td>
+          <td>${escapeHtml(tp.text)}</td>
+          <td style="text-align:center;font-weight:bold;">${tpJp} JP</td>
+          ${cells}
+        </tr>`;
+      })
+      .join("");
+
+    const labelScope =
+      scope === "both"
+        ? "TAHUNAN (SEMESTER 1 & 2)"
+        : scope === "sem2"
+        ? "SEMESTER 2 (GENAP)"
+        : "SEMESTER 1 (GANJIL)";
+
+    const promesHtml = `
+      <h2>MATRIKS PROGRAM SEMESTER (PROMES) — ${labelScope}
+        <small>${escapeHtml(namaSekolah || "Satuan Pendidikan")} • ${escapeHtml(
+      mataPelajaran || "Mata Pelajaran"
+    )} (${escapeHtml(kelas)}) • TA ${escapeHtml(kaldikResult.tahunPelajaran)}</small>
+      </h2>
+      <p style="font-size:9.5pt;">
+        <strong>Sinkronisasi Kaldik:</strong> ${totalEffectiveWeeks} Minggu Efektif × ${jpPerWeek} JP/minggu = <strong>${totalJpScope} JP</strong>.
+        (Keterangan: <strong>E</strong> = Minggu Efektif, <strong>T / ✕</strong> = Libur / Tidak Efektif Penuh)
+      </p>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:58px;text-align:center;">Kode</th>
+            <th rowspan="2" style="min-width:180px;">Tujuan Pembelajaran (TP)</th>
+            <th rowspan="2" style="width:58px;text-align:center;">Alokasi</th>
+            ${monthHeaderCols}
+          </tr>
+          <tr>${weekSubHeaderCols}</tr>
+        </thead>
+        <tbody>
+          ${bodyRows}
+          <tr style="background:#eef2ff;font-weight:bold;">
+            <td colspan="2" style="text-align:right;">TOTAL ALOKASI JP EFEKTIF</td>
+            <td style="text-align:center;">${totalJpScope} JP</td>
+            <td colspan="${effectiveWeekSlots.length}" style="text-align:left;font-size:8.5pt;">
+              Tersinkronisasi otomatis dari Kalender Pendidikan (${kaldikResult.tahunPelajaran}).
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    `.trim();
+
+    const nextSupervisi = { ...supervisiDocs, promes: promesHtml };
+    setSupervisiDocs(nextSupervisi);
+    setActiveDocModeByTab((prev) => ({ ...prev, promes: "supervisi" }));
+    setActiveTab("promes");
+    autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+    notify(
+      "success",
+      `Matriks Promes ${labelScope} berhasil disinkronkan dari Kaldik (${totalEffectiveWeeks} mgg efektif / ${totalJpScope} JP).`
+    );
+  }
+
   async function handleGenerateKaldikAiAnalysis() {
     setIsGenerating(true);
     notify("info", "Mesin AI sedang menyimpulkan minggu efektif & merancang alokasi JP...");
@@ -2848,6 +3071,112 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (!window.confirm("Hapus pekerjaan tersimpan ini dari daftar?")) return;
     setLocalProjects((prev) => prev.filter((p) => p.id !== id));
     notify("info", "Pekerjaan tersimpan telah dihapus.");
+  }
+
+  // PRIORITAS 3: Fungsi Simpan, Muat, dan Hapus Multi-Profil
+  function buildProfilePayload(profileName) {
+    return {
+      id: `prof_${Date.now()}`,
+      name: (profileName || "").trim() || `${namaSekolah || "Sekolah"} — ${namaGuru || "Guru"}`,
+      updatedAt: new Date().toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      identitas: {
+        namaSekolah,
+        kotaSekolah,
+        namaGuru,
+        nipGuru,
+        namaKepsek,
+        nipKepsek,
+        tahunPelajaran,
+        fase,
+        kelas,
+        jpSemester1,
+        jpSemester2,
+        durasiPertemuan,
+      },
+      kopConfig,
+      docFormatConfig,
+      materiStyleConfig,
+    };
+  }
+
+  function handleSaveAsProfile() {
+    const label = (newProfileName || "").trim();
+    const payload = buildProfilePayload(label);
+    setProfiles((prev) => {
+      const existsIdx = prev.findIndex((p) => p.name.toLowerCase() === payload.name.toLowerCase());
+      if (existsIdx >= 0) {
+        const updated = [...prev];
+        updated[existsIdx] = { ...payload, id: prev[existsIdx].id };
+        return updated;
+      }
+      return [payload, ...prev].slice(0, 15);
+    });
+    setActiveProfileId(payload.id);
+    setNewProfileName("");
+    notify("success", `Profil "${payload.name}" berhasil disimpan ke browser.`);
+  }
+
+  function handleApplyProfile(profile) {
+    if (!profile) return;
+    const id = profile.identitas || {};
+    if (id.namaSekolah !== undefined) setNamaSekolah(id.namaSekolah);
+    if (id.kotaSekolah !== undefined) setKotaSekolah(id.kotaSekolah);
+    if (id.namaGuru !== undefined) setNamaGuru(id.namaGuru);
+    if (id.nipGuru !== undefined) setNipGuru(id.nipGuru);
+    if (id.namaKepsek !== undefined) setNamaKepsek(id.namaKepsek);
+    if (id.nipKepsek !== undefined) setNipKepsek(id.nipKepsek);
+    if (id.tahunPelajaran) setTahunPelajaran(id.tahunPelajaran);
+    if (id.fase) setFase(id.fase);
+    if (id.kelas) setKelas(id.kelas);
+    if (id.jpSemester1) setJpSemester1(id.jpSemester1);
+    if (id.jpSemester2) setJpSemester2(id.jpSemester2);
+    if (id.durasiPertemuan) setDurasiPertemuan(id.durasiPertemuan);
+
+    if (profile.kopConfig) setKopConfig(profile.kopConfig);
+    if (profile.docFormatConfig) setDocFormatConfig(profile.docFormatConfig);
+    if (profile.materiStyleConfig) setMateriStyleConfig(profile.materiStyleConfig);
+
+    setActiveProfileId(profile.id);
+    notify("success", `Profil "${profile.name}" aktif (Identitas + Kop + Format).`);
+  }
+
+  function handleDeleteProfile(id) {
+    setProfiles((prev) => prev.filter((p) => p.id !== id));
+    if (activeProfileId === id) setActiveProfileId("default");
+    notify("info", "Profil dihapus dari penyimpanan lokal.");
+  }
+
+  // PRIORITAS 4: Ekspor Cepat Konfigurasi & Materi Bank Soal ke JSON
+  function handleExportBankSoalConfig() {
+    const payload = {
+      mataPelajaran,
+      kelas,
+      semester,
+      asesmenJenis,
+      asesmenDurasi,
+      asesmenJumlahPG,
+      asesmenOpsiPG,
+      asesmenJumlahIsian,
+      asesmenJumlahUraian,
+      asesmenProporsiKognitif,
+      bankSoalMateri,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `BankSoal_${(mataPelajaran || "Mapel").replace(/[^a-zA-Z0-9_-]+/g, "_")}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+    notify("success", "Konfigurasi & materi Bank Soal berhasil diekspor ke JSON.");
   }
 
   useEffect(() => {
@@ -3901,8 +4230,58 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
 - Kolom Kanan: ${kotaText}, .................... ${sigYear}<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruName}</u></strong><br/>${guruNip}`;
   }
 
+  function buildSignatureHtml() {
+    if (!docFormatConfig.includeSignature) return "";
+    const kepsekName = namaKepsek.trim() || "......................................................";
+    const kepsekNip = nipKepsek.trim()
+      ? `NIP/NUPTK. ${nipKepsek.trim()}`
+      : "NIP/NUPTK. ........................................";
+    const guruName = namaGuru.trim() || "......................................................";
+    const guruNip = nipGuru.trim()
+      ? `NIP/NUPTK. ${nipGuru.trim()}`
+      : "NIP/NUPTK. ........................................";
+    const kotaText = kotaSekolah.trim() || "....................";
+    const sigYear = getSignatureYearLabel(tahunPelajaran);
+    const tglText = (docFormatConfig.signatureDate || "").trim() || `.................... ${sigYear}`;
+
+    return `<table class="sipa-signature-table" style="width:100%;border:none;border-collapse:collapse;margin-top:28px;font-size:${docFormatConfig.fontSize}pt;line-height:${docFormatConfig.lineHeight};">
+  <tbody>
+    <tr>
+      <td style="width:50%;border:none;padding:4px 8px;vertical-align:top;text-align:center;">
+        Mengetahui,<br/>Kepala ${namaSekolah || "Satuan Pendidikan"}
+        <br/><br/><br/><br/>
+        <strong><u>${kepsekName}</u></strong><br/>
+        ${kepsekNip}
+      </td>
+      <td style="width:50%;border:none;padding:4px 8px;vertical-align:top;text-align:center;">
+        ${kotaText}, ${tglText}<br/>Guru Mata Pelajaran
+        <br/><br/><br/><br/>
+        <strong><u>${guruName}</u></strong><br/>
+        ${guruNip}
+      </td>
+    </tr>
+  </tbody>
+</table>`;
+  }
+
+  function buildMateriStyleInstruction() {
+    const ringkasMap = {
+      ringkas: "RINGKAS & PADAT: Gunakan poin-poin inti, kalimat singkat, langsung ke substansi tanpa penjelasan bertele-tele.",
+      standar: "STANDAR PROPORSIONAL: Sajikan penjelasan yang jelas, terstruktur, dan seimbang untuk keperluan administrasi sekolah.",
+      lengkap: "LENGKAP & MENDALAM: Uraikan secara komprehensif dengan contoh konkret, langkah rinci, dan catatan guru yang detail.",
+    };
+    const gayaMap = {
+      auto: "Sesuaikan gaya bahasa secara otomatis dengan jenjang dan fase kelas yang dipilih.",
+      sd: "GAYA BAHASA SD: Ramah anak, konkret, sederhana, kalimat pendek, mudah dipahami siswa Sekolah Dasar.",
+      smp: "GAYA BAHASA SMP: Komunikatif, kontekstual, mendorong nalar kritis dan eksplorasi remaja.",
+      sma: "GAYA BAHASA SMA/SMK: Akademis, analitis, sistematis, dan menggunakan istilah keilmuan yang tepat.",
+    };
+    return `\nINSTRUKSI GAYA & KERINGKASAN MATERI:\n- Tingkat Keringkasan: ${ringkasMap[materiStyleConfig.ringkas] || ringkasMap.standar}\n- Gaya Bahasa Jenjang: ${gayaMap[materiStyleConfig.jenjangGaya] || gayaMap.auto}\n`;
+  }
+
   function buildSupervisiPrompt(tabId, commonCtx) {
     const isStudentDoc = tabId === "lkpd";
+    const styleGuide = buildMateriStyleInstruction();
     const annual = isAnnualSemester(semester);
     const alokasiDisplay = getActiveAlokasiDisplay();
     const activeLevelsDetail = LEVEL_KOGNITIF_LIST.filter((item) =>
@@ -4916,6 +5295,7 @@ Struktur Wajib:
   }
 
   function buildTemplatePrompt(tabId, commonCtx) {
+    const styleGuide = buildMateriStyleInstruction();
     const rawTemplate = schoolTemplates[tabId] || "";
     const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
     const effectiveEntries = getResolvedTpEntries();
@@ -5185,12 +5565,15 @@ ${rawTemplate.slice(0, 12000)}
 
     notify("info", "Menyiapkan file Word (.docx)...");
     const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
-    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + rawHtml);
+    const hasSigAlready = rawHtml.includes("sipa-signature-table");
+    const sigHtml = !hasSigAlready ? buildSignatureHtml() : "";
+    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + rawHtml + sigHtml);
     const modeSuffix =
       currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
     const savedName = await exportHtmlToRealDocxOrFallback(
       preparedHtml,
-      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`
+      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`,
+      docFormatConfig
     );
     notify("success", `File Word (${savedName}) berhasil diunduh!`);
   }
@@ -6143,9 +6526,19 @@ ${rawTemplate.slice(0, 12000)}
 
             {activeTab === "promes" && (
               <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2 text-xs text-slate-700 shadow-2xs">
-                <div>
-                  <span className="font-bold text-indigo-950">Program Semester (Promes): </span>
-                  Pilih cakupan semester Promes yang ingin disusun (menggunakan alokasi <strong>{jpSemester1}</strong> untuk Semester 1 dan <strong>{jpSemester2}</strong> untuk Semester 2):
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-bold text-indigo-950">Program Semester (Promes): </span>
+                    Pilih cakupan semester Promes yang ingin disusun (menggunakan alokasi <strong>{jpSemester1}</strong> untuk Semester 1 dan <strong>{jpSemester2}</strong> untuk Semester 2):
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSyncKaldikToPromes(promesScope)}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-2xs shrink-0"
+                    title="Bangun matriks minggu efektif & distribusi JP di Promes langsung dari data Kaldik"
+                  >
+                    Sinkronkan Langsung dari Kaldik
+                  </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
@@ -7004,13 +7397,116 @@ ${rawTemplate.slice(0, 12000)}
                 />
               )}
 
+              {/* PRIORITAS 1 & 2: Toolbar Tipografi, Margin, Tanda Tangan & Gaya Materi */}
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 print:hidden">
+                <span className="font-semibold text-slate-800 mr-1">Format Dokumen:</span>
+                {lastAutoSavedAt && (
+                  <span className="ml-auto order-last text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    Tersimpan otomatis {lastAutoSavedAt}
+                  </span>
+                )}
+                <select
+                  value={docFormatConfig.fontFamily}
+                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, fontFamily: e.target.value }))}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  title="Jenis Huruf (Font)"
+                >
+                  <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
+                  <option value="Arial, Helvetica, sans-serif">Arial</option>
+                  <option value="Calibri, 'Segoe UI', sans-serif">Calibri</option>
+                  <option value="Georgia, serif">Georgia</option>
+                </select>
+                <select
+                  value={docFormatConfig.fontSize}
+                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, fontSize: Number(e.target.value) }))}
+                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                  title="Ukuran Huruf (pt)"
+                >
+                  {[9.5, 10, 10.5, 11, 11.5, 12].map((sz) => (
+                    <option key={sz} value={sz}>{sz} pt</option>
+                  ))}
+                </select>
+                <select
+                  value={docFormatConfig.lineHeight}
+                  onChange={(e) => setDocFormatConfig((p) => ({ ...p, lineHeight: Number(e.target.value) }))}
+                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                  title="Spasi Baris (Line Spacing)"
+                >
+                  {[1.15, 1.3, 1.45, 1.5, 1.65, 1.8].map((lh) => (
+                    <option key={lh} value={lh}>Spasi {lh}</option>
+                  ))}
+                </select>
+                <select
+                  value={`${docFormatConfig.marginTop}`}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setDocFormatConfig((p) => ({ ...p, marginTop: m, marginBottom: m, marginLeft: m, marginRight: m }));
+                  }}
+                  className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                  title="Preset Margin Kertas"
+                >
+                  <option value="12.7">Margin Rapat (1.27 cm)</option>
+                  <option value="20">Margin Normal (2 cm)</option>
+                  <option value="25.4">Margin Lebar (2.54 cm)</option>
+                </select>
+                <label className="inline-flex items-center gap-1 cursor-pointer select-none ml-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(docFormatConfig.includeSignature)}
+                    onChange={(e) => setDocFormatConfig((p) => ({ ...p, includeSignature: e.target.checked }))}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Tanda Tangan Otomatis</span>
+                </label>
+
+                <span className="mx-1 h-4 w-px bg-slate-300" />
+                <span className="font-semibold text-slate-800">Gaya Materi:</span>
+                <select
+                  value={materiStyleConfig.ringkas}
+                  onChange={(e) => setMateriStyleConfig((p) => ({ ...p, ringkas: e.target.value }))}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  title="Tingkat Keringkasan Konten AI"
+                >
+                  <option value="ringkas">Ringkas & Padat</option>
+                  <option value="standar">Standar Proporsional</option>
+                  <option value="lengkap">Lengkap & Mendalam</option>
+                </select>
+                <select
+                  value={materiStyleConfig.jenjangGaya}
+                  onChange={(e) => setMateriStyleConfig((p) => ({ ...p, jenjangGaya: e.target.value }))}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                  title="Gaya Bahasa Berdasarkan Jenjang"
+                >
+                  <option value="auto">Bahasa: Otomatis</option>
+                  <option value="sd">Bahasa: SD</option>
+                  <option value="smp">Bahasa: SMP</option>
+                  <option value="sma">Bahasa: SMA/SMK</option>
+                </select>
+              </div>
+
               <div
                 ref={editorRef}
                 contentEditable
                 suppressContentEditableWarning
                 onBlur={handleEditorBlur}
                 className="doc-paper focus:outline-none min-h-[540px]"
+                style={{
+                  fontFamily: docFormatConfig.fontFamily,
+                  fontSize: `${docFormatConfig.fontSize}pt`,
+                  lineHeight: docFormatConfig.lineHeight,
+                  padding: `${docFormatConfig.marginTop}mm ${docFormatConfig.marginRight}mm ${docFormatConfig.marginBottom}mm ${docFormatConfig.marginLeft}mm`,
+                }}
               />
+              {docFormatConfig.includeSignature && (
+                <div
+                  className="sipa-signature-preview"
+                  style={{
+                    fontFamily: docFormatConfig.fontFamily,
+                    padding: `0 ${docFormatConfig.marginRight}mm ${docFormatConfig.marginBottom}mm ${docFormatConfig.marginLeft}mm`,
+                  }}
+                  dangerouslySetInnerHTML={{ __html: buildSignatureHtml() }}
+                />
+              )}
             </div>
           </div>
         </main>
@@ -7127,6 +7623,58 @@ ${rawTemplate.slice(0, 12000)}
 
             <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="space-y-4">
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold text-indigo-950">
+                      Multi-Profil (Identitas + Kop + Format)
+                    </span>
+                    <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
+                      {profiles.length} Profil
+                    </span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newProfileName}
+                      onChange={(e) => setNewProfileName(e.target.value)}
+                      placeholder="Nama profil (mis: SDN 1 Kelas 4)"
+                      className="flex-1 px-2.5 py-1.5 text-xs border border-indigo-300 rounded-lg bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveAsProfile}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white shrink-0"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                  {profiles.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {profiles.map((prof) => (
+                        <div
+                          key={prof.id}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] ${
+                            activeProfileId === prof.id
+                              ? "bg-indigo-700 text-white border-indigo-700 font-bold"
+                              : "bg-white text-slate-700 border-slate-300"
+                          }`}
+                        >
+                          <button type="button" onClick={() => handleApplyProfile(prof)}>
+                            {prof.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProfile(prof.id)}
+                            title="Hapus profil"
+                            className="opacity-75 hover:opacity-100 font-bold pl-1"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <section className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-indigo-950 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-indigo-600" />
