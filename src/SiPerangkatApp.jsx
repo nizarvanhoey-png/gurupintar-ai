@@ -1912,14 +1912,6 @@ function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
       <tbody>${eventRows}</tbody>
     </table>
     ${aiConclusionHtml ? `<h3>D. Kesimpulan &amp; Rancangan Pembelajaran (Analisis AI)</h3><div>${aiConclusionHtml}</div>` : ""}
-    <table style="margin-top:20px;">
-      <tbody>
-        <tr>
-          <td style="width:50%;border:none;">Mengetahui,<br/>Kepala ${sekolahSafe}<br/><br/><br/><br/><strong><u>${kepsekSafe}</u></strong><br/>${nipKepsekSafe}</td>
-          <td style="width:50%;border:none;">${kotaSafe}, .................... ${sigYear}<br/>Guru Mata Pelajaran<br/><br/><br/><br/><strong><u>${guruSafe}</u></strong><br/>${nipGuruSafe}</td>
-        </tr>
-      </tbody>
-    </table>
   `.trim();
 }
 
