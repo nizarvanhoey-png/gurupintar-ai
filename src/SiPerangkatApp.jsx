@@ -521,15 +521,16 @@ const LOCKED_DOC_FORMAT = Object.freeze({
   marginRight: 20,  // 2 cm
 });
 
-const STUDENT_DOC_TABS = new Set(["lkpd", "materi", "banksoal", "ringkasan_materi"]);
+const STUDENT_DOC_TABS = new Set(["lkpd", "materi", "soal", "bank_soal", "ringkasan"]);
 
-function buildDocumentTitleBlockHtml(titleText, namaSekolah = "", tahunPelajaran = "") {
+function buildDocumentTitleBlockHtml(titleText, kopEnabled, namaSekolah = "", tahunPelajaran = "") {
   const cleanTitle = escapeHtml((titleText || "PERANGKAT PEMBELAJARAN").toUpperCase().trim());
   const cleanSchool = escapeHtml((namaSekolah || "SATUAN PENDIDIKAN").toUpperCase().trim());
   const cleanYear = escapeHtml(
     tahunPelajaran ? `TAHUN PELAJARAN ${tahunPelajaran.toUpperCase().trim()}` : ""
   );
-  const lines = [cleanTitle, cleanSchool];
+  const lines = [cleanTitle];
+  if (!kopEnabled) lines.push(cleanSchool);
   if (cleanYear) lines.push(cleanYear);
 
   return `<div class="sipa-auto-title-block" style="text-align:center;font-family:Calibri,Arial,sans-serif;font-weight:700;font-size:13pt;line-height:1.1;margin:0 0 12pt 0;padding:0;text-transform:uppercase;color:#0f172a;">
@@ -542,6 +543,84 @@ ${lines
 </div>`;
 }
 
+function buildKopSuratHtml(kopConfig, fallbackSchoolName = "") {
+  if (!kopConfig || !kopConfig.enabled) return "";
+
+  // Mode 2: Upload Kop Manual (gambar penuh 16.5 cm lebar cetak A4)
+  if (
+    kopConfig.mode === "manual" &&
+    typeof kopConfig.manualImage === "string" &&
+    kopConfig.manualImage.startsWith("data:image/")
+  ) {
+    return `<div class="kop-surat-block kop-surat-manual" style="margin:0 0 10pt 0;padding:0;text-align:center;border:none;">
+  <img src="${kopConfig.manualImage}" alt="Kop Surat Sekolah" style="width:16.5cm;max-width:100%;height:auto;display:block;margin:0 auto;" />
+</div>`.trim();
+  }
+
+  // Mode 1: Otomatis (Teks + Logo)
+  const line1 = escapeHtml((kopConfig.line1 || "").trim());
+  const line2 = escapeHtml((kopConfig.line2 || "").trim());
+  const line3 = escapeHtml((kopConfig.line3 || fallbackSchoolName || "SATUAN PENDIDIKAN").trim());
+  const line4 = escapeHtml((kopConfig.line4 || "").trim());
+  const align = kopConfig.align === "left" ? "left" : "center";
+  const fontFamily = kopConfig.fontFamily || "'Times New Roman', Georgia, serif";
+  const baseSize = Math.min(20, Math.max(8, Number(kopConfig.fontSize) || 12));
+  const sizeInstansi = (baseSize - 0.5).toFixed(1);
+  const sizeSekolah = (baseSize + 2).toFixed(1);
+  const sizeAlamat = Math.max(8, baseSize - 2.5).toFixed(1);
+  const borderStyle =
+    kopConfig.borderStyle === "single"
+      ? "2.5px solid #0f172a"
+      : kopConfig.borderStyle === "none"
+      ? "none"
+      : "4px double #0f172a";
+
+  const safeLogoLeft =
+    typeof kopConfig.logoLeft === "string" && kopConfig.logoLeft.startsWith("data:image/")
+      ? kopConfig.logoLeft
+      : "";
+  const safeLogoRight =
+    typeof kopConfig.logoRight === "string" && kopConfig.logoRight.startsWith("data:image/")
+      ? kopConfig.logoRight
+      : "";
+
+  const logoLeftHtml = safeLogoLeft
+    ? `<img src="${safeLogoLeft}" alt="Logo Kiri" width="68" height="68" style="width:68px;height:68px;max-width:68px;max-height:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    : "";
+  const logoRightHtml = safeLogoRight
+    ? `<img src="${safeLogoRight}" alt="Logo Kanan" width="68" height="68" style="width:68px;height:68px;max-width:68px;max-height:68px;object-fit:contain;display:block;margin:0 auto;" />`
+    : "";
+
+  const leftColWidth = safeLogoLeft ? "78px" : "0px";
+  const rightColWidth = safeLogoRight ? "78px" : "0px";
+
+  return `
+<div class="kop-surat-block" style="margin-bottom:14px;padding-bottom:8px;border-bottom:${borderStyle};">
+  <table style="width:100%;border-collapse:collapse;border:none;margin:0;table-layout:fixed;">
+    <tbody>
+      <tr>
+        ${
+          safeLogoLeft
+            ? `<td width="78" style="width:${leftColWidth};border:none;padding:2px 6px 2px 0;vertical-align:middle;text-align:center;">${logoLeftHtml}</td>`
+            : ""
+        }
+        <td style="border:none;padding:2px 6px;vertical-align:middle;text-align:${align};line-height:1.25;font-family:${fontFamily};">
+          ${line1 ? `<div style="font-size:${sizeInstansi}pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line1}</div>` : ""}
+          ${line2 ? `<div style="font-size:${sizeInstansi}pt;font-weight:700;text-transform:uppercase;color:#0f172a;">${line2}</div>` : ""}
+          <div style="font-size:${sizeSekolah}pt;font-weight:800;text-transform:uppercase;color:#0f172a;letter-spacing:0.4px;">${line3}</div>
+          ${line4 ? `<div style="font-size:${sizeAlamat}pt;color:#334155;margin-top:2px;">${line4}</div>` : ""}
+        </td>
+        ${
+          safeLogoRight
+            ? `<td width="78" style="width:${rightColWidth};border:none;padding:2px 0 2px 6px;vertical-align:middle;text-align:center;">${logoRightHtml}</td>`
+            : ""
+        }
+      </tr>
+    </tbody>
+  </table>
+</div>
+`.trim();
+}
 
 function parseManualTpEntries(rawText, currentSemester = SEMESTER_GANJIL) {
   if (!rawText || !rawText.trim()) return [];
@@ -1232,6 +1311,9 @@ async function exportHtmlToRealDocxOrFallback(preparedHtml, fileBaseName, _forma
   ul, ol { margin: 2pt 0 4pt 0; padding-left: 18pt; }
   .sipa-auto-title-block { text-align: center; font-family: ${fFamily}; font-weight: bold; text-transform: uppercase; margin: 0 0 12pt 0; }
   .sipa-auto-title-block div { margin: 0; padding: 0; line-height: 1.1; }
+  .kop-surat-block table, .kop-surat-block th, .kop-surat-block td { border: none !important; padding: 2px 4px; background: transparent !important; }
+  .kop-surat-block img { width: 68px; height: 68px; }
+  .kop-surat-manual img { width: 16.5cm !important; max-width: 100% !important; height: auto !important; }
   .lkpd-illustration-box { text-align: center; border: 1.5px solid #93c5fd; background: #f8fafc; padding: 10px; margin: 10px 0; }
   .lkpd-illustration-box img { max-width: 100%; height: auto; }
   .lkpd-img-caption { font-size: 10pt; font-weight: bold; color: #1e3a8a; margin-top: 6px; }
@@ -1710,28 +1792,53 @@ function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
     `).join("")
     : `<tr><td colspan="4" style="text-align:center;">Belum ada kegiatan khusus yang diinput.</td></tr>`;
 
-  const monthGrids = kaldik.months.map((m) => {
+  // PRIORITAS 3: Struktur <table> 3 kolom untuk grid 12 bulan agar rapi di Word (.docx/.doc) & A4
+  const monthCards = kaldik.months.map((m) => {
     const wRows = m.weeks.map((w) => {
       const cells = w.days.map((d) => {
         const bg = d.events[0] ? (KALDIK_CATEGORY_META[d.events[0].category]?.hex || "#f1f5f9") : (d.inMonth ? "#ffffff" : "#f8fafc");
-        return `<td style="border:1px solid #cbd5e1;padding:2px;text-align:center;font-size:9px;background:${bg};color:${d.inMonth ? "#0f172a" : "#94a3b8"};">${d.day}</td>`;
+        return `<td style="border:1px solid #cbd5e1;padding:2px;text-align:center;font-size:8px;background:${bg};color:${d.inMonth ? "#0f172a" : "#94a3b8"};">${d.day}</td>`;
       }).join("");
       const tag = w.status === "non_effective" ? `<strong style="color:#b91c1c;">T</strong>` : w.status === "effective" ? `<strong style="color:#047857;">E</strong>` : "-";
-      return `<tr>${cells}<td style="border:1px solid #cbd5e1;padding:2px;text-align:center;font-size:9px;">${tag}</td></tr>`;
+      return `<tr>${cells}<td style="border:1px solid #cbd5e1;padding:2px;text-align:center;font-size:8px;">${tag}</td></tr>`;
     }).join("");
     return `
-      <div style="border:1px solid #94a3b8;border-radius:6px;padding:6px;margin-bottom:6px;break-inside:avoid;">
-        <div style="font-size:10px;font-weight:bold;margin-bottom:4px;display:flex;justify-content:space-between;">
-          <span>${escapeHtml(m.monthName)} ${m.year} (Sem ${m.semester})</span>
-          <span>E:${m.effectiveWeeks} | T:${m.nonEffectiveWeeks}</span>
-        </div>
-        <table style="width:100%;border-collapse:collapse;">
-          <thead><tr style="background:#f1f5f9;font-size:8.5px;"><th>Sn</th><th>Sl</th><th>Rb</th><th>Km</th><th>Jm</th><th>Sb</th><th>Mg</th><th>St</th></tr></thead>
-          <tbody>${wRows}</tbody>
-        </table>
-      </div>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #94a3b8;">
+        <thead>
+          <tr style="background:#e2e8f0;font-size:9px;">
+            <th colspan="8" style="padding:3px 4px;text-align:left;border:1px solid #94a3b8;">
+              ${escapeHtml(m.monthName)} ${m.year} (S${m.semester}) &nbsp;|&nbsp; E:${m.effectiveWeeks} T:${m.nonEffectiveWeeks}
+            </th>
+          </tr>
+          <tr style="background:#f1f5f9;font-size:8px;">
+            <th style="border:1px solid #cbd5e1;padding:1px;">Sn</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Sl</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Rb</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Km</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Jm</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Sb</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">Mg</th>
+            <th style="border:1px solid #cbd5e1;padding:1px;">St</th>
+          </tr>
+        </thead>
+        <tbody>${wRows}</tbody>
+      </table>
     `;
-  }).join("");
+  });
+
+  const monthGridRows = [];
+  for (let i = 0; i < monthCards.length; i += 3) {
+    const c1 = monthCards[i] || "";
+    const c2 = monthCards[i + 1] || "";
+    const c3 = monthCards[i + 2] || "";
+    monthGridRows.push(`
+      <tr>
+        <td style="width:33.33%;vertical-align:top;padding:3px;border:none;">${c1}</td>
+        <td style="width:33.33%;vertical-align:top;padding:3px;border:none;">${c2}</td>
+        <td style="width:33.33%;vertical-align:top;padding:3px;border:none;">${c3}</td>
+      </tr>
+    `);
+  }
 
   return `
     <h2>KALENDER PENDIDIKAN (KALDIK) &amp; PERHITUNGAN ALOKASI JP<small>${sekolahSafe} — Tahun Pelajaran ${escapeHtml(kaldik.tahunPelajaran)}</small></h2>
@@ -1794,7 +1901,7 @@ function buildKaldikDocumentHtml(kaldik, events, info, aiConclusionHtml = "") {
         .join("")}
       | <strong>Aturan lintas-bulan:</strong> ${escapeHtml(kaldik.crossMonthMode || "majority")} | <strong>Total minggu parsial:</strong> ${kaldik.annual.partialWeeks || 0} minggu (${kaldik.annual.partialMarkedDays} hari ditandai)
     </p>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">${monthGrids}</div>
+    <table style="width:100%;table-layout:fixed;border-collapse:collapse;border:none;"><tbody>${monthGridRows.join("")}</tbody></table>
     <h3>C. Daftar Rentang Tanggal Kegiatan / Hari Penting Sekolah</h3>
     <table>
       <thead><tr><th style="width:40px;text-align:center;">No</th><th>Nama Kegiatan</th><th>Rentang Tanggal</th><th>Kategori</th></tr></thead>
@@ -2024,6 +2131,7 @@ function SiPerangkatWorkspace() {
     }
   }, [bankSoalMateri]);
 
+  // PRIORITAS 1E: Sinkronisasi editorRef <-> supervisiDocs/templateDocs di copyReferenceToActiveTab
   const copyReferenceToActiveTab = (sourceTabId, sourceLabel, allowedTargetTabs) => {
     if (!allowedTargetTabs.includes(activeTab)) return;
     const sourceHtml =
@@ -2042,7 +2150,11 @@ function SiPerangkatWorkspace() {
       ringkasan_materi: "Ringkasan Materi",
     };
     const targetLabel = targetLabels[activeTab] || activeTab;
-    const existingTargetHtml = (supervisiDocs && supervisiDocs[activeTab]) || "";
+    const activeMode = activeDocModeByTab?.[activeTab] || "supervisi";
+    const existingTargetHtml =
+      activeMode === "template"
+        ? (templateDocs && templateDocs[activeTab]) || ""
+        : (supervisiDocs && supervisiDocs[activeTab]) || "";
     const referenceBlock = `<div class="sipa-ref-block" style="margin-top:16px;padding:10px 12px;border-left:4px solid #0f766e;background:#f8fafc;"><p style="margin:0 0 8px 0;font-weight:bold;color:#0f766e;">Referensi dari ${sourceLabel}</p>${sourceHtml}</div>`;
 
     let nextHtml = referenceBlock;
@@ -2060,9 +2172,17 @@ function SiPerangkatWorkspace() {
       }
     }
 
-    const nextSupervisi = { ...supervisiDocs, [activeTab]: nextHtml };
-    setSupervisiDocs(nextSupervisi);
-    autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+    if (activeMode === "template") {
+      const nextTemplate = { ...templateDocs, [activeTab]: nextHtml };
+      setTemplateDocs(nextTemplate);
+      if (editorRef.current) editorRef.current.innerHTML = nextHtml;
+      autoSaveCurrentProjectToLocal(supervisiDocs, nextTemplate);
+    } else {
+      const nextSupervisi = { ...supervisiDocs, [activeTab]: nextHtml };
+      setSupervisiDocs(nextSupervisi);
+      if (editorRef.current) editorRef.current.innerHTML = nextHtml;
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+    }
     notify("success", `Data ${sourceLabel} berhasil ${modeLabel} ${targetLabel}.`);
   };
 
@@ -2144,6 +2264,25 @@ function SiPerangkatWorkspace() {
     } catch {}
   }, [materiStyleConfig]);
 
+  // Pengaturan Kop Surat Sekolah (Modular & Tahan Error)
+  const [showKopModal, setShowKopModal] = useState(false);
+  const [kopConfig, setKopConfig] = useState(() => {
+    try {
+      const saved = safeLocalGet("siperangkat_kop_config");
+      if (saved) return { ...DEFAULT_KOP_CONFIG, ...JSON.parse(saved) };
+    } catch {
+      // Fallback aman jika JSON rusak
+    }
+    return DEFAULT_KOP_CONFIG;
+  });
+
+  useEffect(() => {
+    try {
+      safeLocalSet("siperangkat_kop_config", JSON.stringify(kopConfig));
+    } catch {
+      // Abaikan jika kuota localStorage penuh
+    }
+  }, [kopConfig]);
   const [showSetupModal, setShowSetupModal] = useState(() => {
     try {
       const saved =
@@ -2195,7 +2334,7 @@ function SiPerangkatWorkspace() {
     }
   });
 
-  // PRIORITAS 3: Multi-Profil (Identitas + Format Dokumen)
+  // PRIORITAS 3: Multi-Profil (Identitas + Kop + Format Dokumen)
   const PROFILES_STORAGE_KEY = "siperangkat_profiles_v1";
   const ACTIVE_PROFILE_KEY = "siperangkat_active_profile_id";
   const [profiles, setProfiles] = useState(() => {
@@ -2485,18 +2624,24 @@ function SiPerangkatWorkspace() {
     notify("success", `Kaldik Global (${g.tahunPelajaran || tahunPelajaran}) berhasil dimuat ulang!`);
   }
 
+  // PRIORITAS 2: Debounce pemanggilan buildKaldikDocumentHtml & hanya update jika HTML berubah
   useEffect(() => {
     if (!kaldikResult) return;
     if (activeTab !== "kaldik" && !supervisiDocs.kaldik) return;
     // Jangan menimpa otomatis jika guru sudah mengedit manual dokumen Kaldik di editor
     if (kaldikManualDirtyRef.current && supervisiDocs.kaldik) return;
-    const kaldikDocHtml = buildKaldikDocumentHtml(
-      kaldikResult,
-      kaldikEvents,
-      { namaSekolah, kotaSekolah, mataPelajaran, fase, kelas, namaGuru, nipGuru, namaKepsek, nipKepsek },
-      kaldikAiConclusionHtml
-    );
-    setSupervisiDocs((prev) => (prev.kaldik === kaldikDocHtml ? prev : { ...prev, kaldik: kaldikDocHtml }));
+    const timer = setTimeout(() => {
+      const kaldikDocHtml = buildKaldikDocumentHtml(
+        kaldikResult,
+        kaldikEvents,
+        { namaSekolah, kotaSekolah, mataPelajaran, fase, kelas, namaGuru, nipGuru, namaKepsek, nipKepsek },
+        kaldikAiConclusionHtml
+      );
+      setSupervisiDocs((prev) =>
+        prev.kaldik === kaldikDocHtml ? prev : { ...prev, kaldik: kaldikDocHtml }
+      );
+    }, 250);
+    return () => clearTimeout(timer);
   }, [
     kaldikResult,
     kaldikEvents,
@@ -2511,7 +2656,6 @@ function SiPerangkatWorkspace() {
     namaKepsek,
     nipKepsek,
     activeTab,
-    supervisiDocs.kaldik,
   ]);
 
   function handleApplyKaldikToJp(silent = false) {
@@ -2853,7 +2997,17 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       lkpdType,
       levelLkpd,
       modeGambar3d,
-      bankSoalMateri: Array.isArray(bankSoalMateri) ? [...bankSoalMateri] : [],
+      // State Asesmen (Kisi-Kisi, Bank Soal, Kartu Soal, Ringkasan Materi)
+      asesmenJenis,
+      asesmenDurasi,
+      asesmenJumlahPG,
+      asesmenOpsiPG,
+      asesmenJumlahIsian,
+      asesmenJumlahUraian,
+      asesmenIncludeKunci,
+      asesmenProporsiKognitif,
+      asesmenTanggal,
+      bankSoalMateri: Array.isArray(bankSoalMateri) ? [...bankSoalMateri] : Array(10).fill(""),
     };
   }
 
@@ -2909,8 +3063,19 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (proj.kaldikCrossMonthMode) setKaldikCrossMonthMode(proj.kaldikCrossMonthMode);
     if (proj.kaldikRegionLabel !== undefined) setKaldikRegionLabel(proj.kaldikRegionLabel);
     if (Array.isArray(proj.kaldikEvents)) setKaldikEvents(proj.kaldikEvents);
+    if (proj.asesmenJenis !== undefined) setAsesmenJenis(proj.asesmenJenis);
+    if (proj.asesmenDurasi !== undefined) setAsesmenDurasi(proj.asesmenDurasi);
+    if (proj.asesmenJumlahPG !== undefined) setAsesmenJumlahPG(proj.asesmenJumlahPG);
+    if (proj.asesmenOpsiPG !== undefined) setAsesmenOpsiPG(proj.asesmenOpsiPG);
+    if (proj.asesmenJumlahIsian !== undefined) setAsesmenJumlahIsian(proj.asesmenJumlahIsian);
+    if (proj.asesmenJumlahUraian !== undefined) setAsesmenJumlahUraian(proj.asesmenJumlahUraian);
+    if (proj.asesmenIncludeKunci !== undefined) setAsesmenIncludeKunci(proj.asesmenIncludeKunci);
+    if (proj.asesmenProporsiKognitif !== undefined) setAsesmenProporsiKognitif(proj.asesmenProporsiKognitif);
+    if (proj.asesmenTanggal !== undefined) setAsesmenTanggal(proj.asesmenTanggal);
     if (Array.isArray(proj.bankSoalMateri) && proj.bankSoalMateri.length > 0) {
       setBankSoalMateri(proj.bankSoalMateri);
+    } else {
+      setBankSoalMateri(Array(10).fill(""));
     }
     if (proj.kaldikAiConclusionHtml !== undefined) setKaldikAiConclusionHtml(proj.kaldikAiConclusionHtml);
     if (proj.mataPelajaran !== undefined) setMataPelajaran(proj.mataPelajaran);
@@ -2991,6 +3156,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         jpSemester2,
         durasiPertemuan,
       },
+      kopConfig,
       docFormatConfig,
       materiStyleConfig,
     };
@@ -3029,11 +3195,12 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     if (id.jpSemester2) setJpSemester2(id.jpSemester2);
     if (id.durasiPertemuan) setDurasiPertemuan(id.durasiPertemuan);
 
+    if (profile.kopConfig) setKopConfig(profile.kopConfig);
     if (profile.docFormatConfig) setDocFormatConfig(profile.docFormatConfig);
     if (profile.materiStyleConfig) setMateriStyleConfig(profile.materiStyleConfig);
 
     setActiveProfileId(profile.id);
-    notify("success", `Profil "${profile.name}" aktif (Identitas + Format).`);
+    notify("success", `Profil "${profile.name}" aktif (Identitas + Kop + Format).`);
   }
 
   function handleDeleteProfile(id) {
@@ -3200,6 +3367,18 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         if (parsed.templateFileNames) {
           setTemplateFileNames({ ...EMPTY_TEMPLATES(), ...parsed.templateFileNames });
         }
+        if (parsed.asesmenJenis !== undefined) setAsesmenJenis(parsed.asesmenJenis);
+        if (parsed.asesmenDurasi !== undefined) setAsesmenDurasi(parsed.asesmenDurasi);
+        if (parsed.asesmenJumlahPG !== undefined) setAsesmenJumlahPG(parsed.asesmenJumlahPG);
+        if (parsed.asesmenOpsiPG !== undefined) setAsesmenOpsiPG(parsed.asesmenOpsiPG);
+        if (parsed.asesmenJumlahIsian !== undefined) setAsesmenJumlahIsian(parsed.asesmenJumlahIsian);
+        if (parsed.asesmenJumlahUraian !== undefined) setAsesmenJumlahUraian(parsed.asesmenJumlahUraian);
+        if (parsed.asesmenIncludeKunci !== undefined) setAsesmenIncludeKunci(parsed.asesmenIncludeKunci);
+        if (parsed.asesmenProporsiKognitif !== undefined) setAsesmenProporsiKognitif(parsed.asesmenProporsiKognitif);
+        if (parsed.asesmenTanggal !== undefined) setAsesmenTanggal(parsed.asesmenTanggal);
+        if (Array.isArray(parsed.bankSoalMateri) && parsed.bankSoalMateri.length > 0) {
+          setBankSoalMateri(parsed.bankSoalMateri);
+        }
 
         const restoredSem = parsed.semester || SEMESTER_GANJIL;
         const restoredSupervisiTp = parsed.supervisiDocs?.tp || "";
@@ -3311,6 +3490,16 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
           lkpdType,
           levelLkpd,
           modeGambar3d,
+          asesmenJenis,
+          asesmenDurasi,
+          asesmenJumlahPG,
+          asesmenOpsiPG,
+          asesmenJumlahIsian,
+          asesmenJumlahUraian,
+          asesmenIncludeKunci,
+          asesmenProporsiKognitif,
+          asesmenTanggal,
+          bankSoalMateri: Array.isArray(bankSoalMateri) ? [...bankSoalMateri] : Array(10).fill(""),
         })
       );
       } catch {
@@ -3377,6 +3566,16 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     lkpdType,
     levelLkpd,
     modeGambar3d,
+    asesmenJenis,
+    asesmenDurasi,
+    asesmenJumlahPG,
+    asesmenOpsiPG,
+    asesmenJumlahIsian,
+    asesmenJumlahUraian,
+    asesmenIncludeKunci,
+    asesmenProporsiKognitif,
+    asesmenTanggal,
+    bankSoalMateri,
   ]);
 
   useEffect(() => {
@@ -3484,6 +3683,15 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     setSupervisiDocs(EMPTY_DOCS());
     setTemplateDocs(EMPTY_DOCS());
     setKaldikAiConclusionHtml("");
+    setAsesmenJenis("Sumatif Tengah Semester (STS)");
+    setAsesmenDurasi("90 Menit");
+    setAsesmenJumlahPG(15);
+    setAsesmenOpsiPG(4);
+    setAsesmenJumlahIsian(5);
+    setAsesmenJumlahUraian(5);
+    setAsesmenIncludeKunci(true);
+    setAsesmenProporsiKognitif("30% LOTS / 40% MOTS / 30% HOTS");
+    setAsesmenTanggal("");
     setBankSoalMateri(Array(10).fill(""));
     kaldikManualDirtyRef.current = false;
     setActiveTab("kaldik");
@@ -4137,16 +4345,16 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
   <tbody>
     <tr>
       <td style="width:50%;border:none;padding:4px 8px;vertical-align:top;text-align:center;">
-        Mengetahui,<br/>Kepala ${escapeHtml(namaSekolah || "Satuan Pendidikan")}
+        Mengetahui,<br/>Kepala ${namaSekolah || "Satuan Pendidikan"}
         <br/><br/><br/><br/>
-        <strong><u>${escapeHtml(kepsekName)}</u></strong><br/>
-        ${escapeHtml(kepsekNip)}
+        <strong><u>${kepsekName}</u></strong><br/>
+        ${kepsekNip}
       </td>
       <td style="width:50%;border:none;padding:4px 8px;vertical-align:top;text-align:center;">
-        ${escapeHtml(kotaText)}, ${escapeHtml(tglText)}<br/>Guru Mata Pelajaran
+        ${kotaText}, ${tglText}<br/>Guru Mata Pelajaran
         <br/><br/><br/><br/>
-        <strong><u>${escapeHtml(guruName)}</u></strong><br/>
-        ${escapeHtml(guruNip)}
+        <strong><u>${guruName}</u></strong><br/>
+        ${guruNip}
       </td>
     </tr>
   </tbody>
@@ -4173,9 +4381,9 @@ BLOK LEMBAR PENGESAHAN WAJIB (Sajikan dalam tabel 2 kolom tanpa garis tepi tebal
 - JANGAN membuat judul dokumen utama di awal (seperti "MODUL AJAR", "PROGRAM SEMESTER", "TAHUN PELAJARAN", atau nama sekolah di atas) karena Judul Otomatis dibuat oleh aplikasi.
 - JANGAN membuat blok tanda tangan, tempat/tanggal, "Mengetahui,", "Kepala Sekolah", "Guru Mata Pelajaran", NIP/NUPTK, maupun nama pejabat di akhir dokumen karena Blok Tanda Tangan dibuat terpisah oleh aplikasi.
 - Langsung mulai dari isi utama dokumen (tabel identitas / bagian A / konten inti).`;
+    commonCtx = `${commonCtx}\n\n${antiDupRule}`;
     const isStudentDoc = tabId === "lkpd";
     const styleGuide = buildMateriStyleInstruction();
-    commonCtx = `${commonCtx}\n\n${antiDupRule}\n\n${styleGuide}`;
     const annual = isAnnualSemester(semester);
     const alokasiDisplay = getActiveAlokasiDisplay();
     const activeLevelsDetail = LEVEL_KOGNITIF_LIST.filter((item) =>
@@ -5184,8 +5392,8 @@ Struktur Wajib:
 - JANGAN membuat judul dokumen utama di awal (seperti "MODUL AJAR", "PROGRAM SEMESTER", "TAHUN PELAJARAN", atau nama sekolah di atas) karena Judul Otomatis dibuat oleh aplikasi.
 - JANGAN membuat blok tanda tangan, tempat/tanggal, "Mengetahui,", "Kepala Sekolah", "Guru Mata Pelajaran", NIP/NUPTK, maupun nama pejabat di akhir dokumen karena Blok Tanda Tangan dibuat terpisah oleh aplikasi.
 - Langsung mulai dari isi utama dokumen (tabel identitas / bagian A / konten inti).`;
+    commonCtx = `${commonCtx}\n\n${antiDupRule}`;
     const styleGuide = buildMateriStyleInstruction();
-    commonCtx = `${commonCtx}\n\n${antiDupRule}\n\n${styleGuide}`;
     const rawTemplate = schoolTemplates[tabId] || "";
     const fileLabel = templateFileNames[tabId] || `Templat_${tabId.toUpperCase()}`;
     const effectiveEntries = getResolvedTpEntries();
@@ -5474,8 +5682,10 @@ ${rawTemplate.slice(0, 12000)}
 
   function buildUnifiedExportHtml(tabId, rawHtml) {
     const activeTabObj = DOC_TABS.find((t) => t.id === tabId);
+    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
     const titleHtml = buildDocumentTitleBlockHtml(
       activeTabObj?.label || String(tabId || "").toUpperCase(),
+      Boolean(kopConfig?.enabled),
       namaSekolah,
       tahunPelajaran
     );
@@ -5484,9 +5694,9 @@ ${rawTemplate.slice(0, 12000)}
       .replace(/^\s*<h[12][^>]*>[\s\S]*?<\/h[12]>\s*/i, "");
     const hasSigAlready =
       /sipa-signature-table/i.test(cleanedRawHtml) ||
-      /mengetahui,[\s\S]{0,60}kepala/i.test(cleanedRawHtml);
+      /mengetahui,\s*kepala\s*sekolah/i.test(cleanedRawHtml);
     const sigHtml = !hasSigAlready ? buildSignatureHtml(tabId) : "";
-    return titleHtml + cleanedRawHtml + sigHtml;
+    return kopHtml + titleHtml + cleanedRawHtml + sigHtml;
   }
 
   async function handleDownloadBundleWord() {
@@ -5555,6 +5765,7 @@ ${rawTemplate.slice(0, 12000)}
             tr { page-break-inside: avoid; }
             th, td { border: 1px solid #334155; padding: 6px 8px; vertical-align: top; }
             th { background: #e2e8f0; }
+            .kop-surat-block table, .kop-surat-block td { border: none !important; }
             .lkpd-illustration-box { border: 1px solid #93c5fd; padding: 10px; text-align: center; margin: 10px 0; }
             .lkpd-illustration-box img { max-width: 90%; max-height: 320px; }
             @media print { @page { margin: 1.5cm; } }
@@ -6087,6 +6298,27 @@ ${rawTemplate.slice(0, 12000)}
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => setShowKopModal(true)}
+                className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition border ${
+                  darkChrome
+                    ? "bg-slate-800/70 text-slate-200 border-slate-700/70 hover:bg-slate-800 hover:border-slate-600"
+                    : "bg-white/90 text-slate-700 border-slate-200/80 hover:bg-slate-100 hover:border-slate-300"
+                }`}
+                title="Atur kop surat sekolah (logo kiri/kanan, instansi, alamat & garis pembatas) untuk semua dokumen"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Kop Sekolah</span>
+                </span>
+                {kopConfig.enabled && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0 bg-emerald-500"
+                    title="Kop Sekolah aktif"
+                  />
+                )}
+              </button>
             </nav>
           </aside>
         )}
@@ -7281,6 +7513,17 @@ ${rawTemplate.slice(0, 12000)}
                 </div>
               )}
 
+              {kopConfig.enabled && (
+                <div
+                  onClick={() => setShowKopModal(true)}
+                  title="Klik untuk mengedit pengaturan Kop Sekolah"
+                  className="cursor-pointer hover:opacity-85 transition"
+                  dangerouslySetInnerHTML={{
+                    __html: buildKopSuratHtml(kopConfig, namaSekolah),
+                  }}
+                />
+              )}
+
               {/* Toolbar Ringkas: Standar Format Terkunci (Calibri 11pt, A4), Tanda Tangan & Gaya Materi */}
               <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 print:hidden">
                 <span className="inline-flex items-center gap-1 rounded bg-slate-200/80 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700" title="Standar otomatis editor & ekspor Word (.docx)">
@@ -7476,7 +7719,7 @@ ${rawTemplate.slice(0, 12000)}
                 <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-extrabold text-indigo-950">
-                      Multi-Profil (Identitas + Format)
+                      Multi-Profil (Identitas + Kop + Format)
                     </span>
                     <span className="text-[10px] font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
                       {profiles.length} Profil
@@ -8379,6 +8622,17 @@ ${rawTemplate.slice(0, 12000)}
         </div>
       )}
 
+      {/* === MODAL PENGATURAN KOP SEKOLAH (MODULAR) === */}
+      <KopSekolahModal
+        isOpen={showKopModal}
+        onClose={() => setShowKopModal(false)}
+        kopConfig={kopConfig}
+        onSave={setKopConfig}
+        namaSekolah={namaSekolah}
+        darkChrome={darkChrome}
+        notify={notify}
+      />
+
       {/* === MODAL API KEY === */}
       {showKeyModal && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
@@ -8668,6 +8922,351 @@ ${rawTemplate.slice(0, 12000)}
 }
 
 
+// ============================================================================
+// MODUL KOP SEKOLAH MODULAR (Ringkas, Kompresi Otomatis & Live Preview)
+// ============================================================================
+const DEFAULT_KOP_CONFIG = {
+  enabled: false,
+  mode: "auto",
+  manualImage: "",
+  line1: "PEMERINTAH KABUPATEN / KOTA",
+  line2: "DINAS PENDIDIKAN",
+  line3: "",
+  line4: "Alamat: Jl. Pendidikan No. 1 • Telp. (021) 000000 • Email: sekolah@sch.id",
+  borderStyle: "double",
+  align: "center",
+  fontFamily: "'Times New Roman', Georgia, serif",
+  fontSize: "12",
+  logoLeft: "",
+  logoRight: "",
+};
+
+const compressKopLogoToDataUrl = (file, maxSize = 220) =>
+  new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      return reject(new Error("File harus berupa gambar (PNG/JPG/WEBP)."));
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      return reject(new Error("Ukuran file logo maksimal 3 MB."));
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Gambar tidak valid."));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxSize || height > maxSize) {
+          const ratio = Math.min(maxSize / width, maxSize / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/png", 0.85));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+function KopSekolahModal({
+  isOpen,
+  onClose,
+  kopConfig,
+  onSave,
+  namaSekolah = "",
+  darkChrome = false,
+  notify,
+}) {
+  const [draft, setDraft] = useState({ ...DEFAULT_KOP_CONFIG, ...(kopConfig || {}) });
+  const [errorMsg, setErrorMsg] = useState("");
+  const leftInputRef = useRef(null);
+  const rightInputRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDraft({ ...DEFAULT_KOP_CONFIG, ...(kopConfig || {}) });
+      setErrorMsg("");
+    }
+  }, [isOpen, kopConfig]);
+
+  if (!isOpen) return null;
+
+  const handleUpload = async (side, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setErrorMsg("");
+      const dataUrl = await compressKopLogoToDataUrl(file, 220);
+      setDraft((prev) => ({
+        ...prev,
+        [side === "left" ? "logoLeft" : "logoRight"]: dataUrl,
+      }));
+      if (notify) {
+        notify("success", `Logo ${side === "left" ? "kiri" : "kanan"} kop surat berhasil dikompresi & dipasang.`);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || "Gagal memproses logo.");
+    }
+    e.target.value = "";
+  };
+
+  const handleSaveAndClose = () => {
+    try {
+      safeLocalSet("siperangkat_kop_config", JSON.stringify(draft));
+      onSave(draft);
+      onClose();
+      if (notify) notify("success", "Pengaturan Kop Sekolah tersimpan.");
+    } catch {
+      setErrorMsg("Penyimpanan penuh. Coba hapus salah satu logo atau gunakan gambar lebih kecil.");
+    }
+  };
+
+  return (
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+    >
+      <div
+        className={`rounded-2xl max-w-3xl w-full p-5 shadow-2xl border max-h-[92vh] overflow-y-auto space-y-4 transition-colors ${
+          darkChrome
+            ? "sipa-setup-modal-dark bg-slate-900 border-slate-700 text-slate-100"
+            : "bg-white border-slate-200 text-slate-900"
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div>
+            <h2 className="text-sm font-extrabold">
+              Pengaturan Kop Sekolah (Modular &amp; Ringan)
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Logo otomatis dikompresi (maks. 220px) agar kuota localStorage tetap lega.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+            aria-label="Tutup"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div className="rounded-lg border border-rose-400 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between bg-indigo-50/70 border border-indigo-200 rounded-xl p-3">
+          <div>
+            <div className="text-xs font-extrabold text-indigo-950">
+              Aktifkan Kop Surat di Semua Dokumen
+            </div>
+            <div className="text-[11px] text-slate-600">
+              Otomatis disisipkan pada editor, ekspor Word (.docx), dan cetak Cover A4.
+            </div>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.enabled)}
+              onChange={(e) => setDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:bg-emerald-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full" />
+          </label>
+        </div>
+
+        {/* Live Preview */}
+        <div className="bg-slate-100 border border-slate-300 rounded-xl p-4 space-y-2">
+          <div className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+            Pratinjau Langsung Kop Surat
+          </div>
+          <div
+            className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs text-black"
+            dangerouslySetInnerHTML={{
+              __html: buildKopSuratHtml({ ...draft, enabled: true }, namaSekolah),
+            }}
+          />
+        </div>
+
+        {/* Form Input Baris Kop & Logo */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <div>
+              <label className="block text-[11px] font-bold mb-1">Baris 1 (Instansi Atas)</label>
+              <input
+                type="text"
+                value={draft.line1 || ""}
+                onChange={(e) => setDraft((prev) => ({ ...prev, line1: e.target.value }))}
+                placeholder="PEMERINTAH KABUPATEN TANGERANG"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold mb-1">Baris 2 (Dinas / Yayasan)</label>
+              <input
+                type="text"
+                value={draft.line2 || ""}
+                onChange={(e) => setDraft((prev) => ({ ...prev, line2: e.target.value }))}
+                placeholder="DINAS PENDIDIKAN"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold mb-1">
+                Baris 3 (Nama Sekolah — kosongkan untuk ikut Identitas)
+              </label>
+              <input
+                type="text"
+                value={draft.line3 || ""}
+                onChange={(e) => setDraft((prev) => ({ ...prev, line3: e.target.value }))}
+                placeholder={namaSekolah || "SD NEGERI 1 CONTOH"}
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold mb-1">
+                Baris 4 (Alamat, Telepon, Email, Website)
+              </label>
+              <textarea
+                rows={2}
+                value={draft.line4 || ""}
+                onChange={(e) => setDraft((prev) => ({ ...prev, line4: e.target.value }))}
+                placeholder="Alamat lengkap, telepon, email, kode pos..."
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Gaya Garis Bawah</label>
+                <select
+                  value={draft.borderStyle || "double"}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, borderStyle: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+                >
+                  <option value="double">Garis Ganda Resmi</option>
+                  <option value="single">Garis Tunggal Tebal</option>
+                  <option value="none">Tanpa Garis</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">Perataan Teks</label>
+                <select
+                  value={draft.align || "center"}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, align: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-900"
+                >
+                  <option value="center">Tengah (Center)</option>
+                  <option value="left">Kiri (Left)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5 text-center text-slate-800">
+                <div className="text-[11px] font-bold">Logo Kiri</div>
+                <div className="h-14 flex items-center justify-center">
+                  {draft.logoLeft ? (
+                    <img src={draft.logoLeft} alt="Logo Kiri" className="max-h-14 max-w-14 object-contain" />
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Kosong</span>
+                  )}
+                </div>
+                <input
+                  ref={leftInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => handleUpload("left", e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => leftInputRef.current?.click()}
+                  className="w-full px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-700 hover:bg-indigo-800 text-white"
+                >
+                  Unggah
+                </button>
+                {draft.logoLeft && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, logoLeft: "" }))}
+                    className="text-[10px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5 text-center text-slate-800">
+                <div className="text-[11px] font-bold">Logo Kanan</div>
+                <div className="h-14 flex items-center justify-center">
+                  {draft.logoRight ? (
+                    <img src={draft.logoRight} alt="Logo Kanan" className="max-h-14 max-w-14 object-contain" />
+                  ) : (
+                    <span className="text-[10px] text-slate-400">Kosong</span>
+                  )}
+                </div>
+                <input
+                  ref={rightInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => handleUpload("right", e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => rightInputRef.current?.click()}
+                  className="w-full px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-700 hover:bg-indigo-800 text-white"
+                >
+                  Unggah
+                </button>
+                {draft.logoRight && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, logoRight: "" }))}
+                    className="text-[10px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveAndClose}
+            className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+          >
+            <Check className="w-4 h-4" />
+            Simpan &amp; Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   return (
