@@ -2186,6 +2186,11 @@ function SiPerangkatWorkspace() {
       setSupervisiDocs(nextSupervisi);
       autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
       notify("success", "Data Kisi-Kisi berhasil disalin ke tab Kartu Soal.");
+    } else if (activeTab === "ringkasan_materi") {
+      const nextSupervisi = { ...supervisiDocs, ringkasan_materi: kisiHtml };
+      setSupervisiDocs(nextSupervisi);
+      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Ringkasan Materi.");
     }
   };
 
@@ -2630,7 +2635,6 @@ function SiPerangkatWorkspace() {
       tahunPelajaran,
       kaldikDaysPerWeek,
       kaldikCrossMonthMode,
-      bankSoalMateri,
       kaldikRegionLabel,
       kaldikEvents,
       savedAt: new Date().toLocaleString("id-ID", {
@@ -6722,7 +6726,7 @@ ${rawTemplate.slice(0, 12000)}
                     Konfigurasi Asesmen (Kisi-Kisi, Bank Soal &amp; Kartu Soal)
                   </div>
                   <div className="flex items-center gap-2">
-                    {(activeTab === "kisikisi" || activeTab === "kartusoal") && (
+                    {(activeTab === "kisikisi" || activeTab === "kartusoal" || activeTab === "ringkasan_materi") && (
                       <button
                         type="button"
                         onClick={handleAmbilDariBankSoal}
