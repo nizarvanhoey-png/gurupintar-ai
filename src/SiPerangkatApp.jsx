@@ -4392,7 +4392,7 @@ ${gayaBahasaInstruksi}
 ${commonCtx}
 `.trim();
 
-    const sigBlock = buildSignatureBlock();
+    const sigBlock = ""; // Dikosongkan agar tidak duplikat dengan blok tanda tangan otomatis aplikasi
     const effectiveEntries = getResolvedTpEntries();
 
     if (tabId === "tp") {
@@ -4499,8 +4499,7 @@ Struktur Wajib:
    Cantumkan dasar regulasi Kurikulum Merdeka Kemendikdasmen & Keputusan Kepala BSKAP tentang CP, lalu sajikan tabel 3 kolom (Elemen CP | Deskripsi Capaian Pembelajaran | Kompetensi Inti & Konten Esensial).
 ${matriksSectionInstruksi}
 5. <h3>C. Matriks Integrasi Prinsip Pembelajaran Mendalam</h3>:
-   Jabarkan seluruh ${targetCount} TP dalam tabel 3 kolom (Kode TP | Penerapan Prinsip Berkesadaran &amp; Bermakna | Penerapan Prinsip Menggembirakan).
-6. ${sigBlock}`;
+   Jabarkan seluruh ${targetCount} TP dalam tabel 3 kolom (Kode TP | Penerapan Prinsip Berkesadaran &amp; Bermakna | Penerapan Prinsip Menggembirakan).`;
     }
 
     if (tabId === "atp") {
@@ -4578,8 +4577,7 @@ Struktur Wajib:
    - Materi Pokok & Konteks Kehidupan Nyata
    - Alur Pengalaman Belajar Deep Learning (1. Memahami, 2. Mengaplikasikan, 3. Merefleksikan)
    - Rencana Asesmen (Awal, Formatif, Sumatif) & Dimensi Profil Lulusan
-   - Alokasi Waktu (JP)${annualAtpRule}
-5. ${sigBlock}`;
+   - Alokasi Waktu (JP)${annualAtpRule}`;
     }
 
     if (tabId === "prota") {
@@ -4694,8 +4692,7 @@ Struktur Wajib:
    - Ruang Lingkup Materi / Pokok Bahasan
    - Alokasi Waktu (JP)
    - Keterangan / Perkiraan Bulan Pelaksanaan
-   ${distribusiInstruction}
-5. ${sigBlock}`;
+   ${distribusiInstruction}`;
     }
 
     if (tabId === "promes") {
@@ -4788,8 +4785,7 @@ Struktur Wajib:
    Gunakan ANGKA, RINCIAN BULAN, & KEGIATAN Semester 2 PERSIS dari inputan Kaldik berikut:
    ${buildKaldikSummaryForPrompt(kaldikResult, kaldikEvents, "sem2")}
    - Sub-tabel II.A: Rincian Minggu Efektif & Alokasi Waktu (Januari–Juni) beserta baris <strong>Total Minggu Efektif & Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong>${parseInt(String(jpSemester2).replace(/\D/g, ""), 10) !== kaldikResult.sem2.jp ? ` — gunakan target aktif <strong>${escapeHtml(jpSemester2)}</strong> secara konsisten (catatan: kalkulasi Kaldik saat ini ${kaldikResult.sem2.jp} JP)` : ""}.
-   - Sub-tabel II.B: Matriks Sebaran Program Semester 2 (Januari–Juni) yang memetakan SELURUH TP Semester 2 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAT/UKK, Cadangan/Pengayaan, serta baris <strong>Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong> dan <strong>Rekapitulasi Total JP Setahun</strong>.
-5. ${sigBlock}`;
+   - Sub-tabel II.B: Matriks Sebaran Program Semester 2 (Januari–Juni) yang memetakan SELURUH TP Semester 2 ke pekan ke-1 s.d. pekan ke-4/5 tiap bulan lengkap dengan jadwal STS, SAT/UKK, Cadangan/Pengayaan, serta baris <strong>Total JP Semester 2 (${escapeHtml(jpSemester2)})</strong> dan <strong>Rekapitulasi Total JP Setahun</strong>.`;
       }
 
       const isGenap = effectiveScope === "sem2";
@@ -4870,8 +4866,7 @@ Struktur Wajib:
    - Kolom Rumusan Tujuan Pembelajaran (TP) &amp; Materi Pokok
    - Kolom Alokasi JP
    - Kolom Sebaran Bulan (${bulanList}) yang dibagi menjadi kolom pekan ke-1 sampai pekan ke-4/5 pada tiap bulan, diisi distribusi angka JP per pekan secara proporsional serta penandaan jadwal <strong>Sumatif Tengah Semester (STS)</strong>, <strong>Sumatif Akhir Semester (SAS/SAT)</strong>, dan <strong>Cadangan / Pengayaan &amp; Remedial</strong>.
-   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu (${escapeHtml(targetSemJp)})</strong> di paling bawah tabel.
-5. ${sigBlock}`;
+   - Cantumkan baris rekapitulasi <strong>Total Alokasi Waktu (${escapeHtml(targetSemJp)})</strong> di paling bawah tabel.`;
     }
 
     if (tabId === "kktp") {
@@ -4972,8 +4967,7 @@ Struktur Wajib:
 4. <h3>B. Program Tindak Lanjut Pedagogik (${escapeHtml(pendekatanKktp)})</h3>:
    Sajikan tabel operasional tindak lanjut (remedial dan pengayaan) yang merujuk langsung pada hasil pengukuran menggunakan pendekatan **${escapeHtml(pendekatanKktp)}**.
 5. <h3>C. Instrumen Penilaian Diri (Self-Assessment) &amp; Penilaian Antarteman (Assessment as Learning)</h3>:
-   Tabel checklist operasional bagi peserta didik untuk merefleksikan ketercapaian belajarnya sendiri sesuai Permendikbudristek No. 21/2022.
-6. ${sigBlock}`;
+   Tabel checklist operasional bagi peserta didik untuk merefleksikan ketercapaian belajarnya sendiri sesuai Permendikbudristek No. 21/2022.`;
     }
 
     if (tabId === "rpm") {
@@ -5059,8 +5053,7 @@ Struktur Wajib:
 6. <h3>E. Komponen IV: Asesmen Pembelajaran (Awal, Formatif &amp; Sumatif)</h3>:
    Tabel Rencana Asesmen lengkap meliputi Asesmen Awal, Formatif, dan Sumatif beserta contoh soal/tugas sumatif dan rubrik penilaian.
 7. <h3>F. Refleksi Guru (Evaluasi Pelaksanaan Pembelajaran)</h3>:
-   Tabel 4 pertanyaan reflektif wajib bagi guru sesuai PPA.
-8. ${sigBlock}`;
+   Tabel 4 pertanyaan reflektif wajib bagi guru sesuai PPA.`;
     }
 
     if (tabId === "materi") {
@@ -5129,8 +5122,7 @@ Struktur Wajib:
    - Sajikan daftar pustaka lengkap dan terstruktur dalam 3 kelompok (atau tabel 3 kolom: <strong>No.</strong> | <strong>Kategori Sumber</strong> | <strong>Referensi Pustaka Baku</strong>) meliputi:
      1. Dokumen Regulasi & Kurikulum Kemendikdasmen / BSKAP (Permendikbudristek No. 16/2022, No. 21/2022, No. 12/2024, Keputusan Kepala BSKAP tentang Capaian Pembelajaran, Panduan Pembelajaran dan Asesmen).
      2. Buku Panduan Guru & Buku Siswa Resmi Kemendikbudristek / Kemendikdasmen sesuai mata pelajaran dan kelas/fase.
-     3. Sumber Pendukung & Media Pembelajaran Kontekstual yang relevan.
-6. ${sigBlock}`;
+     3. Sumber Pendukung & Media Pembelajaran Kontekstual yang relevan.`;
     }
 
     if (tabId === "kisikisi") {
@@ -5162,7 +5154,6 @@ Susun dokumen **KISI-KISI PENULISAN SOAL** dalam format HTML murni siap cetak A4
 3. **Tabel Matriks Kisi-Kisi 8 Kolom** lengkap untuk seluruh ${totalSoal} butir soal:
    No. | Tujuan Pembelajaran (TP) | Lingkup Materi / Pokok Bahasan | Indikator Soal (Format ABCD / KKO terukur) | Level Kognitif (LOTS/MOTS/HOTS) | Bentuk Soal | Nomor Soal | Bobot / Skor Maksimal
 4. **Tabel Rekapitulasi Sebaran Level Kognitif** (LOTS C1–C2, MOTS C3, HOTS C4–C6 beserta jumlah soal & persentase).
-5. ${sigBlock}
 
 ${commonCtx}
 Keluarkan HANYA kode HTML murni yang rapi tanpa tag <script> atau <style>.`;
@@ -5648,9 +5639,14 @@ ${rawTemplate.slice(0, 12000)}
       namaSekolah,
       tahunPelajaran
     );
-    const hasSigAlready = rawHtml.includes("sipa-signature-table");
+    const cleanedRawHtml = String(rawHtml || "")
+      .trim()
+      .replace(/^\s*<h[12][^>]*>[\s\S]*?<\/h[12]>\s*/i, "");
+    const hasSigAlready =
+      /sipa-signature-table/i.test(cleanedRawHtml) ||
+      /mengetahui,\s*kepala\s*sekolah/i.test(cleanedRawHtml);
     const sigHtml = !hasSigAlready ? buildSignatureHtml(activeTab) : "";
-    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + titleHtml + rawHtml + sigHtml);
+    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + titleHtml + cleanedRawHtml + sigHtml);
     const modeSuffix =
       currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
     const savedName = await exportHtmlToRealDocxOrFallback(
