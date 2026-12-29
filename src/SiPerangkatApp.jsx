@@ -1400,80 +1400,51 @@ async function callGeminiText(prompt, apiKey) {
   throw new Error(lastError?.message || "Gagal menghubungi Google Gemini.");
 }
 
-async function callOpenAIText(prompt, apiKey) {
+async function callGrokText(prompt, apiKey) {
   const key = (apiKey || "").trim();
-  if (!key) throw new Error("OpenAI API Key belum diisi.");
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  if (!key) throw new Error("Grok (xAI) API Key belum diisi.");
+  const response = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: "gpt-4o-mini",
+      model: "grok-2-latest",
       messages: [{ role: "user", content: prompt }],
       temperature: 0.55,
     }),
   });
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.error?.message || `OpenAI HTTP ${response.status}`);
+    throw new Error(data?.error?.message || `Grok HTTP ${response.status}`);
   }
   const text = data?.choices?.[0]?.message?.content || "";
-  if (!text.trim()) throw new Error("Respons kosong dari OpenAI.");
-  return { html: cleanHtmlOutput(text), providerName: "ChatGPT (gpt-4o-mini)" };
-}
-
-async function callClaudeText(prompt, apiKey) {
-  const key = (apiKey || "").trim();
-  if (!key) throw new Error("Claude API Key belum diisi.");
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 16384,
-      temperature: 0.55,
-      messages: [{ role: "user", content: prompt }],
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.error?.message || `Claude HTTP ${response.status}`);
-  }
-  const text = (data?.content || []).map((b) => b.text || "").join("");
-  if (!text.trim()) throw new Error("Respons kosong dari Claude.");
-  return { html: cleanHtmlOutput(text), providerName: "Claude (Anthropic)" };
+  if (!text.trim()) throw new Error("Respons kosong dari Grok (xAI).");
+  return { html: cleanHtmlOutput(text), providerName: "Grok (xAI)" };
 }
 
 async function callAIWithFallback(prompt, config) {
-  const { aiOrder, geminiKey, openaiKey, claudeKey } = config;
+  const { aiOrder, geminiKey, grokKey } = config;
   const availableKeys = {
     gemini: (geminiKey || "").trim(),
-    openai: (openaiKey || "").trim(),
-    claude: (claudeKey || "").trim(),
+    grok: (grokKey || "").trim(),
   };
 
   const sequence =
     aiOrder === "auto"
-      ? ["gemini", "openai", "claude"].filter((p) => availableKeys[p])
+      ? ["gemini", "grok"].filter((p) => availableKeys[p])
       : [aiOrder];
 
   if (sequence.length === 0) {
-    throw new Error("Silakan masukkan minimal satu API Key AI terlebih dahulu.");
+    throw new Error("Silakan masukkan minimal satu API Key AI (Gemini atau Grok) terlebih dahulu.");
   }
 
   let lastErr = null;
   for (const provider of sequence) {
     try {
       if (provider === "gemini") return await callGeminiText(prompt, availableKeys.gemini);
-      if (provider === "openai") return await callOpenAIText(prompt, availableKeys.openai);
-      if (provider === "claude") return await callClaudeText(prompt, availableKeys.claude);
+      if (provider === "grok") return await callGrokText(prompt, availableKeys.grok);
     } catch (err) {
       lastErr = err;
     }
@@ -1977,8 +1948,7 @@ function SiPerangkatWorkspace() {
 
   const [aiOrder, setAiOrder] = useState(() => safeLocalGet("ai_order") || "auto");
   const [geminiKey, setGeminiKey] = useState(() => safeLocalGet("gemini_api_key") || "");
-  const [openaiKey, setOpenaiKey] = useState(() => safeLocalGet("openai_api_key") || "");
-  const [claudeKey, setClaudeKey] = useState(() => safeLocalGet("claude_api_key") || "");
+  const [grokKey, setGrokKey] = useState(() => safeLocalGet("grok_api_key") || "");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [darkChrome, setDarkChrome] = useState(() => { const v = safeLocalGet("siperangkat_dark_chrome", null); return v === null ? true : v === "1"; });
   const [focusMode, setFocusMode] = useState(() => safeLocalGet("siperangkat_focus_mode") === "1");
@@ -2874,8 +2844,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       const { html, providerName } = await callAIWithFallback(prompt, {
         aiOrder,
         geminiKey,
-        openaiKey,
-        claudeKey,
+        grokKey,
       });
       kaldikManualDirtyRef.current = false;
       setKaldikAiConclusionHtml(html);
@@ -3603,8 +3572,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     e.preventDefault();
     safeLocalSet("ai_order", aiOrder);
     safeLocalSet("gemini_api_key", geminiKey.trim());
-    safeLocalSet("openai_api_key", openaiKey.trim());
-    safeLocalSet("claude_api_key", claudeKey.trim());
+    safeLocalSet("grok_api_key", grokKey.trim());
     setTestingKeyStatus(null);
     setShowKeyModal(false);
     notify("success", "Pengaturan API Key AI berhasil disimpan.");
@@ -3615,7 +3583,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     try {
       const res = await callAIWithFallback(
         "Balas hanya dengan satu kalimat singkat: Koneksi API AI berhasil.",
-        { aiOrder, geminiKey, openaiKey, claudeKey }
+        { aiOrder, geminiKey, grokKey }
       );
       setTestingKeyStatus({
         type: "success",
@@ -5466,8 +5434,7 @@ ${rawTemplate.slice(0, 12000)}
       let { html, providerName } = await callAIWithFallback(prompt, {
         aiOrder,
         geminiKey,
-        openaiKey,
-        claudeKey,
+        grokKey,
       });
 
       let extra3dInfo = "";
@@ -5758,7 +5725,7 @@ ${rawTemplate.slice(0, 12000)}
     }, 350);
   }
 
-  const activeKeyCount = [geminiKey, openaiKey, claudeKey].filter((k) => k.trim()).length;
+  const activeKeyCount = [geminiKey, grokKey].filter((k) => k.trim()).length;
   const completedCount = DOC_TABS.filter((t) =>
     Boolean(supervisiDocs[t.id] || templateDocs[t.id])
   ).length;
@@ -8936,10 +8903,9 @@ ${rawTemplate.slice(0, 12000)}
                 onChange={(e) => setAiOrder(e.target.value)}
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
               >
-                <option value="auto">Otomatis Cadangan (Gemini → OpenAI → Claude)</option>
+                <option value="auto">Otomatis Cadangan (Gemini → Grok)</option>
                 <option value="gemini">Google Gemini Saja</option>
-                <option value="openai">OpenAI (ChatGPT) Saja</option>
-                <option value="claude">Anthropic Claude Saja</option>
+                <option value="grok">xAI Grok Saja</option>
               </select>
             </div>
 
@@ -8973,47 +8939,23 @@ ${rawTemplate.slice(0, 12000)}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-bold text-slate-700">
-                  OpenAI API Key (Opsional)
+                  xAI Grok API Key (Opsional)
                 </label>
                 <a
-                  href="https://platform.openai.com/api-keys"
+                  href="https://console.x.ai/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[11px] font-semibold text-slate-600 hover:underline inline-flex items-center gap-1"
                 >
-                  Ambil OpenAI Key
+                  Ambil Grok Key
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
               <input
                 type="password"
-                value={openaiKey}
-                onChange={(e) => setOpenaiKey(e.target.value)}
-                placeholder="sk-..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700">
-                  Anthropic Claude API Key (Opsional)
-                </label>
-                <a
-                  href="https://console.anthropic.com/settings/keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-slate-600 hover:underline inline-flex items-center gap-1"
-                >
-                  Ambil Claude Key
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-              <input
-                type="password"
-                value={claudeKey}
-                onChange={(e) => setClaudeKey(e.target.value)}
-                placeholder="sk-ant-..."
+                value={grokKey}
+                onChange={(e) => setGrokKey(e.target.value)}
+                placeholder="xai-..."
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
               />
             </div>
