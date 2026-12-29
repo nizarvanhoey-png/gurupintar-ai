@@ -2144,54 +2144,54 @@ function SiPerangkatWorkspace() {
     }
   }, [bankSoalMateri]);
 
-  const handleAmbilDariBankSoal = () => {
-    const bankHtml = (supervisiDocs && supervisiDocs.banksoal) || (templateDocs && templateDocs.banksoal) || "";
-    if (!bankHtml.trim()) {
-      notify("error", "Data Bank Soal masih kosong. Silakan susun atau isi Bank Soal terlebih dahulu.");
+  const copyReferenceToActiveTab = (sourceTabId, sourceLabel, allowedTargetTabs) => {
+    if (!allowedTargetTabs.includes(activeTab)) return;
+    const sourceHtml =
+      (supervisiDocs && supervisiDocs[sourceTabId]) ||
+      (templateDocs && templateDocs[sourceTabId]) ||
+      "";
+    if (!sourceHtml.trim()) {
+      notify("error", `Data ${sourceLabel} masih kosong. Silakan susun atau isi ${sourceLabel} terlebih dahulu.`);
       return;
     }
 
-    if (activeTab === "kisikisi") {
-      const nextSupervisi = { ...supervisiDocs, kisikisi: bankHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Bank Soal berhasil disalin ke tab Kisi-Kisi.");
-    } else if (activeTab === "kartusoal") {
-      const nextSupervisi = { ...supervisiDocs, kartusoal: bankHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Bank Soal berhasil disalin ke tab Kartu Soal.");
-    } else if (activeTab === "ringkasan_materi") {
-      const nextSupervisi = { ...supervisiDocs, ringkasan_materi: bankHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Bank Soal berhasil disalin ke tab Ringkasan Materi.");
+    const targetLabels = {
+      banksoal: "Bank Soal",
+      kisikisi: "Kisi-Kisi",
+      kartusoal: "Kartu Soal",
+      ringkasan_materi: "Ringkasan Materi",
+    };
+    const targetLabel = targetLabels[activeTab] || activeTab;
+    const existingTargetHtml = (supervisiDocs && supervisiDocs[activeTab]) || "";
+    const referenceBlock = `<div class="sipa-ref-block" style="margin-top:16px;padding:10px 12px;border-left:4px solid #0f766e;background:#f8fafc;"><p style="margin:0 0 8px 0;font-weight:bold;color:#0f766e;">Referensi dari ${sourceLabel}</p>${sourceHtml}</div>`;
+
+    let nextHtml = referenceBlock;
+    let modeLabel = "disisipkan sebagai referensi di";
+    if (existingTargetHtml.trim()) {
+      const replaceExisting = window.confirm(
+        `Tab ${targetLabel} sudah memiliki isi.\n\nKlik OK untuk MENGGANTI seluruh isi tab ${targetLabel} dengan referensi ${sourceLabel}.\nKlik Cancel untuk MENAMBAHKAN di bagian bawah tanpa menghapus isi yang ada.`
+      );
+      if (replaceExisting) {
+        nextHtml = referenceBlock;
+        modeLabel = "mengganti isi tab";
+      } else {
+        nextHtml = `${existingTargetHtml}\n${referenceBlock}`;
+        modeLabel = "ditambahkan ke bagian bawah tab";
+      }
     }
+
+    const nextSupervisi = { ...supervisiDocs, [activeTab]: nextHtml };
+    setSupervisiDocs(nextSupervisi);
+    autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
+    notify("success", `Data ${sourceLabel} berhasil ${modeLabel} ${targetLabel}.`);
+  };
+
+  const handleAmbilDariBankSoal = () => {
+    copyReferenceToActiveTab("banksoal", "Bank Soal", ["kisikisi", "kartusoal", "ringkasan_materi"]);
   };
 
   const handleAmbilDariKisiKisi = () => {
-    const kisiHtml = (supervisiDocs && supervisiDocs.kisikisi) || (templateDocs && templateDocs.kisikisi) || "";
-    if (!kisiHtml.trim()) {
-      notify("error", "Data Kisi-Kisi masih kosong. Silakan susun atau isi Kisi-Kisi terlebih dahulu.");
-      return;
-    }
-
-    if (activeTab === "banksoal") {
-      const nextSupervisi = { ...supervisiDocs, banksoal: kisiHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Bank Soal.");
-    } else if (activeTab === "kartusoal") {
-      const nextSupervisi = { ...supervisiDocs, kartusoal: kisiHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Kartu Soal.");
-    } else if (activeTab === "ringkasan_materi") {
-      const nextSupervisi = { ...supervisiDocs, ringkasan_materi: kisiHtml };
-      setSupervisiDocs(nextSupervisi);
-      autoSaveCurrentProjectToLocal(nextSupervisi, templateDocs);
-      notify("success", "Data Kisi-Kisi berhasil disalin ke tab Ringkasan Materi.");
-    }
+    copyReferenceToActiveTab("kisikisi", "Kisi-Kisi", ["banksoal", "kartusoal", "ringkasan_materi"]);
   };
 
   const [schoolTemplates, setSchoolTemplates] = useState(EMPTY_TEMPLATES);
@@ -2267,14 +2267,10 @@ function SiPerangkatWorkspace() {
   // Pengaturan Kop Surat Sekolah (Global untuk semua dokumen)
   const [showKopModal, setShowKopModal] = useState(false);
   const [kopConfig, setKopConfig] = useState(() => {
-    try {
-      const saved = safeLocalGet("siperangkat_kop_config");
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // Abaikan jika gagal parse
-    }
-    return {
+    const defaultKop = {
       enabled: false,
+      mode: "auto",
+      manualImage: "",
       line1: "PEMERINTAH KABUPATEN / KOTA",
       line2: "DINAS PENDIDIKAN",
       line3: "",
@@ -2286,6 +2282,13 @@ function SiPerangkatWorkspace() {
       logoLeft: "",
       logoRight: "",
     };
+    try {
+      const saved = safeLocalGet("siperangkat_kop_config");
+      if (saved) return { ...defaultKop, ...JSON.parse(saved) };
+    } catch {
+      // Abaikan jika gagal parse
+    }
+    return defaultKop;
   });
 
   const kopLogoLeftRef = useRef(null);
@@ -3035,6 +3038,7 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
       lkpdType,
       levelLkpd,
       modeGambar3d,
+      bankSoalMateri: Array.isArray(bankSoalMateri) ? [...bankSoalMateri] : [],
     };
   }
 
@@ -3054,6 +3058,13 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
         const filtered = safePrev.filter((p) => p && p.id !== snapshot.id);
         return [snapshot, ...filtered].slice(0, 40);
       });
+      setLastAutoSavedAt(
+        new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        })
+      );
     } catch {
       // Proteksi penyimpanan lokal
     }
@@ -5631,10 +5642,30 @@ ${rawTemplate.slice(0, 12000)}
     }
 
     notify("info", "Menyiapkan file Word (.docx)...");
-    const activeTabObj = DOC_TABS.find((t) => t.id === activeTab);
+    const unifiedHtml = buildUnifiedExportHtml(activeTab, rawHtml);
+    const preparedHtml = await convertSvgIllustrationsToPng(unifiedHtml);
+    const modeSuffix =
+      currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
+    const savedName = await exportHtmlToRealDocxOrFallback(
+      preparedHtml,
+      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`,
+      docFormatConfig
+    );
+    if (savedName.toLowerCase().endsWith(".doc")) {
+      notify(
+        "info",
+        `File Word diunduh sebagai format fallback kompatibel (${savedName}) karena generator .docx penuh sedang tidak tersedia.`
+      );
+    } else {
+      notify("success", `File Word (.docx) berhasil diunduh: ${savedName}`);
+    }
+  }
+
+  function buildUnifiedExportHtml(tabId, rawHtml) {
+    const activeTabObj = DOC_TABS.find((t) => t.id === tabId);
     const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
     const titleHtml = buildDocumentTitleBlockHtml(
-      activeTabObj?.label || activeTab.toUpperCase(),
+      activeTabObj?.label || String(tabId || "").toUpperCase(),
       Boolean(kopConfig?.enabled),
       namaSekolah,
       tahunPelajaran
@@ -5645,20 +5676,11 @@ ${rawTemplate.slice(0, 12000)}
     const hasSigAlready =
       /sipa-signature-table/i.test(cleanedRawHtml) ||
       /mengetahui,\s*kepala\s*sekolah/i.test(cleanedRawHtml);
-    const sigHtml = !hasSigAlready ? buildSignatureHtml(activeTab) : "";
-    const preparedHtml = await convertSvgIllustrationsToPng(kopHtml + titleHtml + cleanedRawHtml + sigHtml);
-    const modeSuffix =
-      currentDocMode === "template" ? "Templat_Baku" : "Standar_Supervisi_Kemendikdasmen";
-    const savedName = await exportHtmlToRealDocxOrFallback(
-      preparedHtml,
-      `${activeTab.toUpperCase()}_SiPerangkat_${modeSuffix}`,
-      docFormatConfig
-    );
-    notify("success", `File Word (${savedName}) berhasil diunduh!`);
+    const sigHtml = !hasSigAlready ? buildSignatureHtml(tabId) : "";
+    return kopHtml + titleHtml + cleanedRawHtml + sigHtml;
   }
 
   async function handleDownloadBundleWord() {
-    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
     const sections = [];
     DOC_TABS.forEach((t) => {
       const htmlContent =
@@ -5669,15 +5691,7 @@ ${rawTemplate.slice(0, 12000)}
           : supervisiDocs[t.id] || templateDocs[t.id];
 
       if (htmlContent && htmlContent.trim()) {
-        const bTitleHtml = buildDocumentTitleBlockHtml(
-          t.label || t.id.toUpperCase(),
-          Boolean(kopConfig?.enabled),
-          namaSekolah,
-          tahunPelajaran
-        );
-        const bHasSig = htmlContent.includes("sipa-signature-table");
-        const bSigHtml = !bHasSig ? buildSignatureHtml(t.id) : "";
-        sections.push(kopHtml + bTitleHtml + htmlContent + bSigHtml);
+        sections.push(buildUnifiedExportHtml(t.id, htmlContent));
       }
     });
 
@@ -5696,7 +5710,14 @@ ${rawTemplate.slice(0, 12000)}
       preparedHtml,
       `Paket_Lengkap_${safeMapel}_SiPerangkat`
     );
-    notify("success", `Paket lengkap (${sections.length} dokumen) berhasil diunduh: ${savedName}`);
+    if (savedName.toLowerCase().endsWith(".doc")) {
+      notify(
+        "info",
+        `Paket lengkap (${sections.length} dokumen) diunduh sebagai format fallback kompatibel (${savedName}) karena generator .docx penuh sedang tidak tersedia.`
+      );
+    } else {
+      notify("success", `Paket lengkap (${sections.length} dokumen) berhasil diunduh: ${savedName}`);
+    }
   }
 
   function handlePrintPdf() {
@@ -5710,7 +5731,7 @@ ${rawTemplate.slice(0, 12000)}
       notify("error", "Izinkan pop-up browser untuk mencetak atau menyimpan PDF.");
       return;
     }
-    const kopHtml = buildKopSuratHtml(kopConfig, namaSekolah);
+    const unifiedHtml = buildUnifiedExportHtml(activeTab, rawHtml);
     const safeTitle = escapeHtml(`Cetak ${activeTab.toUpperCase()} — ${appTitle}`);
     win.document.write(`
       <html>
@@ -5731,7 +5752,7 @@ ${rawTemplate.slice(0, 12000)}
             @media print { @page { margin: 1.5cm; } }
           </style>
         </head>
-        <body>${kopHtml}${rawHtml}</body>
+        <body>${unifiedHtml}</body>
       </html>
     `);
     win.document.close();
