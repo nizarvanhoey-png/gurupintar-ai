@@ -9401,7 +9401,7 @@ function TutWuriLogo({ className = "w-8 h-8" }) {
     return (
       <img
         src="./TUT WURI HANDAYANI.png"
-        alt="Logo Tut Wuri Handayani"
+        alt="Logo TUT WURI HANDAYANI"
         className="w-20 h-20 object-contain mx-auto "
         onError={() => setImgError(true)}
       />
@@ -9414,7 +9414,7 @@ function TutWuriLogo({ className = "w-8 h-8" }) {
       className={`${className} shrink-0`}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="Logo Tut Wuri Handayani"
+      aria-label="Logo TUT WURI HANDAYANI"
     >
       <circle cx="32" cy="32" r="29" fill="#0f2952" stroke="#eab308" strokeWidth="3" />
       <polygon
