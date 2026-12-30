@@ -6973,6 +6973,7 @@ ${rawTemplate.slice(0, 12000)}
                       onChange={(e) => setAsesmenOpsiPG(Number(e.target.value))}
                       className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-orange-400 outline-none"
                     >
+                      <option value={3}>3 Opsi (A–C / SD Rendah)</option>
                       <option value={4}>4 Opsi (A–D / SD)</option>
                       <option value={5}>5 Opsi (A–E / SMP–SMA)</option>
                     </select>
