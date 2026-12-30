@@ -9549,7 +9549,7 @@ function ModernDashboardShell({
                       darkChrome ? "text-slate-100" : "text-slate-900"
                     }`}
                   >
-                    SiPerangkat
+                    Guru Hebat
                   </span>
                 )}
               </div>
