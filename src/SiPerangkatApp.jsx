@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import logoTutWuri from './tut-wuri.png';
 import { initializeApp, getApps } from "firebase/app";
 import {
   getAuth,
@@ -9400,7 +9401,7 @@ function TutWuriLogo({ className = "w-8 h-8" }) {
   if (!imgError) {
     return (
       <img
-        src="./tut-wuri.png"
+        src={logoTutWuri}
         alt="Logo Tut Wuri Handayani"
         className={`${className} shrink-0 object-contain`}
         onError={() => setImgError(true)}
