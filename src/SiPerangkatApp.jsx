@@ -9399,15 +9399,15 @@ function TutWuriLogo({ className = "w-8 h-8" }) {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
 
   if (!imgError) {
-    return (
-      <img
-        src={logoTutWuri}
-        alt="Logo Tut Wuri Handayani"
-        className={`${className} shrink-0 object-contain`}
-        onError={() => setImgError(true)}
-      />
-    );
-  }
+  return (
+    <img
+      src={logoTutWuri}
+      alt="Logo Tut Wuri Handayani"
+      className={`${className} shrink-0 object-contain`}
+      onError={() => setImgError(true)}
+    />
+  );
+}
 
   return (
     <svg
