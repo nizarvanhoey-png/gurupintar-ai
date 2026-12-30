@@ -9400,9 +9400,9 @@ function TutWuriLogo({ className = "w-8 h-8" }) {
   if (!imgError) {
     return (
       <img
-        src={officialUrl}
+        src="./TUT WURI HANDAYANI.png"
         alt="Logo Tut Wuri Handayani"
-        className={`${className} object-contain shrink-0`}
+        className="w-20 h-20 object-contain mx-auto "
         onError={() => setImgError(true)}
       />
     );
