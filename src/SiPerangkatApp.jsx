@@ -3648,6 +3648,52 @@ Keluarkan 3 bagian ringkas dalam <h4> dan <p>/<ul>:
     }
   }
 
+  function handleExportProjectJson() {
+    try {
+      const snapshot = buildProjectSnapshot(supervisiDocs, templateDocs, tpList);
+      const payload = {
+        app: "SiPerangkat AI",
+        exportVersion: 1,
+        exportedAt: new Date().toISOString(),
+        project: snapshot,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeMapel = (mataPelajaran || "Perangkat").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const safeKelas = (kelas || "Kelas").replace(/[^a-zA-Z0-9_-]+/g, "_");
+      const safeThn = (tahunPelajaran || "TP").replace(/[^a-zA-Z0-9_-]+/g, "-");
+      a.download = `SiPerangkat_${safeMapel}_${safeKelas}_${safeThn}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      notify("success", "Seluruh data perangkat berhasil diekspor ke file .json.");
+    } catch (err) {
+      notify("error", `Gagal mengekspor JSON: ${err.message}`);
+    }
+  }
+
+  async function handleImportProjectJson(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText);
+      const proj = parsed && parsed.project ? parsed.project : parsed;
+      if (!proj || typeof proj !== "object") {
+        throw new Error("Format file JSON tidak dikenali.");
+      }
+      handleLoadLocalProject(proj);
+      notify("success", `Data perangkat dari "${file.name}" berhasil diimpor.`);
+    } catch (err) {
+      notify("error", `Gagal mengimpor file JSON: ${err.message}`);
+    } finally {
+      e.target.value = "";
+    }
+  }
+
   function handleResetWorkspace() {
     const confirmed = window.confirm(
       "Simpan otomatis pekerjaan saat ini ke daftar Tersimpan, lalu buka lembar kerja baru untuk mata pelajaran berikutnya? (Pekerjaan lama tetap bisa dibuka lagi kapan saja melalui menu Tersimpan)"
@@ -6010,6 +6056,30 @@ ${rawTemplate.slice(0, 12000)}
               <History className="w-3.5 h-3.5" />
               Tersimpan ({localProjects.length + historyList.length})
             </button>
+
+            <button
+              type="button"
+              onClick={handleExportProjectJson}
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 transition"
+              title="Ekspor seluruh data perangkat ke file JSON"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
+            </button>
+
+            <label
+              className="sipa-btn-fun px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 flex items-center gap-1.5 transition cursor-pointer"
+              title="Impor data perangkat dari file JSON"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import JSON
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportProjectJson}
+                className="hidden"
+              />
+            </label>
 
             <button
               type="button"
