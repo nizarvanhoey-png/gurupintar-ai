@@ -5931,6 +5931,8 @@ ${rawTemplate.slice(0, 12000)}
         onOpenKeys={() => setShowKeyModal(true)}
         searchQuery={navSearch}
         onSearchChange={setNavSearch}
+        darkChrome={darkChrome}
+        onToggleDarkChrome={() => setDarkChrome((prev) => !prev)}
       >
       <header className={`px-4 py-3 border-b shadow-sm sticky top-0 z-30 transition-colors ${darkChrome ? "bg-slate-900/95 border-slate-700/80 text-slate-100" : "sipa-header-gradient border-indigo-200/80 text-slate-900"}`}>
         <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -9390,6 +9392,41 @@ function KopSekolahModal({
 // ============================================================================
 // MODERN CLEAN SAAS / SOFT BENTO SHELL (UI WRAPPER TANPA MENGUBAH LOGIKA)
 // ============================================================================
+function TutWuriLogo({ className = "w-8 h-8" }) {
+  const [imgError, setImgError] = useState(false);
+  const officialUrl =
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg/240px-Logo_of_Ministry_of_Education_and_Culture_of_Republic_of_Indonesia.svg.png";
+
+  if (!imgError) {
+    return (
+      <img
+        src={officialUrl}
+        alt="Logo Tut Wuri Handayani"
+        className={`${className} object-contain shrink-0`}
+        onError={() => setImgError(true)}
+      />
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={`${className} shrink-0`}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="Logo Tut Wuri Handayani"
+    >
+      <circle cx="32" cy="32" r="29" fill="#0f2952" stroke="#eab308" strokeWidth="3" />
+      <polygon
+        points="32,12 37,24 50,24 39,32 43,45 32,37 21,45 25,32 14,24 27,24"
+        fill="#eab308"
+      />
+      <circle cx="32" cy="31" r="6" fill="#0f2952" />
+      <path d="M22 48c4-3 16-3 20 0" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function ModernDashboardShell({
   namaGuru = "Guru Penggerak",
   namaSekolah = "Satuan Pendidikan",
@@ -9416,10 +9453,18 @@ function ModernDashboardShell({
   onOpenKeys,
   searchQuery = "",
   onSearchChange,
+  darkChrome = false,
+  onToggleDarkChrome,
   children,
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const progressPct = Math.round((filledCount / Math.max(totalTabs, 1)) * 100);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const navItems = [
     { id: "overview", label: "Overview", icon: LayoutGrid, action: () => onChangeSection?.("overview") },
@@ -9452,27 +9497,58 @@ function ModernDashboardShell({
     },
   ];
 
-  const today = new Date();
-  const monthLabel = today.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-  const currentDay = today.getDate();
+  const monthLabel = now.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+  const currentDay = now.getDate();
+  const dateLabel = now.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const timeLabel = now.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] p-1.5 sm:p-3 text-slate-800 font-sans">
-      <div className="max-w-[1480px] mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-sm flex overflow-hidden min-h-[calc(100vh-1.5rem)]">
+    <div
+      className={`min-h-screen p-1.5 sm:p-3 font-sans transition-colors duration-200 ${
+        darkChrome ? "bg-slate-950 text-slate-100" : "bg-[#f4f6f9] text-slate-800"
+      }`}
+    >
+      <div
+        className={`max-w-[1480px] mx-auto rounded-2xl border shadow-sm flex overflow-hidden min-h-[calc(100vh-1.5rem)] transition-colors duration-200 ${
+          darkChrome
+            ? "bg-slate-900 border-slate-800 text-slate-100"
+            : "bg-white border-slate-200/90 text-slate-800"
+        }`}
+      >
         {/* === SIDEBAR KIRI (Tersembunyi di HP kecil, tampil di md+) === */}
         <aside
           className={`${
             collapsed ? "w-[72px]" : "w-[224px]"
-          } shrink-0 border-r border-slate-200/80 bg-white hidden md:flex flex-col justify-between transition-all duration-200`}
+          } shrink-0 border-r hidden md:flex flex-col justify-between transition-all duration-200 ${
+            darkChrome
+              ? "border-slate-800 bg-slate-900"
+              : "border-slate-200/80 bg-white"
+          }`}
         >
           <div>
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100">
+            <div
+              className={`h-16 px-4 flex items-center justify-between border-b transition-colors ${
+                darkChrome ? "border-slate-800" : "border-slate-100"
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <Sparkles className="w-4 h-4" />
-                </div>
+                <TutWuriLogo className="w-8 h-8" />
                 {!collapsed && (
-                  <span className="font-bold text-[15px] tracking-tight text-slate-900 truncate">
+                  <span
+                    className={`font-bold text-[15px] tracking-tight truncate ${
+                      darkChrome ? "text-slate-100" : "text-slate-900"
+                    }`}
+                  >
                     SiPerangkat
                   </span>
                 )}
@@ -9480,7 +9556,11 @@ function ModernDashboardShell({
               <button
                 type="button"
                 onClick={() => setCollapsed((v) => !v)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className={`p-1.5 rounded-lg transition-colors ${
+                  darkChrome
+                    ? "text-slate-400 hover:text-slate-100 hover:bg-slate-800"
+                    : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                }`}
                 title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
               >
                 {collapsed ? (
@@ -9502,13 +9582,23 @@ function ModernDashboardShell({
                     onClick={item.action}
                     className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                       isActive
-                        ? "bg-slate-100 text-slate-900 font-semibold"
+                        ? darkChrome
+                          ? "bg-slate-800 text-white font-semibold"
+                          : "bg-slate-100 text-slate-900 font-semibold"
+                        : darkChrome
+                        ? "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60"
                         : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? "text-slate-900" : "text-slate-400"
+                        isActive
+                          ? darkChrome
+                            ? "text-white"
+                            : "text-slate-900"
+                          : darkChrome
+                          ? "text-slate-400"
+                          : "text-slate-400"
                       }`}
                     />
                     {!collapsed && <span className="truncate">{item.label}</span>}
@@ -9518,17 +9608,39 @@ function ModernDashboardShell({
             </nav>
           </div>
 
-          <div className="p-3 border-t border-slate-100">
-            <div className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-50 transition-colors">
-              <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+          <div
+            className={`p-3 border-t transition-colors ${
+              darkChrome ? "border-slate-800" : "border-slate-100"
+            }`}
+          >
+            <div
+              className={`flex items-center gap-2.5 p-2 rounded-xl transition-colors ${
+                darkChrome ? "hover:bg-slate-800" : "hover:bg-slate-50"
+              }`}
+            >
+              <div
+                className={`w-8 h-8 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${
+                  darkChrome
+                    ? "bg-indigo-900/70 text-indigo-200"
+                    : "bg-indigo-100 text-indigo-700"
+                }`}
+              >
                 {(namaGuru || "G").charAt(0).toUpperCase()}
               </div>
               {!collapsed && (
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-slate-900 truncate">
+                  <div
+                    className={`text-xs font-semibold truncate ${
+                      darkChrome ? "text-slate-100" : "text-slate-900"
+                    }`}
+                  >
                     {namaGuru || "Nama Guru"}
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">
+                  <div
+                    className={`text-[11px] truncate ${
+                      darkChrome ? "text-slate-400" : "text-slate-500"
+                    }`}
+                  >
                     {namaSekolah || "Belum diisi"}
                   </div>
                 </div>
@@ -9538,34 +9650,76 @@ function ModernDashboardShell({
         </aside>
 
         {/* === AREA KANAN (TOPBAR + KONTEN) === */}
-        <div className="flex-1 flex flex-col min-w-0 bg-[#fbfcfe]">
-          <header className="h-14 sm:h-16 px-3 sm:px-5 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-            <div className="relative w-full max-w-sm">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchChange?.(e.target.value)}
-                placeholder="Cari dokumen, mapel, atau paket..."
-                className="w-full h-9 pl-9 pr-12 rounded-lg bg-slate-50 border border-slate-200/90 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
-              />
-              <span className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-medium text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
-                ⌘K
-              </span>
+        <div
+          className={`flex-1 flex flex-col min-w-0 transition-colors duration-200 ${
+            darkChrome ? "bg-slate-950/60" : "bg-[#fbfcfe]"
+          }`}
+        >
+          <header
+            className={`h-14 sm:h-16 px-3 sm:px-5 border-b flex items-center justify-between gap-2 sm:gap-4 shrink-0 transition-colors ${
+              darkChrome
+                ? "bg-slate-900 border-slate-800"
+                : "bg-white border-slate-200/80"
+            }`}
+          >
+            {/* Waktu & Tanggal Realtime menggantikan kolom pencarian */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex md:hidden items-center gap-1.5 shrink-0">
+                <TutWuriLogo className="w-7 h-7" />
+              </div>
+              <div
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors min-w-0 ${
+                  darkChrome
+                    ? "bg-slate-800/80 border-slate-700 text-slate-200"
+                    : "bg-slate-50 border-slate-200/90 text-slate-700"
+                }`}
+              >
+                <span className="font-mono font-bold tabular-nums shrink-0 text-blue-600 dark:text-blue-400">
+                  {timeLabel}
+                </span>
+                <span className={darkChrome ? "text-slate-600" : "text-slate-300"}>•</span>
+                <span className="truncate font-medium capitalize text-[11.5px]">
+                  {dateLabel}
+                </span>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => onChangeSection?.(activeSection === "overview" ? "editor" : "overview")}
-                className="md:hidden h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-semibold"
+                className={`md:hidden h-9 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                  darkChrome
+                    ? "border-slate-700 bg-slate-800 text-slate-200"
+                    : "border-slate-200 bg-white text-slate-700"
+                }`}
               >
                 {activeSection === "overview" ? "Editor" : "Overview"}
               </button>
+
+              {/* Tombol Ikon Mode Gelap / Terang */}
+              <button
+                type="button"
+                onClick={onToggleDarkChrome}
+                className={`p-2 rounded-lg border transition-colors ${
+                  darkChrome
+                    ? "bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700"
+                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-100"
+                }`}
+                title={darkChrome ? "Beralih ke Mode Siang (Terang)" : "Beralih ke Mode Malam (Gelap)"}
+                aria-label={darkChrome ? "Beralih ke Mode Siang" : "Beralih ke Mode Malam"}
+              >
+                {darkChrome ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+
               <button
                 type="button"
                 onClick={onOpenKeys}
-                className="relative p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                className={`relative p-2 rounded-lg transition-colors ${
+                  darkChrome
+                    ? "text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                }`}
                 title={hasApiKey ? "API Key AI Aktif" : "API Key AI Belum Diatur"}
               >
                 <Bell className="w-4 h-4" />
@@ -9578,7 +9732,11 @@ function ModernDashboardShell({
               <button
                 type="button"
                 onClick={onNewProject}
-                className="h-9 px-2.5 sm:px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+                className={`h-9 px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors ${
+                  darkChrome
+                    ? "bg-blue-600 hover:bg-blue-500 text-white"
+                    : "bg-slate-900 hover:bg-slate-800 text-white"
+                }`}
               >
                 <span className="text-sm leading-none">+</span>
                 <span className="hidden sm:inline">Paket Baru</span>
@@ -9587,10 +9745,10 @@ function ModernDashboardShell({
           </header>
 
           <main className="flex-1 p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-5 overflow-y-auto max-w-[1480px] w-full mx-auto">
-            <div className="text-xs text-slate-400 flex items-center gap-1.5">
+            <div className={`text-xs flex items-center gap-1.5 ${darkChrome ? "text-slate-400" : "text-slate-400"}`}>
               <span>SiPerangkat</span>
               <ChevronRight className="w-3.5 h-3.5" />
-              <span className="font-semibold text-slate-700">
+              <span className={`font-semibold ${darkChrome ? "text-slate-200" : "text-slate-700"}`}>
                 {activeSection === "overview" ? "Overview" : "Workspace Perangkat Ajar"}
               </span>
             </div>
@@ -9598,17 +9756,27 @@ function ModernDashboardShell({
             {activeSection === "overview" && (
               <div className="space-y-4 sm:space-y-5">
                 {/* Banner Sambutan Ringkas */}
-                <section className="rounded-2xl border border-blue-100/90 bg-gradient-to-r from-[#eaf3ff] via-[#f2f6ff] to-[#ebf9f5] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-1.5 sm:gap-2">
-                  <h1 className="text-sm sm:text-base font-bold text-slate-900">
+                <section
+                  className={`rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col gap-1.5 sm:gap-2 transition-colors ${
+                    darkChrome
+                      ? "border-slate-700/80 bg-gradient-to-r from-slate-800/90 via-slate-900 to-indigo-950/70"
+                      : "border-blue-100/90 bg-gradient-to-r from-[#eaf3ff] via-[#f2f6ff] to-[#ebf9f5]"
+                  }`}
+                >
+                  <h1 className={`text-sm sm:text-base font-bold ${darkChrome ? "text-white" : "text-slate-900"}`}>
                     Selamat datang kembali, {namaGuru || "Guru"} • Ringkasan Hari Ini
                   </h1>
-                  <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1 text-[11px] sm:text-[11.5px] font-medium text-slate-600">
+                  <div
+                    className={`flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1 text-[11px] sm:text-[11.5px] font-medium ${
+                      darkChrome ? "text-slate-300" : "text-slate-600"
+                    }`}
+                  >
                     <span className="inline-flex items-center gap-1.5">
                       <span className={`w-2 h-2 rounded-full ${hasApiKey ? "bg-emerald-500" : "bg-amber-400"}`} />
                       {hasApiKey ? "Mesin AI Terhubung" : "API Key Belum Diatur"}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                       {kopEnabled ? "Kop Sekolah Aktif" : "Kop Sekolah Standar"}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
@@ -9622,60 +9790,73 @@ function ModernDashboardShell({
                   </div>
                 </section>
 
-                {/* 1. Baris Atas: 4 KPI Cards (2 kolom di HP, 4 di Desktop) */}
+                {/* 1. Baris Atas: 4 KPI Cards */}
                 <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                   <KpiMiniCard
                     label="Progres Paket"
                     value={`${filledCount}/${totalTabs}`}
                     subLabel="dokumen siap"
                     badge={`${progressPct}%`}
-                    badgeColor="text-emerald-600"
+                    badgeColor="text-emerald-500"
                     stroke="#3b82f6"
                     progressPct={progressPct}
+                    darkChrome={darkChrome}
                   />
                   <KpiMiniCard
                     label="TP Aktif"
                     value={String(activeTpCount)}
                     subLabel={kelas ? `${kelas} • ${semester}` : "Belum dipilih"}
                     badge="Kurikulum"
-                    badgeColor="text-indigo-600"
+                    badgeColor="text-indigo-400"
                     stroke="#6366f1"
+                    darkChrome={darkChrome}
                   />
                   <KpiMiniCard
                     label="Paket Tersimpan"
                     value={String(localProjectsCount)}
                     subLabel="riwayat di browser"
                     badge="Lokal"
-                    badgeColor="text-emerald-600"
+                    badgeColor="text-emerald-500"
                     stroke="#10b981"
+                    darkChrome={darkChrome}
                   />
                   <KpiMiniCard
                     label="Kesiapan Sistem"
                     value={hasApiKey ? "Siap" : "Perlu Key"}
                     subLabel={kopEnabled ? "Kop Sekolah aktif" : "Kop standar"}
                     badge={kopEnabled ? "Kop OK" : "Default"}
-                    badgeColor={hasApiKey ? "text-emerald-600" : "text-amber-600"}
+                    badgeColor={hasApiKey ? "text-emerald-500" : "text-amber-500"}
                     stroke="#14b8a6"
+                    darkChrome={darkChrome}
                   />
                 </section>
 
-                {/* 2. Zona Tengah: Peta 13 Modul (8 col) + Aksi Cepat & Kalender (4 col) */}
+                {/* 2. Zona Tengah: Peta 13 Modul + Aksi Cepat & Kalender */}
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  {/* Kiri di Desktop, Bawah di HP: Peta 13 Modul */}
-                  <div className="order-2 lg:order-1 lg:col-span-8 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-4">
+                  <div
+                    className={`order-2 lg:order-1 lg:col-span-8 border rounded-2xl p-4 sm:p-5 space-y-4 transition-colors ${
+                      darkChrome
+                        ? "bg-slate-900 border-slate-800"
+                        : "bg-white border-slate-200/80"
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-sm font-bold text-slate-900">
+                        <h2 className={`text-sm font-bold ${darkChrome ? "text-white" : "text-slate-900"}`}>
                           Peta Alur & Status {totalTabs} Modul
                         </h2>
-                        <p className="text-[11px] text-slate-500 hidden sm:block">
+                        <p className={`text-[11px] hidden sm:block ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                           Klik modul mana saja untuk langsung membuka editor dokumennya.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => onChangeSection?.("editor")}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 shrink-0"
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 transition-colors ${
+                          darkChrome
+                            ? "bg-blue-600 hover:bg-blue-500 text-white"
+                            : "bg-slate-900 hover:bg-slate-800 text-white"
+                        }`}
                       >
                         Buka Editor →
                       </button>
@@ -9687,12 +9868,14 @@ function ModernDashboardShell({
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <span className={`w-2 h-2 rounded-full ${group.color}`} />
-                              <span className="text-xs font-bold text-slate-800">{group.title}</span>
-                              <span className="text-[10.5px] text-slate-400 hidden sm:inline">
-                                • {group.desc}
+                              <span className={`text-xs font-bold ${darkChrome ? "text-slate-200" : "text-slate-800"}`}>
+                                {group.title}
+                              </span>
+                              <span className={`text-[10.5px] hidden sm:inline ${darkChrome ? "text-slate-500" : "text-slate-400"}`}>
+                                - {group.desc}
                               </span>
                             </div>
-                            <span className="text-[10.5px] font-semibold text-slate-500">
+                            <span className={`text-[10.5px] font-semibold ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                               {group.items.filter((i) => i.filled).length}/{group.items.length}
                             </span>
                           </div>
@@ -9701,17 +9884,25 @@ function ModernDashboardShell({
                               <button
                                 key={tab.id}
                                 type="button"
-                                onClick={() => onOpenTab ? onOpenTab(tab.id) : onChangeSection?.("editor")}
+                                onClick={() => (onOpenTab ? onOpenTab(tab.id) : onChangeSection?.("editor"))}
                                 className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${
                                   tab.filled
-                                    ? "bg-emerald-50/70 border-emerald-200/80 hover:border-emerald-300 text-slate-800"
+                                    ? darkChrome
+                                      ? "bg-emerald-950/40 border-emerald-700/70 hover:border-emerald-500 text-emerald-100"
+                                      : "bg-emerald-50/70 border-emerald-200/80 hover:border-emerald-300 text-slate-800"
+                                    : darkChrome
+                                    ? "bg-slate-800/60 border-slate-700/80 hover:border-slate-600 hover:bg-slate-800 text-slate-300"
                                     : "bg-slate-50/70 border-slate-200/80 hover:border-slate-300 hover:bg-white text-slate-600"
                                 }`}
                               >
                                 <span className="text-[11px] font-semibold truncate">{tab.label}</span>
                                 <span
                                   className={`w-2 h-2 rounded-full shrink-0 ${
-                                    tab.filled ? "bg-emerald-500" : "bg-slate-300"
+                                    tab.filled
+                                      ? "bg-emerald-500"
+                                      : darkChrome
+                                      ? "bg-slate-600"
+                                      : "bg-slate-300"
                                   }`}
                                   title={tab.filled ? "Sudah terisi" : "Belum diisi"}
                                 />
@@ -9723,10 +9914,18 @@ function ModernDashboardShell({
                     </div>
                   </div>
 
-                  {/* Kanan di Desktop, Atas di HP: Aksi Cepat & Kalender */}
+                  {/* Aksi Cepat & Kalender */}
                   <div className="order-1 lg:order-2 lg:col-span-4 space-y-4">
-                    <div className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-2.5">
-                      <h2 className="text-sm font-bold text-slate-900">Aksi Cepat</h2>
+                    <div
+                      className={`border rounded-2xl p-4 space-y-2.5 transition-colors ${
+                        darkChrome
+                          ? "bg-slate-900 border-slate-800"
+                          : "bg-white border-slate-200/80"
+                      }`}
+                    >
+                      <h2 className={`text-sm font-bold ${darkChrome ? "text-white" : "text-slate-900"}`}>
+                        Aksi Cepat
+                      </h2>
                       <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
                         {[
                           { label: "Lanjutkan Edit", icon: FileText, onClick: () => onChangeSection?.("editor") },
@@ -9740,9 +9939,13 @@ function ModernDashboardShell({
                               key={act.label}
                               type="button"
                               onClick={act.onClick}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100 text-xs font-medium text-slate-700 transition-colors text-left"
+                              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition-colors text-left ${
+                                darkChrome
+                                  ? "border-slate-700/80 bg-slate-800/60 hover:bg-slate-800 text-slate-200"
+                                  : "border-slate-100 bg-slate-50/60 hover:bg-slate-100 text-slate-700"
+                              }`}
                             >
-                              <Icon className="w-4 h-4 text-slate-500 shrink-0" />
+                              <Icon className={`w-4 h-4 shrink-0 ${darkChrome ? "text-slate-400" : "text-slate-500"}`} />
                               <span className="truncate">{act.label}</span>
                             </button>
                           );
@@ -9750,16 +9953,22 @@ function ModernDashboardShell({
                       </div>
                     </div>
 
-                    <div className="bg-white border border-slate-200/80 rounded-2xl p-4 hidden sm:block">
+                    <div
+                      className={`border rounded-2xl p-4 hidden sm:block transition-colors ${
+                        darkChrome
+                          ? "bg-slate-900 border-slate-800"
+                          : "bg-white border-slate-200/80"
+                      }`}
+                    >
                       <div className="flex items-center justify-between mb-2">
-                        <h2 className="text-xs font-bold text-slate-900 capitalize">
+                        <h2 className={`text-xs font-bold capitalize ${darkChrome ? "text-white" : "text-slate-900"}`}>
                           {monthLabel}
                         </h2>
-                        <span className="text-[11px] text-blue-600 font-semibold">Kaldik</span>
+                        <span className="text-[11px] text-blue-500 font-semibold">Kaldik</span>
                       </div>
                       <div className="grid grid-cols-7 gap-1 text-center text-[10.5px]">
                         {["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"].map((d) => (
-                          <div key={d} className="text-slate-400 font-medium py-0.5">
+                          <div key={d} className={`font-medium py-0.5 ${darkChrome ? "text-slate-500" : "text-slate-400"}`}>
                             {d}
                           </div>
                         ))}
@@ -9768,7 +9977,11 @@ function ModernDashboardShell({
                             key={day}
                             className={`py-1 rounded-md ${
                               day === currentDay
-                                ? "bg-slate-900 text-white font-bold"
+                                ? darkChrome
+                                  ? "bg-blue-600 text-white font-bold"
+                                  : "bg-slate-900 text-white font-bold"
+                                : darkChrome
+                                ? "text-slate-300 hover:bg-slate-800"
                                 : "text-slate-600 hover:bg-slate-100"
                             }`}
                           >
@@ -9781,15 +9994,21 @@ function ModernDashboardShell({
                 </section>
 
                 {/* 3. Bagian Bawah: Proyek Tersimpan Terakhir */}
-                <section className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 space-y-3">
+                <section
+                  className={`border rounded-2xl p-4 sm:p-5 space-y-3 transition-colors ${
+                    darkChrome
+                      ? "bg-slate-900 border-slate-800"
+                      : "bg-white border-slate-200/80"
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-slate-900">
+                    <h2 className={`text-sm font-bold ${darkChrome ? "text-white" : "text-slate-900"}`}>
                       Proyek Tersimpan Terakhir
                     </h2>
                     <button
                       type="button"
                       onClick={onOpenHistory}
-                      className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                      className="text-xs font-semibold text-blue-500 hover:text-blue-400"
                     >
                       Lihat Semua ({localProjectsCount})
                     </button>
@@ -9800,20 +10019,28 @@ function ModernDashboardShell({
                       {localProjects.slice(0, 4).map((proj, idx) => (
                         <div
                           key={proj.id || idx}
-                          className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300 transition-all flex flex-col justify-between gap-2"
+                          className={`p-3 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
+                            darkChrome
+                              ? "border-slate-700/80 bg-slate-800/50 hover:bg-slate-800 hover:border-blue-500/60"
+                              : "border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-blue-300"
+                          }`}
                         >
                           <div className="space-y-0.5 min-w-0">
-                            <div className="text-xs font-bold text-slate-900 truncate">
+                            <div className={`text-xs font-bold truncate ${darkChrome ? "text-slate-100" : "text-slate-900"}`}>
                               {proj.mataPelajaran || proj.title || "Paket Perangkat"}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
+                            <div className={`text-[11px] truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                               {[proj.kelas, proj.semester].filter(Boolean).join(" • ") || "Kelas belum diatur"}
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => onLoadProject?.(proj)}
-                            className="w-full py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-900 hover:text-white hover:border-slate-900 text-[11px] font-semibold text-slate-700 transition-colors"
+                            className={`w-full py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              darkChrome
+                                ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-blue-600 hover:text-white hover:border-blue-600"
+                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-900 hover:text-white hover:border-slate-900"
+                            }`}
                           >
                             Buka Proyek
                           </button>
@@ -9821,13 +10048,19 @@ function ModernDashboardShell({
                       ))}
                     </div>
                   ) : (
-                    <div className="text-center py-6 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50">
-                      <p className="text-xs text-slate-500">
+                    <div
+                      className={`text-center py-6 px-4 rounded-xl border border-dashed ${
+                        darkChrome
+                          ? "border-slate-700 bg-slate-800/40"
+                          : "border-slate-200 bg-slate-50/50"
+                      }`}
+                    >
+                      <p className={`text-xs ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
                         Belum ada proyek tersimpan di browser ini. Mulai susun perangkat ajar atau klik{" "}
                         <button
                           type="button"
                           onClick={onNewProject}
-                          className="font-semibold text-blue-600 hover:underline"
+                          className="font-semibold text-blue-500 hover:underline"
                         >
                           Paket Baru
                         </button>
@@ -9849,20 +10082,28 @@ function ModernDashboardShell({
   );
 }
 
-function KpiMiniCard({ label, value, subLabel, badge, badgeColor, stroke, progressPct }) {
+function KpiMiniCard({ label, value, subLabel, badge, badgeColor, stroke, progressPct, darkChrome = false }) {
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-2.5">
+    <div
+      className={`border rounded-2xl p-3 sm:p-4 flex flex-col justify-between gap-2 sm:gap-2.5 transition-colors ${
+        darkChrome
+          ? "bg-slate-900 border-slate-800"
+          : "bg-white border-slate-200/80"
+      }`}
+    >
       <div className="flex items-center justify-between gap-1">
-        <span className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">{label}</span>
+        <span className={`text-[11px] sm:text-xs font-medium truncate ${darkChrome ? "text-slate-400" : "text-slate-500"}`}>
+          {label}
+        </span>
         <span className={`text-[10px] sm:text-[11px] font-semibold shrink-0 ${badgeColor}`}>{badge}</span>
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
+          <div className={`text-lg sm:text-2xl font-bold tracking-tight truncate ${darkChrome ? "text-white" : "text-slate-900"}`}>
             {value}
           </div>
           {subLabel && (
-            <div className="text-[10.5px] text-slate-400 truncate hidden sm:block">
+            <div className={`text-[10.5px] truncate hidden sm:block ${darkChrome ? "text-slate-500" : "text-slate-400"}`}>
               {subLabel}
             </div>
           )}
@@ -9879,7 +10120,7 @@ function KpiMiniCard({ label, value, subLabel, badge, badgeColor, stroke, progre
         </svg>
       </div>
       {typeof progressPct === "number" && (
-        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div className={`w-full h-1.5 rounded-full overflow-hidden ${darkChrome ? "bg-slate-800" : "bg-slate-100"}`}>
           <div
             className="h-full bg-blue-600 rounded-full transition-all duration-300"
             style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
